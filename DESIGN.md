@@ -55,7 +55,11 @@ marks your answers, explains, and updates the weak points. Ending the session ti
 
 - **Local model (daily and live)**: Qwen4-35B-A3B in llama.cpp's `llama-server` on the PC, kept loaded. It writes
   each day's learning tasks and runs the learning sessions live. The OpenAI-compatible API is on localhost.
-  The quant and settings are chosen by testing (speed, quality, memory left for music-hunter's GPU use).
+  Set up 2026-12-19: UD-Q4_K_XL, served by the user service `llama-server.service` on `127.0.0.1:8080`, which has
+  the settings and the reasons for them. About 50 tokens/s out, about 1500 tokens/s of prompt in, and under a second to
+  the first word. Later turns of a session reuse the cached prompt. It uses ~11 GB of VRAM, leaving room for
+  music-hunter's analysis (~3.5 GB). Thinking is off unless a request asks for it
+  (`chat_template_kwargs: {"enable_thinking": true}`).
 - **Claude (weekly and setup)**: Claude Code (`claude -p`) on Lachlan's own subscription, not the API, so there is
   no per-call bill. Used for the weekly review and for setting up a new learning goal.
 
@@ -88,8 +92,8 @@ Describe it. Claude asks a few questions (current level, aim, deadline, time per
 
 ## Build order
 
-1. Model setup: llama.cpp updated, quant chosen, settings tuned, `llama-server` as a service.
-2. Goals, weeks, items, entries; the Today page; adding goals; ticking and logging.
+1. ~~Model setup: llama.cpp updated, quant chosen, settings tuned, `llama-server` as a service.~~ Done.
+2. ~~Goals, weeks, items, entries; the Today page; adding goals; ticking and logging.~~ Done.
 3. Learning area with the local model; weak points.
 4. Daily task generation.
 5. Weekly review with Claude; setting up a learning goal with Claude.
