@@ -1,0 +1,35 @@
+{# A learning goal's plan and weak points. Needs: goal_id, plan, weak, to (where to come back to). #}
+<section>
+  <p class="label">Weak points</p>
+  {% if weak %}
+    <ul class="list">
+      {% for w in weak %}
+        <li class="row">
+          <span class="title">{{ w.text }}</span>
+          <span class="muted small">{{ w.hits }}×</span>
+          <form method="post" action="/weak/{{ w.id }}/resolve" class="inline">
+            <input type="hidden" name="to" value="{{ to }}"><button class="link">Got it</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted small">None yet. Add the mistakes that keep coming up; adding the same one again counts it again.</p>
+  {% endif %}
+  <form method="post" action="/goals/{{ goal_id }}/weak" class="inline grow">
+    <input type="hidden" name="to" value="{{ to }}">
+    <input name="text" placeholder="e.g. dative after prepositions" aria-label="Weak point">
+    <button class="btn">Add</button>
+  </form>
+</section>
+
+<section>
+  <details {% if not plan %}open{% endif %}>
+    <summary class="label">Plan{% if plan %} <span class="muted small">· {{ 'Claude' if plan.updated_by == 'claude' else 'you' }}, {{ plan.updated_at[:10] }}</span>{% endif %}</summary>
+    <form method="post" action="/goals/{{ goal_id }}/plan" class="stack">
+      <input type="hidden" name="to" value="{{ to }}">
+      <textarea name="text" rows="12" placeholder="Where this is headed, the stages, and what's next. Claude will keep this up to date in the weekly review.">{{ plan.text if plan }}</textarea>
+      <button class="btn">Save plan</button>
+    </form>
+  </details>
+</section>

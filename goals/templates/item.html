@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ it.title }} · Goals{% endblock %}
+{% block body %}
+<header class="day">
+  <p class="pager"><a href="/">← Today</a></p>
+  <h1>{{ it.title }}</h1>
+  {% if target %}<p class="muted">{{ amount_text(it.unit, done) if it.unit == 'minutes' else done }} of {{ amount_text(it.unit, target) if it.unit == 'minutes' else target }} this week</p>{% endif %}
+</header>
+
+<section class="next">
+  <p class="label">Today's session</p>
+  {% if it.detail %}
+    <p>{{ it.detail }}</p>
+  {% else %}
+    <p class="muted">Today's task will be written here by the local model, from the plan and your weak points. Until that's set up, pick what's next from the plan.</p>
+  {% endif %}
+  {% if it.state == 'todo' %}
+    <form method="post" action="/items/{{ it.id }}/done" class="stack">
+      {% if it.unit == 'minutes' %}
+        <label>Minutes spent <input name="amount" value="{{ suggest }}" inputmode="numeric"></label>
+      {% endif %}
+      <label>How it went <span class="muted small">(optional)</span><input name="note" placeholder="what was hard, what clicked"></label>
+      <button class="btn primary">Finish</button>
+    </form>
+  {% else %}
+    <p class="muted">{{ 'Done.' if it.state == 'done' else 'Not on today any more.' }}</p>
+  {% endif %}
+</section>
+
+{% set goal_id = it.goal_id %}
+{% set to = '/items/%d' % it.id %}
+{% include "_learning.html" %}
+{% endblock %}

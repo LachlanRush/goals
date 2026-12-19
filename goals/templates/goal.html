@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ g.name }} · Goals{% endblock %}
+{% block body %}
+<header class="day">
+  <p class="pager"><a href="/goals">← Goals</a></p>
+  <h1>{{ g.name }}</h1>
+</header>
+
+{% if g.kind == 'learning' %}
+  {% set to = '/goals/%d' % g.id %}
+  {% set goal_id = g.id %}
+  {% include "_learning.html" %}
+{% endif %}
+
+<section>
+  <details {% if g.kind != 'learning' %}open{% endif %}>
+    <summary class="label">Settings</summary>
+    {% include "_goal_form.html" %}
+  </details>
+</section>
+{% endblock %}

@@ -1,0 +1,31 @@
+<form method="post" action="{{ '/goals/%d' % g.id if g else '/goals' }}" class="stack">
+  <label>Name <input name="name" required value="{{ g.name if g }}" placeholder="Gym, German, Music…"></label>
+  <fieldset class="choice">
+    <legend>Kind</legend>
+    <label><input type="radio" name="kind" value="target" {% if not g or g.kind == 'target' %}checked{% endif %}> Target <span class="muted small">tick it off, or log minutes</span></label>
+    <label><input type="radio" name="kind" value="learning" {% if g and g.kind == 'learning' %}checked{% endif %}> Learning <span class="muted small">has a plan, weak points and a learning area</span></label>
+  </fieldset>
+  <fieldset class="choice">
+    <legend>Counted in</legend>
+    <label><input type="radio" name="unit" value="times" {% if not g or g.unit == 'times' %}checked{% endif %}> Times</label>
+    <label><input type="radio" name="unit" value="minutes" {% if g and g.unit == 'minutes' %}checked{% endif %}> Minutes</label>
+  </fieldset>
+  <label>A week <span class="muted small">(times, or for minutes: 5h, 90, 1:30)</span>
+    <input name="weekly_amount" required value="{{ (g.weekly_amount if g.unit == 'times' else mins_input(g.weekly_amount)) if g else '' }}">
+  </label>
+  <label>One session <span class="muted small">(minutes goals, optional: else the week split over its days)</span>
+    <input name="session_minutes" value="{{ g.session_minutes if g and g.session_minutes else '' }}" inputmode="numeric">
+  </label>
+  <fieldset>
+    <legend>Usual days</legend>
+    <div class="days">
+      {% for k in DAYS %}
+        <label><input type="checkbox" name="days" value="{{ k }}" {% if g and k in g.default_days.split(',') %}checked{% endif %}><span>{{ k[:2]|capitalize }}</span></label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  {% if g %}
+    <label class="check"><input type="checkbox" name="active" value="1" {% if g.active %}checked{% endif %}> Active <span class="muted small">(untick to pause it)</span></label>
+  {% endif %}
+  <button class="btn primary">{{ 'Save' if g else 'Add goal' }}</button>
+</form>

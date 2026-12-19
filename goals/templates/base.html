@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)">
+<title>{% block title %}Goals{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<main>
+{% block body %}{% endblock %}
+</main>
+<nav class="tabs">
+  <a href="/" {% if nav == 'today' %}aria-current="page"{% endif %}>Today</a>
+  <a href="/week" {% if nav == 'week' %}aria-current="page"{% endif %}>Week</a>
+  <a href="/goals" {% if nav == 'goals' %}aria-current="page"{% endif %}>Goals</a>
+</nav>
+</body>
+</html>

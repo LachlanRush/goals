@@ -1,0 +1,18 @@
+# User service: cp setup/goals.service ~/.config/systemd/user/ && systemctl --user enable --now goals
+[Unit]
+Description=goals: daily checklist from weekly goals (https://goals.lachlanrush.com)
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=%h/Projects/goals
+ExecStart=%h/Projects/goals/.venv/bin/goals serve
+# localhost, and this PC's Tailscale address (the Cloudflare Tunnel's route for goals.lachlanrush.com points there)
+Environment=GOALS_HOSTS=127.0.0.1,100.68.159.86
+Environment=GOALS_PORT=8790
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

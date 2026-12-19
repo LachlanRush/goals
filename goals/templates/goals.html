@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Goals{% endblock %}
+{% block body %}
+<header class="day"><h1>Goals</h1></header>
+
+{% if goals %}
+<section>
+  <ul class="list">
+    {% for g in goals %}
+      <li class="row {{ 'off' if not g.active }}">
+        <a class="title" href="/goals/{{ g.id }}">{{ g.name }}</a>
+        <span class="muted small">
+          {{ 'Learning · ' if g.kind == 'learning' }}{{ amount_text(g.unit, g.weekly_amount) if g.unit == 'minutes' else g.weekly_amount ~ '×' }} a week{{ ' · paused' if not g.active }}
+        </span>
+        <span class="order">
+          <form method="post" action="/goals/{{ g.id }}/move" class="inline"><input type="hidden" name="step" value="-1"><button class="link" aria-label="Move up" {% if loop.first %}disabled{% endif %}>↑</button></form>
+          <form method="post" action="/goals/{{ g.id }}/move" class="inline"><input type="hidden" name="step" value="1"><button class="link" aria-label="Move down" {% if loop.last %}disabled{% endif %}>↓</button></form>
+        </span>
+      </li>
+    {% endfor %}
+  </ul>
+  <p class="muted small">Today's list follows this order, so put what matters most first.</p>
+</section>
+{% endif %}
+
+<section>
+  <details {% if not goals %}open{% endif %}>
+    <summary class="label">Add a goal</summary>
+    {% with g=None %}{% include "_goal_form.html" %}{% endwith %}
+  </details>
+</section>
+{% endblock %}

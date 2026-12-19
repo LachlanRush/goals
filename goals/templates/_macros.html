@@ -1,0 +1,21 @@
+{% macro week_count(it) -%}
+  {%- if it.week -%}
+    {{ amount_text(it.unit, it.week.done) if it.unit == 'minutes' else it.week.done }} of {{ amount_text(it.unit, it.week.amount) if it.unit == 'minutes' else it.week.amount }} this week
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro done_form(it, big=False) -%}
+  {% if it.kind == 'learning' %}
+    <a class="btn {{ 'primary' if big }}" href="/items/{{ it.id }}">Start →</a>
+  {% elif it.unit == 'minutes' %}
+    <form method="post" action="/items/{{ it.id }}/done" class="inline">
+      <input name="amount" inputmode="numeric" value="{{ it.week.per_item if it.week else it.session_minutes or 30 }}" size="4" aria-label="Minutes">
+      <span class="unit">min</span>
+      <button class="btn {{ 'primary' if big }}">Done</button>
+    </form>
+  {% else %}
+    <form method="post" action="/items/{{ it.id }}/done" class="inline">
+      <button class="btn {{ 'primary' if big }}">Done</button>
+    </form>
+  {% endif %}
+{%- endmacro %}
