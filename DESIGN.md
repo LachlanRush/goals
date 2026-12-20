@@ -1,7 +1,7 @@
 # goals: design
 
 A daily checklist that turns weekly goals into what to do today, with a learning area for the goals that need
-teaching (German, career prep). Designed 2026-12-19. How learning goals are taught, and why: [LEARNING.md](LEARNING.md).
+teaching (German, career prep). Designed 2026-12-19. How a learning goal is set up, and the research behind it: [LEARNING.md](LEARNING.md).
 
 ## What it is
 
