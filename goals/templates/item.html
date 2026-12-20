@@ -1,33 +1,61 @@
 {% extends "base.html" %}
-{% block title %}{{ it.title }} · Goals{% endblock %}
+{% from "_macros.html" import job_status, refresh_if, weak_list %}
+{% block title %}{{ it.name }} · Goals{% endblock %}
+{% block head %}{% if it.state == 'done' %}{{ refresh_if(job) }}{% else %}<script src="/static/session.js" defer></script>{% endif %}{% endblock %}
 {% block body %}
 <header class="day">
   <p class="pager"><a href="/">← Today</a></p>
-  <h1>{{ it.title }}</h1>
-  {% if target %}<p class="muted">{{ amount_text(it.unit, done) if it.unit == 'minutes' else done }} of {{ amount_text(it.unit, target) if it.unit == 'minutes' else target }} this week</p>{% endif %}
+  <h1>{{ it.name }}</h1>
+  {% if focus %}<p>{{ focus }}</p>{% endif %}
+  <p class="muted small">
+    {%- if target %}{{ amount_text('minutes', done) }} of {{ amount_text('minutes', target) }} this week · {% endif -%}
+    about {{ planned }} min today
+  </p>
 </header>
 
-<section class="next">
-  <p class="label">Today's session</p>
-  {% if it.detail %}
-    <p>{{ it.detail }}</p>
-  {% else %}
-    <p class="muted">Today's task will be written here by the local model, from the plan and your weak points. Until that's set up, pick what's next from the plan.</p>
-  {% endif %}
+{% if not L or L.state != 'active' %}
+  <section class="next quiet"><p class="muted">This goal's plan isn't set up yet. <a href="/goals/{{ it.goal_id }}">Set it up →</a></p></section>
+{% endif %}
+
+<section>
+  <div class="chat" id="chat" data-item="{{ it.id }}" data-start="{{ 1 if it.state == 'todo' and (not said or said[-1].role == 'user') else 0 }}">
+    {% for m in said %}
+      <div class="msg {{ 'me' if m.role == 'user' else 'them' }}"><div class="{{ 'md' if m.role == 'assistant' }}">{{ m.text }}</div></div>
+    {% endfor %}
+  </div>
   {% if it.state == 'todo' %}
-    <form method="post" action="/items/{{ it.id }}/done" class="stack">
-      {% if it.unit == 'minutes' %}
-        <label>Minutes spent <input name="amount" value="{{ suggest }}" inputmode="numeric"></label>
-      {% endif %}
-      <label>How it went <span class="muted small">(optional)</span><input name="note" placeholder="what was hard, what clicked"></label>
-      <button class="btn primary">Finish</button>
+    <form method="post" action="/items/{{ it.id }}/say" id="say" class="say">
+      <textarea name="text" rows="2" placeholder="Your answer" aria-label="Your answer" lang="{{ 'de' if 'german' in it.name|lower }}"></textarea>
+      <button class="btn primary">Send</button>
     </form>
-  {% else %}
-    <p class="muted">{{ 'Done.' if it.state == 'done' else 'Not on today any more.' }}</p>
   {% endif %}
 </section>
 
-{% set goal_id = it.goal_id %}
-{% set to = '/items/%d' % it.id %}
-{% include "_learning.html" %}
+{% if it.state == 'todo' %}
+  <section>
+    <details>
+      <summary class="label">Finish the session</summary>
+      <form method="post" action="/items/{{ it.id }}/done" class="stack">
+        <input type="hidden" name="to" value="/items/{{ it.id }}">
+        <label>Minutes spent <input name="amount" value="{{ suggest }}" inputmode="numeric"></label>
+        <p class="muted small">Ask the tutor to wrap up first for a recap. What came up goes into your weak points once you finish.</p>
+        <button class="btn primary">Finish</button>
+      </form>
+    </details>
+  </section>
+{% else %}
+  <section class="next quiet">
+    <h2>{{ 'Done' if it.state == 'done' else 'Not on today any more' }}</h2>
+    {% if note %}<p>{{ note.text }}</p>
+    {% elif said and it.state == 'done' %}{{ job_status(job, 'Noting what the session covered…', '/items/%d' % it.id) }}{% endif %}
+    <a class="btn" href="/">Back to today</a>
+  </section>
+{% endif %}
+
+<section>
+  <details>
+    <summary class="label">Weak points ({{ weak|length }})</summary>
+    {{ weak_list(weak, '/items/%d' % it.id) }}
+  </details>
+</section>
 {% endblock %}

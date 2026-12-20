@@ -5,7 +5,9 @@
 {%- endmacro %}
 
 {% macro done_form(it, big=False) -%}
-  {% if it.kind == 'learning' %}
+  {% if it.test_id %}
+    <a class="btn {{ 'primary' if big }}" href="/tests/{{ it.test_id }}">Take the test →</a>
+  {% elif it.kind == 'learning' %}
     <a class="btn {{ 'primary' if big }}" href="/items/{{ it.id }}">Start →</a>
   {% elif it.unit == 'minutes' %}
     <form method="post" action="/items/{{ it.id }}/done" class="inline">
@@ -17,5 +19,41 @@
     <form method="post" action="/items/{{ it.id }}/done" class="inline">
       <button class="btn {{ 'primary' if big }}">Done</button>
     </form>
+  {% endif %}
+{%- endmacro %}
+
+{% macro job_status(job, working, to) -%}
+  {% if job.busy %}
+    <p class="working">{{ working }}</p>
+  {% elif job.error %}
+    <div class="error">
+      <p>That didn't work: {{ job.error }}</p>
+      <form method="post" action="/jobs/retry" class="inline">
+        <input type="hidden" name="key" value="{{ job.key }}"><input type="hidden" name="to" value="{{ to }}">
+        <button class="btn">Try again</button>
+      </form>
+    </div>
+  {% endif %}
+{%- endmacro %}
+
+{% macro refresh_if(job) -%}
+  {% if job.busy %}<meta http-equiv="refresh" content="5">{% endif %}
+{%- endmacro %}
+
+{% macro weak_list(weak, to) -%}
+  {% if weak %}
+    <ul class="list">
+      {% for w in weak %}
+        <li class="row">
+          <span class="title">{{ w.text }}</span>
+          <span class="muted small" title="Closes after it's right in 3 separate sessions">{{ w.streak }}/3{% if w.hits > 1 %} · missed {{ w.hits }}×{% endif %}</span>
+          <form method="post" action="/weak/{{ w.id }}/resolve" class="inline">
+            <input type="hidden" name="to" value="{{ to }}"><button class="link">Got it</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted small">None open. Sessions and tests add the mistakes that come up; each closes once it's right in 3 separate sessions.</p>
   {% endif %}
 {%- endmacro %}

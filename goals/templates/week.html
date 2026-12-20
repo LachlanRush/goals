@@ -10,6 +10,21 @@
   </p>
 </header>
 
+{% for e in ease %}
+  <section class="next">
+    <p class="label">Ease off?</p>
+    <h2>{{ e.goal.name }}</h2>
+    <p>The last two weeks: {% for n in e.done|reverse %}{{ amount_text(e.goal.unit, n) if e.goal.unit == 'minutes' else n }}{{ ' and ' if loop.first }}{% endfor %} of {{ amount_text(e.goal.unit, e.amount) if e.goal.unit == 'minutes' else e.amount ~ '×' }}. A target you meet keeps you going better than one you keep missing; raise it again once it's easy.</p>
+    <div class="actions">
+      <form method="post" action="/goals/{{ e.goal.id }}/ease" class="inline">
+        <input type="hidden" name="amount" value="{{ e.suggest }}">
+        <button class="btn primary">Make it {{ amount_text(e.goal.unit, e.suggest) if e.goal.unit == 'minutes' else e.suggest ~ '×' }} a week</button>
+      </form>
+      <form method="post" action="/goals/{{ e.goal.id }}/keep" class="inline"><button class="link">Keep {{ amount_text(e.goal.unit, e.amount) if e.goal.unit == 'minutes' else e.amount ~ '×' }}</button></form>
+    </div>
+  </section>
+{% endfor %}
+
 {% if planned %}
   <section>
     <p class="label">Progress</p>

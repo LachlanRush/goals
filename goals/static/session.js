@@ -1,0 +1,69 @@
+// The session: the learner's answer goes up, the tutor's reply streams back and is drawn as it arrives.
+document.addEventListener("DOMContentLoaded", () => {
+  const chat = document.getElementById("chat"), form = document.getElementById("say");
+  if (!chat || !form) return;
+  const box = form.querySelector("textarea"), button = form.querySelector("button");
+  const bottom = () => window.scrollTo(0, document.body.scrollHeight);
+
+  function bubble(who, text) {
+    const d = document.createElement("div");
+    d.className = "msg " + who;
+    const inner = document.createElement("div");
+    if (who === "them") inner.innerHTML = md(text); else inner.textContent = text;
+    d.appendChild(inner);
+    chat.appendChild(d);
+    return inner;
+  }
+
+  async function send(text) {
+    button.disabled = box.disabled = true;
+    if (text) bubble("me", text);
+    const out = bubble("them", "");
+    out.innerHTML = '<p class="working">…</p>';
+    const slow = setTimeout(() => {
+      if (!got) out.innerHTML = '<p class="working">The model is waking up. After a while unused, the first reply can take a minute or two.</p>';
+    }, 8000);
+    bottom();
+    let got = "";
+    try {
+      const r = await fetch(form.action, { method: "POST", body: new URLSearchParams({ text }) });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || `error ${r.status}`);
+      const reader = r.body.getReader(), dec = new TextDecoder();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        got += dec.decode(value, { stream: true });
+        if (got.startsWith("\u0000")) continue;
+        out.innerHTML = md(got);
+        bottom();
+      }
+      if (got.startsWith("\u0000")) throw new Error(got.slice(1));
+    } catch (e) {
+      out.parentNode.classList.add("failed");
+      out.innerHTML = "";
+      const p = document.createElement("p");
+      p.textContent = "No reply: " + e.message + " ";
+      const again = document.createElement("button");
+      again.className = "link"; again.textContent = "Try again";
+      again.onclick = () => { out.parentNode.remove(); send(""); };
+      p.appendChild(again);
+      out.appendChild(p);
+    }
+    clearTimeout(slow);
+    button.disabled = box.disabled = false;
+    box.focus({ preventScroll: true });
+  }
+
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    const text = box.value.trim();
+    if (!text || button.disabled) return;
+    box.value = "";
+    send(text);
+  });
+  box.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) form.requestSubmit();
+  });
+  if (chat.dataset.start === "1") send("");
+  else bottom();
+});

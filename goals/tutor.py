@@ -1,0 +1,178 @@
+"""The local model's jobs (DESIGN.md "Models"): running a learning session live, noting afterwards what it covered and
+which weak points came up, and marking block tests. How sessions run comes from LEARNING.md."""
+from __future__ import annotations
+
+import json
+import random
+import sqlite3
+from datetime import date
+
+from . import core, ladder, llm
+from . import days as D
+
+START = "(Start the session.)"
+
+RULES = """How to run the session (from the study methods it's built on):
+1. Start with review: ask the review questions below one at a time, before anything new. Open answers only: the
+   learner writes, translates, explains or designs. No multiple choice.
+2. Then this week's learning goal. For anything new, the learner attempts first ("What do you think goes here, and
+   why?"); explain briefly after the attempt, then practise. If it's entirely new to them, show one worked example,
+   then give similar problems with less and less help.
+3. One question at a time, then stop and wait. Never answer a question the learner hasn't attempted, and never give a
+   full solution in one go.
+4. When an answer is wrong: point at the problem or the rule and let them try again. Give the answer, with the rule
+   behind it, only on the second miss. When it's right, say so in a few words and sometimes ask why.
+5. Mix the confusable things in the skill map where they fit; don't mix vocabulary drills.
+6. Keep it hard but doable: if they miss most answers, step down (smaller steps, an example); if it's easy, step up.
+7. Keep each turn short, a few lines. Markdown bold, italics and lists are fine; no tables, no headings. Follow the
+   plan on which language explanations are in.
+8. Don't accept "I get it": check with a question.
+9. When the session's time is about up or the learner wants to stop, give a 2-3 line recap: what went well, what to
+   work on."""
+
+
+def due_reviews(c: sqlite3.Connection, goal_id: int, today: date) -> list[str]:
+    """2-3 review items: the open weak points least recently got right, then something from an earlier block or
+    week."""
+    out = [f"weak point [{w['id']}]: {w['text']} (right in {w['streak']} of 3 sessions)"
+           for w in c.execute("SELECT * FROM weak_points WHERE goal_id = ? AND resolved_at IS NULL "
+                              "ORDER BY streak, last_seen LIMIT 2", (goal_id,))]
+    earlier = ladder.done_blocks(c, goal_id)
+    b = ladder.current_block(c, goal_id)
+    if b:
+        earlier += [w["learning_goal"] for w in ladder.block_weeks(c, b["id"]) if w["week_start"] <
+                    D.week_start(today).isoformat()]
+    if earlier:
+        out.append(f"earlier material: {random.choice(earlier)}")
+    return out[:3]
+
+
+def minutes_for(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> int:
+    wa = core.week_amount(c, it["goal_id"], D.week_start(today))
+    return core.per_item(core.goal(c, it["goal_id"]), *wa) if wa else 30
+
+
+def messages(c: sqlite3.Connection, item_id: int) -> list[sqlite3.Row]:
+    return c.execute("SELECT * FROM session_messages WHERE item_id = ? ORDER BY id", (item_id,)).fetchall()
+
+
+def elapsed(c: sqlite3.Connection, item_id: int) -> int | None:
+    """Minutes since the session's first message."""
+    r = c.execute("SELECT (julianday('now') - julianday(MIN(created_at))) * 1440 FROM session_messages "
+                  "WHERE item_id = ?", (item_id,)).fetchone()[0]
+    return None if r is None else int(r)
+
+
+def session_prompt(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> list[dict]:
+    reviews = c.execute("SELECT value FROM kv WHERE key = ?", (f"reviews:{it['id']}",)).fetchone()
+    if reviews:
+        reviews = json.loads(reviews[0])
+    else:   # fixed for the session, so the prompt stays the same turn to turn (and cached)
+        reviews = due_reviews(c, it["goal_id"], today)
+        c.execute("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)", (f"reviews:{it['id']}", json.dumps(reviews)))
+    system = ("You are a tutor running one practice session in a learning plan.\n\n"
+              f"{ladder.summary(c, it['goal_id'], today)}\n\n"
+              f"This session is about {minutes_for(c, it, today)} minutes.\n"
+              "Review questions to open with:\n" + ("\n".join(f"- {r}" for r in reviews) or "- (none yet)") +
+              f"\n\n{RULES}")
+    out = [{"role": "system", "content": system}]
+    for m in messages(c, it["id"]):
+        out.append({"role": m["role"], "content": m["text"]})
+    if len(out) == 1:
+        out.append({"role": "user", "content": START})
+    elif out[-1]["role"] == "user":   # the time, on the newest turn only (earlier turns stay as they were, cached)
+        out[-1] = {"role": "user", "content": f"{out[-1]['content']}\n\n[{elapsed(c, it['id']) or 0} of "
+                                              f"{minutes_for(c, it, today)} minutes so far]"}
+    return out
+
+
+LABEL = {"type": "string",
+         "description": "A short label for a kind of mistake (at most 6 words), not one instance: \"dative after "
+                        "mit\", not \"wrote mit der Bus instead of mit dem Bus\""}
+
+REVIEW_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "summary": {"type": "string",
+                    "description": "1-2 sentences: what the session covered and how it went"},
+        "missed": {"type": "array", "items": {"type": "integer"},
+                   "description": "Ids of known weak points the learner got wrong again"},
+        "right": {"type": "array", "items": {"type": "integer"},
+                  "description": "Ids of known weak points the learner got right without help"},
+        "new": {"type": "array", "items": LABEL, "maxItems": 3,
+                "description": "Kinds of mistake that came up more than a slip and aren't known weak points"},
+    },
+    "required": ["summary", "missed", "right", "new"],
+}
+
+
+def review_session(c: sqlite3.Connection, item_id: int, today: date) -> None:
+    """After a session: a note on what it covered; weak points missed again (their count of sessions right starts
+    over) or new; weak points got right count toward the 3 separate sessions that close them."""
+    it = core.item(c, item_id)
+    said = messages(c, item_id)
+    if not it or not any(m["role"] == "user" for m in said):
+        return
+    weak = core.weak_points(c, it["goal_id"])
+    transcript = "\n\n".join(f"{'Learner' if m['role'] == 'user' else 'Tutor'}: {m['text']}" for m in said)
+    ans = llm.json_answer([
+        {"role": "system", "content": "You read a practice session and note what it covered, which known weak points "
+                                      "the learner got right or wrong, and any new kind of mistake."},
+        {"role": "user", "content": "Known weak points:\n" + ("\n".join(f"- [{w['id']}] {w['text']}" for w in weak)
+                                                              or "(none)") + f"\n\nThe session:\n\n{transcript}"},
+    ], REVIEW_SCHEMA)
+    c.execute("INSERT INTO notes (goal_id, item_id, date, text) VALUES (?, ?, ?, ?)",
+              (it["goal_id"], item_id, today.isoformat(), ans["summary"].strip()))
+    ids = {w["id"]: w for w in weak}
+    missed = {i for i in ans["missed"] if i in ids}
+    for i in missed:
+        core.add_weak_point(c, it["goal_id"], ids[i]["text"])
+    for label in ans["new"][:3]:
+        core.add_weak_point(c, it["goal_id"], label)
+    for i in set(ans["right"]) - missed:
+        if i in ids:
+            core.weak_point_right(c, i, item_id)
+
+
+MARK_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "marks": {"type": "array", "items": {"type": "object", "properties": {
+            "score": {"type": "number", "description": "0 to the question's points; part marks allowed"},
+            "feedback": {"type": "string", "description": "What was right, what wasn't and the rule or reason, briefly"},
+            "weak_point": {"anyOf": [LABEL, {"type": "null"}],
+                           "description": "If marks were lost: the kind of mistake (a known weak point's exact "
+                                          "wording when it's the same thing); else null"}},
+            "required": ["score", "feedback", "weak_point"]}},
+        "summary": {"type": "string", "description": "2-3 sentences: overall, and what to work on"},
+    },
+    "required": ["marks", "summary"],
+}
+
+
+def mark_prompt(c: sqlite3.Connection, t: dict, today: date) -> str:
+    qs = [{"n": i + 1, "question": q["prompt"], "points": q.get("points", 1), "model_answer": q.get("answer", ""),
+           "marking_guide": q.get("rubric", ""), "learner_answer": t["answers"].get(str(i), "")}
+          for i, q in enumerate(t["questions"])]
+    weak = core.weak_points(c, t["goal_id"])
+    return (f"{ladder.summary(c, t['goal_id'], today, full=False)}\n\nKnown weak points:\n" +
+            ("\n".join(f"- {w['text']}" for w in weak) or "(none)") +
+            f"\n\nMark this {t['kind']} test, one mark object per question in order. Use the marking guide; give "
+            f"part marks where the guide allows. A blank answer scores 0. Feedback is for the learner: what was "
+            f"right, what wasn't, and the rule.\n\n{json.dumps(qs, ensure_ascii=False, indent=1)}")
+
+
+def warm(c: sqlite3.Connection, item_id: int, today: date) -> None:
+    """Read a session's opening prompt into the model ahead of time: after a while unused, the model's weights have
+    to come back from disk (a minute or two), and this way that happens while Today is open, not after Start."""
+    it = core.item(c, item_id)
+    if it and it["state"] == "todo" and not messages(c, item_id):
+        llm.prefill(session_prompt(c, it, today))
+
+
+def mark_test(c: sqlite3.Connection, test_id: int, today: date) -> None:
+    """Block tests: marked here, against the answers and marking guide Claude wrote with the test."""
+    t = ladder.test(c, test_id)
+    ans = llm.json_answer([{"role": "system", "content": "You mark tests fairly and explain briefly."},
+                           {"role": "user", "content": mark_prompt(c, t, today)}], MARK_SCHEMA, max_tokens=12000)
+    ladder.save_marks(c, test_id, ans["marks"], ans["summary"], today)

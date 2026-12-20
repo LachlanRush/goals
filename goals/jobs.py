@@ -1,0 +1,113 @@
+"""Work that takes longer than a page load (Claude, and the local model's marking and notes) runs in a background
+thread. What should be running is worked out from the data (`pending`), so a restart or a failure loses nothing:
+the next page load starts it again. A failure is kept, shown on the page with a "Try again", and not retried until
+then."""
+from __future__ import annotations
+
+import logging
+import sqlite3
+import threading
+import time
+import traceback
+from collections.abc import Callable
+
+from . import db
+from . import days as D
+
+log = logging.getLogger("goals.jobs")
+_lock = threading.Lock()
+_running: set[str] = set()
+SYNC = False   # tests: run jobs in the request, one after another
+
+
+def busy(key: str) -> bool:
+    with _lock:
+        return key in _running
+
+
+def error(c: sqlite3.Connection, key: str) -> str | None:
+    return db.kv_get(c, f"error:{key}")
+
+
+def clear(c: sqlite3.Connection, key: str) -> None:
+    db.kv_set(c, f"error:{key}", None)
+
+
+def start(key: str, fn: Callable, *args) -> bool:
+    """Run fn(c, *args, today) in the background unless `key` is already running."""
+    with _lock:
+        if key in _running:
+            return False
+        _running.add(key)
+
+    def run():
+        c = db.connect()
+        try:
+            fn(c, *args, D.today())
+            clear(c, key)
+        except Exception as e:   # kept for the page; the traceback goes to the journal
+            log.error("job %s failed:\n%s", key, traceback.format_exc())
+            db.kv_set(c, f"error:{key}", str(e) or type(e).__name__)
+        finally:
+            c.close()
+            with _lock:
+                _running.discard(key)
+
+    if SYNC:
+        run()
+    else:
+        threading.Thread(target=run, name=f"job {key}", daemon=True).start()
+    return True
+
+
+def pending(c: sqlite3.Connection) -> list[tuple[str, Callable, tuple]]:
+    """What should be running, from the data. One key per goal, so a goal's steps happen one at a time."""
+    from . import coach, ladder, tutor
+    out = []
+    for t in c.execute("SELECT id, goal_id FROM tests WHERE state = 'marking'"):
+        out.append((f"goal:{t['goal_id']}", coach.after_test, (t["id"],)))
+    for L in c.execute("SELECT l.goal_id, l.state, (SELECT role FROM chats WHERE goal_id = l.goal_id ORDER BY id DESC "
+                       "LIMIT 1) AS last, (SELECT MAX(id) FROM tests WHERE goal_id = l.goal_id AND kind = 'diagnostic') "
+                       "AS diag, (SELECT state FROM tests WHERE goal_id = l.goal_id AND kind = 'diagnostic' ORDER BY id DESC "
+                       "LIMIT 1) AS diag_state FROM learning l").fetchall():
+        key = f"goal:{L['goal_id']}"
+        if L["state"] == "diagnostic" and (not L["diag"] or L["diag_state"] == "marked"):
+            out.append((key, coach.write_diagnostic, (L["goal_id"],)))
+        elif L["state"] == "planning" and L["diag"]:
+            out.append((key, coach.after_diagnostic, (L["diag"],)))
+        elif L["state"] in ("setup", "review") and L["last"] == "user":
+            out.append((key, coach.setup_turn, (L["goal_id"],)))
+        elif L["state"] == "active" and ladder.needs_next_block(c, L["goal_id"]):
+            out.append((key, coach.next_block, (L["goal_id"],)))
+    for it in c.execute("SELECT i.id FROM items i WHERE i.state = 'done' AND i.date >= date('now', '-7 days') "
+                        "AND EXISTS (SELECT 1 FROM session_messages m WHERE m.item_id = i.id AND m.role = 'user') "
+                        "AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.item_id = i.id)").fetchall():
+        out.append((f"item:{it['id']}", tutor.review_session, (it["id"],)))
+    return out
+
+
+def warm(c: sqlite3.Connection, today) -> None:
+    """Today has a learning session still to start: have its opening read in by the model now (tutor.warm)."""
+    from . import tutor
+    for it in c.execute("SELECT i.id FROM items i JOIN goals g ON g.id = i.goal_id WHERE i.date = ? AND "
+                        "i.state = 'todo' AND g.kind = 'learning' AND i.test_id IS NULL AND NOT EXISTS "
+                        "(SELECT 1 FROM session_messages m WHERE m.item_id = i.id)", (today.isoformat(),)).fetchall():
+        key = f"warm:{it['id']}"
+        if time.time() - float(db.kv_get(c, key) or 0) > 20 * 60:   # the page cache keeps it a while
+            db.kv_set(c, key, str(time.time()))
+            clear(c, key)
+            start(key, tutor.warm, it["id"])
+
+
+def kick(c: sqlite3.Connection) -> None:
+    """Start whatever should be running and isn't (and hasn't failed). Called on page loads."""
+    seen = set()
+    for key, fn, args in pending(c):
+        if key not in seen and not busy(key) and not error(c, key):
+            start(key, fn, *args)
+        seen.add(key)
+
+
+def state(c: sqlite3.Connection, key: str) -> dict:
+    """For a page: is it working on this, and did it fail."""
+    return {"key": key, "busy": busy(key), "error": error(c, key)}

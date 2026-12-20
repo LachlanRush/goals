@@ -1,47 +1,218 @@
+import json
+import re
+from datetime import date, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 
-from goals import db
+from goals import claude, coach, core, db, jobs, ladder, llm, tutor
+from goals import days as D
 from goals.web import create_app
+
+MON = date(2026, 12, 14)
+ALL = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
+def now(monkeypatch):
+    """The app's today, movable."""
+    box = {"d": MON}
+    monkeypatch.setattr(D, "today", lambda now=None: box["d"])
+    return box
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch, now):
     monkeypatch.setattr(db, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(jobs, "SYNC", True)
+    monkeypatch.setattr(llm, "prefill", lambda messages: None)
     return TestClient(create_app())
 
 
-def test_pages_render_and_flow(client):
+def q(skill, n=1):
+    return {"prompt": f"Translate *{skill}*", "answer": "ok", "rubric": "1 if right", "points": n, "skill": skill}
+
+
+PLAN = {"reply": "Here's the plan.", "aim": "B1 German", "deadline": "2027-12-01", "proof": "Goethe B1 exam",
+        "start_level": "A2-ish", "method": "- **Grammar**: retrieval\n- Reading outside the app",
+        "weekly_minutes": 300, "days": ["mon", "tue", "wed", "thu", "fri"],
+        "skills": [{"name": "Cases", "gap": "dative", "confusable": "cases"},
+                   {"name": "Word order", "gap": "", "confusable": None}],
+        "stages": [{"title": "Solid A2", "covers": "cases, word order", "end_date": "2027-03-01",
+                    "checkpoint": "A2 writing"},
+                   {"title": "B1", "covers": "subjunctive", "end_date": "2027-12-01", "checkpoint": "mock B1"}],
+        "first_block": {"focus": "Cases", "weeks": ["Dative after prepositions", "Accusative vs dative"],
+                        "test": {"stage_test": False, "questions": [q("cases"), q("cases", 2)]}}}
+
+
+class FakeClaude:
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, prompt, *, system, schema, tools="", resume=None, timeout=900):
+        self.calls.append((prompt, schema, tools, resume))
+        if schema is coach.CHAT:
+            return {"reply": "What's your level?" if len(self.calls) == 1 else "Thanks.",
+                    "ready": prompt.endswith("ready")}, "sid-1"
+        if schema is coach.TEST:
+            return {"minutes": 30, "questions": [q("cases"), q("word order")]}, "sid-1"
+        if schema is coach.MARK:
+            return {"marks": [{"score": 1, "feedback": "Right.", "weak_point": None},
+                              {"score": 0, "feedback": "Verb second.", "weak_point": "verb second"}],
+                    "summary": "Cases fine, word order not."}, "sid-1"
+        if schema is coach.PLAN:
+            return PLAN, "sid-1"
+        if schema is coach.NEXT:
+            return {"note": "Passed. On to word order.", "retake": False, "stage_dates": [],
+                    "block": {"focus": "Word order", "weeks": ["Verb second", "Subclauses"],
+                              "test": {"stage_test": True, "questions": [q("word order")]}}}, "sid-2"
+        raise AssertionError(schema)
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    f = FakeClaude()
+    monkeypatch.setattr(claude, "run", f)
+    seen = {}
+
+    def stream(messages, max_tokens=1200):
+        seen["messages"] = messages
+        yield "Hallo! "
+        yield "Was ist **der Dativ**?"
+
+    def json_answer(messages, schema, think=True, max_tokens=6000):
+        if schema is tutor.REVIEW_SCHEMA:
+            return {"summary": "Dative practice; good.", "missed": [1], "right": [1], "new": ["dative after mit"]}
+        if schema is tutor.MARK_SCHEMA:
+            return {"marks": [{"score": 1, "feedback": "Right.", "weak_point": None},
+                              {"score": 2, "feedback": "Right.", "weak_point": None}], "summary": "All right."}
+        raise AssertionError(schema)
+
+    monkeypatch.setattr(llm, "stream", stream)
+    monkeypatch.setattr(llm, "json_answer", json_answer)
+    f.seen = seen
+    return f
+
+
+def test_targets_and_week(client):
     assert "No goals yet" in client.get("/").text
     r = client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3",
-                                    "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]})
-    assert r.status_code == 200
-    r = client.post("/goals", data={"name": "German", "kind": "learning", "unit": "minutes",
-                                    "weekly_amount": "5h", "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]})
-    assert "Weak points" in r.text                  # a learning goal opens on its page
+                                    "days": ALL})
+    assert r.status_code == 200 and "Gym" in r.text
     assert "Plan this week" in client.get("/").text
-
-    week = client.get("/week").text
-    assert "Approve the week" in week and 'value="5h"' in week
-    from goals import core, days as D
-    start = D.week_start(D.today()).isoformat()
-    r = client.post("/week", data={"start": start, "in_1": "1", "amount_1": "3",
-                                   "days_1": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
-                                   "in_2": "1", "amount_2": "5h",
-                                   "days_2": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]})
-    page = r.text
-    assert "Next" in page and "Gym" in page and "0 of 3 this week" in page
-
+    r = client.post("/week", data={"start": MON.isoformat(), "in_1": "1", "amount_1": "3", "days_1": ALL})
+    assert "0 of 3 this week" in r.text
     c = db.connect()
-    gym_item = c.execute("SELECT id FROM items WHERE goal_id = 1 AND date = ?", (D.today().isoformat(),)).fetchone()[0]
-    de_item = c.execute("SELECT id FROM items WHERE goal_id = 2 AND date = ?", (D.today().isoformat(),)).fetchone()[0]
-    assert "1 done today" in client.post(f"/items/{gym_item}/done", data={}).text
+    item = c.execute("SELECT id FROM items WHERE goal_id = 1 AND date = ?", (MON.isoformat(),)).fetchone()[0]
+    assert "1 done today" in client.post(f"/items/{item}/done", data={}).text
     assert "1 of 3" in client.get("/week").text
-    learn = client.get(f"/items/{de_item}").text
-    assert "Today's session" in learn and "Finish" in learn
-    client.post("/goals/2/weak", data={"text": "word order in subclauses", "to": f"/items/{de_item}"})
-    page = client.post(f"/items/{de_item}/done", data={"amount": "40", "note": "ok"}).text
-    assert "All done for today" in page
-    assert "40 min of 5 h this week" in client.get(f"/items/{de_item}").text
-    assert "word order in subclauses" in client.get("/goals/2").text
-    assert "Logged this week (2)" in client.get("/week").text
+
+
+def test_ease_on_week_page(client, now):
+    client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "4", "days": ALL})
+    for wk in (0, 7, 14):
+        now["d"] = MON + timedelta(days=wk)
+        client.post("/week", data={"start": now["d"].isoformat(), "in_1": "1", "amount_1": "4", "days_1": ALL})
+    page = client.get("/week").text
+    assert "Ease off?" in page and "Make it 1× a week" in page
+    client.post("/goals/1/keep")
+    assert "Ease off?" not in client.get("/week").text
+
+
+def test_learning_goal_from_setup_to_second_block(client, fake, now):
+    # added: set up with Claude first, off the list until approved
+    r = client.post("/goals", data={"name": "German", "kind": "learning"})
+    assert "Set it up with Claude" in r.text
+    c = db.connect()
+    assert core.goal(c, 1)["active"] == 0
+
+    r = client.post("/goals/1/chat", data={"text": "B1 by next December"})
+    assert "What&#39;s your level?" in r.text and "Take the diagnostic" not in r.text
+    r = client.post("/goals/1/chat", data={"text": "A2, 5 hours a week. ready"})
+    assert "Take the diagnostic" in r.text and "2 questions" in r.text
+    assert fake.calls[1][3] == "sid-1"                         # the same Claude session, resumed
+    assert fake.calls[0][2] == "WebSearch,WebFetch"
+
+    diag = ladder.tests(c, 1)[0]["id"]
+    assert "Before you start" in client.get(f"/tests/{diag}").text
+    page = client.post(f"/tests/{diag}/start").text
+    assert 'name="a0"' in page and "Hand it in" in page
+    r = client.post(f"/tests/{diag}/submit", data={"a0": "dem Mann", "a1": "weil ich bin"})
+    assert "50%" in r.text and "See your plan" in r.text and "Verb second." in r.text
+    assert [w["text"] for w in core.weak_points(c, 1)] == ["verb second"]
+
+    page = client.get("/goals/1").text
+    assert "Approve the plan" in page and "Solid A2" in page and "Dative after prepositions" in page
+    assert ladder.learning(c, 1)["state"] == "review"
+    client.post("/goals/1/approve")
+    g = core.goal(c, 1)
+    assert g["active"] == 1 and g["weekly_amount"] == 300 and g["default_days"] == "mon,tue,wed,thu,fri"
+
+    # the week: German on its days, with this week's learning goal
+    client.post("/week", data={"start": MON.isoformat(), "in_1": "1", "amount_1": "5h",
+                               "days_1": ["mon", "tue", "wed", "thu", "fri"]})
+    today = client.get("/").text
+    assert "German" in today and "Dative after prepositions" in today
+
+    # a session: the tutor starts, the learner answers, the reply streams back
+    item = c.execute("SELECT id FROM items WHERE date = ?", (MON.isoformat(),)).fetchone()[0]
+    page = client.get(f"/items/{item}").text
+    assert 'data-start="1"' in page
+    assert client.post(f"/items/{item}/say", data={"text": ""}).text == "Hallo! Was ist **der Dativ**?"
+    assert "Review questions to open with" in fake.seen["messages"][0]["content"]
+    assert client.post(f"/items/{item}/say", data={"text": ""}).status_code == 400    # already started
+    client.post(f"/items/{item}/say", data={"text": "dem Mann"})
+    assert "minutes so far" in fake.seen["messages"][-1]["content"]
+    assert [m["role"] for m in tutor.messages(c, item)] == ["assistant", "user", "assistant"]
+    page = client.post(f"/items/{item}/done", data={"amount": "35", "to": f"/items/{item}"}).text
+    assert "Dative practice; good." in page                    # noted after the session
+    assert {w["text"]: (w["hits"], w["streak"]) for w in core.weak_points(c, 1)} == {
+        "verb second": (2, 0), "dative after mit": (1, 0)}   # missed again (and not also counted right), and new
+    assert client.post(f"/items/{item}/say", data={"text": "x"}).status_code == 409
+
+    # the block test: on Today on its day, in place of the session
+    t = c.execute("SELECT * FROM tests WHERE kind = 'block'").fetchone()
+    assert t["date"] == "2026-12-25"
+    now["d"] = date(2026, 12, 25)
+    today = client.get("/").text
+    assert "German: block test" in today and f"/tests/{t['id']}" in today and "Not today" not in today
+    client.post(f"/tests/{t['id']}/start")
+    r = client.post(f"/tests/{t['id']}/submit", data={"a0": "x", "a1": "y"})
+    assert "100%" in r.text and "Passed" in r.text and "On to word order." in r.text
+    assert "All done for today" in client.get("/").text        # the test counted as the day's session
+
+    # the next block, planned by Claude and applied
+    b = ladder.current_block(c, 1)
+    assert b["focus"] == "Word order" and b["start_date"] == "2026-12-28"
+    assert c.execute("SELECT kind FROM tests WHERE block_id = ?", (b["id"],)).fetchone()[0] == "stage"
+    assert "Verb second" in client.get("/goals/1").text
+
+
+def test_failed_job_shows_and_retries(client, fake, monkeypatch):
+    client.post("/goals", data={"name": "German", "kind": "learning"})
+
+    def down(*a, **k):
+        raise claude.Failed("usage limit")
+
+    monkeypatch.setattr(claude, "run", down)
+    page = client.post("/goals/1/chat", data={"text": "hi"}).text
+    assert "That didn't work: usage limit" in page and "Try again" in page
+    assert "usage limit" in client.get("/goals/1").text       # not retried by itself
+    monkeypatch.setattr(claude, "run", fake)
+    page = client.post("/jobs/retry", data={"key": "goal:1", "to": "/goals/1"}).text
+    assert "What&#39;s your level?" in page and "usage limit" not in page
+
+
+def test_session_reply_failure(client, fake, monkeypatch):
+    c = db.connect()
+    gid = core.add_goal(c, name="German", kind="learning", unit="minutes", weekly_amount=300, default_days="mon")
+    core.approve_week(c, MON, [{"goal_id": gid, "amount": 300, "days": ["mon"]}], MON)
+    item = c.execute("SELECT id FROM items").fetchone()[0]
+
+    def down(messages, max_tokens=1200):
+        raise llm.Unavailable("not answering")
+        yield
+
+    monkeypatch.setattr(llm, "stream", down)
+    assert client.post(f"/items/{item}/say", data={"text": "hallo"}).text == "\x00not answering"
+    assert 'data-start="1"' in client.get(f"/items/{item}").text   # answered again on reload

@@ -1,0 +1,62 @@
+"""The local model: llama-server's OpenAI-compatible API on this PC (llama-server.service, DESIGN.md "Models")."""
+from __future__ import annotations
+
+import json
+import os
+import urllib.request
+from collections.abc import Iterator
+
+URL = os.environ.get("GOALS_LLM_URL", "http://127.0.0.1:8080")
+
+# Qwen's recommended sampling (Unsloth's Qwen4 page): thinking and non-thinking differ.
+THINKING = {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0}
+LIVE = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "presence_penalty": 1.5}
+
+
+class Unavailable(Exception):
+    """The model isn't answering (the service is stopped or still loading)."""
+
+
+def _post(body: dict, timeout: int):
+    req = urllib.request.Request(f"{URL}/v1/chat/completions", json.dumps(body).encode(),
+                                 {"Content-Type": "application/json"})
+    try:
+        return urllib.request.urlopen(req, timeout=timeout)
+    except OSError as e:
+        raise Unavailable(f"The local model isn't answering ({e})") from e
+
+
+def stream(messages: list[dict], max_tokens: int = 1200) -> Iterator[str]:
+    """A live reply, piece by piece. Thinking off, so the first words come straight away."""
+    body = {"messages": messages, "max_tokens": max_tokens, "stream": True,
+            "chat_template_kwargs": {"enable_thinking": False}, **LIVE}
+    with _post(body, timeout=300) as r:
+        for line in r:
+            line = line.decode().strip()
+            if not line.startswith("data: ") or line == "data: [DONE]":
+                continue
+            for ch in json.loads(line[6:]).get("choices", []):
+                piece = ch.get("delta", {}).get("content")
+                if piece:
+                    yield piece
+
+
+def prefill(messages: list[dict]) -> None:
+    """Read a prompt in without answering, so the real request that follows finds it cached."""
+    body = {"messages": messages, "max_tokens": 1, "chat_template_kwargs": {"enable_thinking": False}, **LIVE}
+    with _post(body, timeout=600) as r:
+        r.read()
+
+
+def json_answer(messages: list[dict], schema: dict, think: bool = True, max_tokens: int = 6000) -> dict:
+    """A reply shaped by a JSON schema. Thinking on by default: used where quality matters more than speed."""
+    body = {"messages": messages, "max_tokens": max_tokens,
+            "chat_template_kwargs": {"enable_thinking": think}, **(THINKING if think else LIVE),
+            "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}}}
+    with _post(body, timeout=900) as r:
+        d = json.load(r)
+    text = d["choices"][0]["message"].get("content") or ""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as e:
+        raise Unavailable(f"The local model's answer wasn't valid JSON: {text[:200]!r}") from e

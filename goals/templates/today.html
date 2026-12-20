@@ -23,11 +23,13 @@
   <section class="next">
     <p class="label">Next</p>
     <h2>{{ it.title }}</h2>
+    {% if it.test_id %}<p>Closed book: no notes, no looking things up. Feedback straight after.</p>
+    {% elif it.focus %}<p>{{ it.focus }}</p>{% endif %}
     {% if it.detail %}<p>{{ it.detail }}</p>{% endif %}
     <p class="muted">{{ week_count(it) }}</p>
     <div class="actions">
       {{ done_form(it, big=True) }}
-      <form method="post" action="/items/{{ it.id }}/later" class="inline"><button class="link">Not today</button></form>
+      {% if not it.test_id %}<form method="post" action="/items/{{ it.id }}/later" class="inline"><button class="link">Not today</button></form>{% endif %}
     </div>
   </section>
 {% elif day.done %}
@@ -53,10 +55,11 @@
               <span class="title">{{ it.title }}</span>
               <span class="muted small">{{ week_count(it) }}</span>
             </summary>
+            {% if it.focus and not it.test_id %}<p>{{ it.focus }}</p>{% endif %}
             {% if it.detail %}<p>{{ it.detail }}</p>{% endif %}
             <div class="actions">
               {{ done_form(it) }}
-              <form method="post" action="/items/{{ it.id }}/later" class="inline"><button class="link">Not today</button></form>
+              {% if not it.test_id %}<form method="post" action="/items/{{ it.id }}/later" class="inline"><button class="link">Not today</button></form>{% endif %}
             </div>
           </details>
         </li>
@@ -81,7 +84,9 @@
         {% for it in day.done %}
           <li class="row done">
             <span class="title">{{ it.title }}</span>
-            <form method="post" action="/items/{{ it.id }}/undo" class="inline"><button class="link">Undo</button></form>
+            {% if it.test_id %}<a class="small" href="/tests/{{ it.test_id }}">Results</a>
+            {% elif it.kind == 'learning' %}<a class="small" href="/items/{{ it.id }}">Session</a>
+            {% else %}<form method="post" action="/items/{{ it.id }}/undo" class="inline"><button class="link">Undo</button></form>{% endif %}
           </li>
         {% endfor %}
       </ul>

@@ -17,71 +17,75 @@ teaching (German, career prep). Designed 2026-12-19. How a learning goal is set 
 - **Countable goals.** Every weekly goal is a count or minutes: "3 gym sessions", not "get fit".
 - **Goals get days.** Planning the week puts each goal on days ("Gym: Mon, Wed, Fri"). Planning *when* makes
   follow-through far more likely than a bare weekly count.
-- **Few things.** At most about 5 items a day and a handful of goals a week. The weekly review suggests dropping
-  goals before adding them.
+- **Few things.** At most about 5 items a day and a handful of goals a week.
 - **Progress shows.** Ticking an item logs it, and each item shows the week's count ("Gym 1 of 3").
 - **Missing a day doesn't pile up.** A missed item moves to the next sensible day and isn't doubled up. The week's
   total is what counts, and there are no streaks that reset to zero.
-- **A weekly review keeps it honest** (see "Weekly").
+- **Targets that keep being missed get eased.** A goal under 75% of its target in each of the last two weeks gets
+  a suggestion on the Week tab: the amount actually being done. You accept it or keep the old one.
+- **A new week carries over.** An unplanned week starts as a copy of last week's; changing it is on the Week tab.
 
 ## Goals
 
 Two kinds:
 
 - **Target**: a count or minutes per week, ticked or entered from the list. Gym ×3, Run ×2, Music 2 hrs.
-- **Learning goal**: also has a weekly target (e.g. 5 hrs), plus:
-  - **Plan**: where it's headed, the stages, and what's next. Written by Claude, in Markdown.
-  - **Weak points**: mistakes and gaps that keep coming up, each with how often it has come up and when it was
-    last seen ("dative articles after prepositions").
-  - **Progress notes**: short notes on what has been covered and how it went.
+- **Learning goal**: set up with Claude by [LEARNING.md](LEARNING.md), then run day to day by the local model.
 
-Tapping a learning goal's item opens its **learning area**: a session with the local model, which gives today's task,
-marks your answers, explains, and updates the weak points. Ending the session ticks the item and logs the minutes.
+### Learning goals
+
+Setting one up (on the goal's page):
+
+1. **Questions.** A chat with Claude: the aim and deadline, how it's proven, how it's learnt now, time per week.
+2. **Diagnostic test.** Claude writes it; it's taken in the app, closed-book; Claude marks it. That's the starting
+   point.
+3. **Plan.** Claude writes the rest of the ladder: the skill map, the method, 3-6 stages with checkpoint tests and
+   dates, and the first block (2-4 weeks, one learning goal a week, ending in a test it writes with model answers
+   and a marking guide). The plan sets the goal's weekly minutes and days.
+4. **Approve.** Read it on the page; ask for changes in the same chat, or approve it. The goal goes on the list.
+
+Then, with no more setup:
+
+- **Today** shows the week's learning goal on the goal's item. Its **session** is a chat with the local model,
+  run by the session rules in `tutor.py` (from LEARNING.md): review first, attempt before explanation, one
+  question at a time, hint then answer, mix confusables, a recap at the end. Finishing logs the minutes; the
+  local model then notes what the session covered and updates the weak points.
+- **Weak points** come from sessions and tests. Each closes after it's right in 3 separate sessions in a row; a
+  miss starts it over. Sessions open with the ones least recently got right.
+- **Tests** are on known dates (the goal's last day in the block's final week) and replace that day's session.
+  Closed-book, typed, cumulative, feedback straight after, 80% to pass. Block tests are marked by the local model
+  against Claude's marking guide; the diagnostic and stage tests by Claude. A test stays on Today until taken.
+- **The next block** is planned by Claude as soon as a block's test is marked, and applied: passed, the next
+  block (its test is the stage test when it ends the stage); missed, a 1-2 week block re-teaching what was missed,
+  then a retest. Claude may move stage dates. Its note shows on the test's result and the goal page.
+
+There is no weekly review by Claude: the blocks and tests do that job.
 
 ## Data (SQLite)
 
-- `goals`: id, name, kind (target | learning), unit (times | minutes), weekly_amount, active, created_at
-- `plans`: goal_id, text, updated_at, updated_by (claude | me). Old versions are kept.
-- `weak_points`: id, goal_id, text, hits, last_seen, resolved_at
-- `weeks`: week_start, review (Claude's text), approved_at
-- `week_goals`: week_start, goal_id, amount, days (e.g. "mon,wed,fri"). The goals of the week.
-- `items`: id, date, goal_id, title, detail, order, state (todo | done | moved | dropped), moved_to. The day's list.
-- `tasks`: id, item_id, kind, prompt, answer, feedback, created_at. What happened in a learning session.
-- `entries`: id, goal_id, date, amount, source (manual | session | later: activitywatch), note. Everything logged.
+All in `db.py`, with what each column is for. Progress comes from `entries` only (automatic tracking later just
+adds rows with another `source`). Goals, weeks (`weeks`, `week_goals`) and the day's list (`items`) are the
+checklist; `learning`, `skills`, `stages`, `blocks`, `block_weeks` and `tests` are a learning goal's ladder;
+`chats` is the setup with Claude, `session_messages` and `notes` the sessions, `weak_points` what keeps going
+wrong.
 
-`entries` is where all progress comes from. Automatic tracking later only adds rows with a different `source`.
+Work that takes a while (Claude, marking, noting a session) runs in a background thread, worked out from the data
+(`jobs.py`), so a restart or a failure loses nothing; a failure shows on the page with "Try again".
 
 ## Models
 
-- **Local model (daily and live)**: Qwen4-35B-A3B in llama.cpp's `llama-server` on the PC, kept loaded. It writes
-  each day's learning tasks and runs the learning sessions live. The OpenAI-compatible API is on localhost.
+- **Local model (daily and live)**: Qwen4-35B-A3B in llama.cpp's `llama-server` on the PC, kept loaded. It runs the
+  learning sessions live, notes what each covered, and marks block tests. The OpenAI-compatible API is on localhost.
   Set up 2026-12-19: UD-Q4_K_XL, served by the user service `llama-server.service` on `127.0.0.1:8080`, which has
   the settings and the reasons for them. About 50 tokens/s out, about 1500 tokens/s of prompt in, and under a second to
   the first word. Later turns of a session reuse the cached prompt. It uses ~11 GB of VRAM, leaving room for
   music-hunter's analysis (~3.5 GB). Thinking is off unless a request asks for it
   (`chat_template_kwargs: {"enable_thinking": true}`).
-- **Claude (weekly and setup)**: Claude Code (`claude -p`) on Lachlan's own subscription, not the API, so there is
-  no per-call bill. Used for the weekly review and for setting up a new learning goal.
-
-## Daily (local model, early morning)
-
-For each of today's learning items: read the goal's plan, open weak points and the last few sessions, and write
-the day's task (one item, roughly 15–45 min). Targets need no model, because their items come straight from the week's
-plan. Items not done yesterday are moved on by the "never pile up" rule.
-
-## Weekly (Claude, Sunday)
-
-Reads the week: entries vs the week's goals, sessions, weak points, progress notes. Writes:
-- a short review (on track or not, what went well, what slipped and why it might have),
-- each learning goal's updated plan and cleaned-up weak points,
-- next week's goals and their days.
-
-Lachlan changes or approves next week on the page. Approving it creates the week's items.
-
-## Adding a learning goal
-
-Describe it. Claude asks a few questions (current level, aim, deadline, time per week), researches where needed
-(e.g. what security architect interviews expect), and drafts the starting plan. It's approved on the page.
+  After a while unused, its weights have to come back from disk (a minute or two for the first reply), so opening
+  Today with a session on it reads that session's opening in ahead of time.
+- **Claude (setup and planning)**: Claude Code (`claude -p`) on your own subscription, not the API, so there is no
+  per-call bill. It sets up learning goals (with web search), marks the diagnostic and stage tests, and plans each
+  next block. It runs with no tools besides web search, no MCP servers and no settings.
 
 ## Running it
 
@@ -94,9 +98,8 @@ Describe it. Claude asks a few questions (current level, aim, deadline, time per
 
 1. ~~Model setup: llama.cpp updated, quant chosen, settings tuned, `llama-server` as a service.~~ Done.
 2. ~~Goals, weeks, items, entries; the Today page; adding goals; ticking and logging.~~ Done.
-3. Learning area with the local model; weak points.
-4. Daily task generation.
-5. Weekly review with Claude; setting up a learning goal with Claude.
+3. ~~Learning goals: setup with Claude, the plan, sessions, tests, next blocks; easing targets; weeks carrying
+   over.~~ Done.
 
 ## Later
 

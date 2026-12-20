@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS goals (
   active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
-CREATE TABLE IF NOT EXISTS plans (     -- a learning goal's plan; every version kept, the newest is current
+CREATE TABLE IF NOT EXISTS plans (     -- unused since the ladder (LEARNING.md); kept for old data
   id INTEGER PRIMARY KEY,
   goal_id INTEGER NOT NULL REFERENCES goals(id),
   text TEXT NOT NULL,
@@ -79,7 +79,100 @@ CREATE TABLE IF NOT EXISTS entries (   -- everything logged; all progress is cou
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS entries_goal_date ON entries(goal_id, date);
+CREATE TABLE IF NOT EXISTS learning (  -- a learning goal's plan, top of the ladder (LEARNING.md levels 1-4)
+  goal_id INTEGER PRIMARY KEY REFERENCES goals(id),
+  state TEXT NOT NULL DEFAULT 'setup', -- setup (chat) | diagnostic (test to take) | planning | review (plan to approve) | active
+  aim TEXT NOT NULL DEFAULT '',
+  deadline TEXT NOT NULL DEFAULT '',
+  proof TEXT NOT NULL DEFAULT '',      -- how it's proven: the exam, interviews, a real task
+  start_level TEXT NOT NULL DEFAULT '',-- the starting point, from the diagnostic
+  method TEXT NOT NULL DEFAULT '',     -- markdown: how each sub-skill is practised, what happens outside the app
+  approved_at TEXT
+);
+CREATE TABLE IF NOT EXISTS skills (    -- the skill map, in dependency order
+  id INTEGER PRIMARY KEY,
+  goal_id INTEGER NOT NULL REFERENCES goals(id),
+  position INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  gap TEXT NOT NULL DEFAULT '',
+  confusable TEXT NOT NULL DEFAULT ''  -- a group name shared by sub-skills that get mixed in practice
+);
+CREATE TABLE IF NOT EXISTS stages (
+  id INTEGER PRIMARY KEY,
+  goal_id INTEGER NOT NULL REFERENCES goals(id),
+  n INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  covers TEXT NOT NULL DEFAULT '',
+  end_date TEXT NOT NULL,
+  checkpoint TEXT NOT NULL DEFAULT '', -- what the stage test checks
+  state TEXT NOT NULL DEFAULT 'upcoming'   -- upcoming | current | passed
+);
+CREATE TABLE IF NOT EXISTS blocks (    -- 2-4 weeks of a stage; only the current one is planned in detail
+  id INTEGER PRIMARY KEY,
+  goal_id INTEGER NOT NULL REFERENCES goals(id),
+  stage_id INTEGER NOT NULL REFERENCES stages(id),
+  n INTEGER NOT NULL,
+  focus TEXT NOT NULL,
+  start_date TEXT NOT NULL,            -- a Monday
+  end_date TEXT NOT NULL,              -- a Sunday
+  retake INTEGER NOT NULL DEFAULT 0,   -- a re-teaching block after a missed test
+  state TEXT NOT NULL DEFAULT 'current',   -- current | done
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS block_weeks (   -- each week's learning goal
+  block_id INTEGER NOT NULL REFERENCES blocks(id),
+  week_start TEXT NOT NULL,
+  learning_goal TEXT NOT NULL,
+  PRIMARY KEY (block_id, week_start)
+);
+CREATE TABLE IF NOT EXISTS tests (     -- the diagnostic and the checkpoint tests
+  id INTEGER PRIMARY KEY,
+  goal_id INTEGER NOT NULL REFERENCES goals(id),
+  kind TEXT NOT NULL,                  -- diagnostic | block | stage
+  block_id INTEGER REFERENCES blocks(id),
+  date TEXT,                           -- when it's due (diagnostic: straight away)
+  minutes INTEGER NOT NULL DEFAULT 20,
+  questions TEXT NOT NULL,             -- JSON [{prompt, answer, rubric, points, skill}]: answers kept from the page until marked
+  answers TEXT,                        -- JSON {index: text}
+  marks TEXT,                          -- JSON [{score, feedback}]
+  score REAL,                          -- 0..1
+  passed INTEGER,
+  summary TEXT,
+  state TEXT NOT NULL DEFAULT 'due',   -- due | marking | marked | error
+  started_at TEXT,
+  marked_at TEXT
+);
+CREATE TABLE IF NOT EXISTS session_messages (   -- a learning session with the local model
+  id INTEGER PRIMARY KEY,
+  item_id INTEGER NOT NULL REFERENCES items(id),
+  role TEXT NOT NULL,                  -- user | assistant
+  text TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS notes (     -- what a session covered and how it went
+  id INTEGER PRIMARY KEY,
+  goal_id INTEGER NOT NULL REFERENCES goals(id),
+  item_id INTEGER REFERENCES items(id),
+  date TEXT NOT NULL,
+  text TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS chats (     -- setting a learning goal up with Claude
+  id INTEGER PRIMARY KEY,
+  goal_id INTEGER NOT NULL REFERENCES goals(id),
+  role TEXT NOT NULL,                  -- user | claude | error
+  text TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
 """
+
+# Columns added after the first version: (table, column, declaration).
+COLUMNS = [
+    ("items", "test_id", "INTEGER"),           # a checkpoint test due that day, in place of a session
+    ("weak_points", "streak", "INTEGER NOT NULL DEFAULT 0"),   # separate sessions got right in a row; 3 closes it
+    ("weak_points", "streak_item", "INTEGER"), # the session that last counted, so one session counts once
+]
 
 
 def path() -> Path:
@@ -93,4 +186,20 @@ def connect() -> sqlite3.Connection:
     c.execute("PRAGMA foreign_keys = ON")
     c.execute("PRAGMA journal_mode = WAL")
     c.executescript(SCHEMA)
+    for table, col, decl in COLUMNS:
+        if col not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
+            c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
     return c
+
+
+def kv_get(c: sqlite3.Connection, key: str) -> str | None:
+    r = c.execute("SELECT value FROM kv WHERE key = ?", (key,)).fetchone()
+    return r[0] if r else None
+
+
+def kv_set(c: sqlite3.Connection, key: str, value: str | None) -> None:
+    if value is None:
+        c.execute("DELETE FROM kv WHERE key = ?", (key,))
+    else:
+        c.execute("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                  (key, value))

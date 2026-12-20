@@ -9,6 +9,7 @@ Rules (DESIGN.md, "Goal-setting rules"):
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 from datetime import date, timedelta
 
@@ -92,9 +93,9 @@ def week_goals(c: sqlite3.Connection, start: date) -> list[sqlite3.Row]:
 
 
 def proposed_week(c: sqlite3.Connection, start: date) -> list[dict]:
-    """The planning form: this week's goals if it was planned, else last week's, else each goal's defaults."""
-    w = week(c, start)
-    src_start = start if w and w["approved_at"] else start - timedelta(days=7)
+    """The planning form: this week's goals if it was planned (or the weekly review proposed them), else last week's,
+    else each goal's defaults."""
+    src_start = start if week_goals(c, start) else start - timedelta(days=7)
     src = {r["goal_id"]: r for r in week_goals(c, src_start)}
     out = []
     for g in goals(c):
@@ -174,8 +175,8 @@ def met(c: sqlite3.Connection, goal_id: int, start: date) -> bool:
 def _drop_rest_if_met(c: sqlite3.Connection, goal_id: int, d: date) -> None:
     start = D.week_start(d)
     if met(c, goal_id, start):
-        c.execute("UPDATE items SET state = 'dropped' WHERE goal_id = ? AND state = 'todo' AND date >= ? AND date <= ?",
-                  (goal_id, d.isoformat(), (start + timedelta(days=6)).isoformat()))
+        c.execute("UPDATE items SET state = 'dropped' WHERE goal_id = ? AND state = 'todo' AND date >= ? AND date <= ? "
+                  "AND test_id IS NULL", (goal_id, d.isoformat(), (start + timedelta(days=6)).isoformat()))
 
 
 # --- items -------------------------------------------------------------------------------------------------------
@@ -223,8 +224,8 @@ def roll_over(c: sqlite3.Connection, today: date) -> None:
     """Items left open on earlier days: on to the next free day this week while the goal still needs them, else
     dropped. Safe to run on every page load."""
     start = D.week_start(today)
-    for it in c.execute("SELECT * FROM items WHERE state = 'todo' AND date < ? ORDER BY date",
-                        (today.isoformat(),)).fetchall():
+    for it in c.execute("SELECT * FROM items WHERE state = 'todo' AND date < ? AND test_id IS NULL ORDER BY date",
+                        (today.isoformat(),)).fetchall():   # tests stay due until taken (ladder.ensure_tests)
         if date.fromisoformat(it["date"]) < start or not _still_needed(c, it["goal_id"], today, it["id"]):
             _move(c, it, None)
         else:
@@ -295,9 +296,55 @@ def delete_entry(c: sqlite3.Connection, entry_id: int, today: date) -> None:
 # --- the day -----------------------------------------------------------------------------------------------------
 
 
+def carry_week(c: sqlite3.Connection, today: date) -> None:
+    """A new week that hasn't been planned takes last week's plan as it was. Changing it is on the Week tab."""
+    start = D.week_start(today)
+    w, last = week(c, start), week(c, start - timedelta(days=7))
+    if (w and w["approved_at"]) or not (last and last["approved_at"]):
+        return
+    ids = {g["id"] for g in goals(c)}
+    rows = [{"goal_id": r["goal_id"], "amount": r["amount"], "days": D.parse_days(r["days"])}
+            for r in week_goals(c, start - timedelta(days=7)) if r["goal_id"] in ids]
+    approve_week(c, start, rows, today)
+
+
+def ease_suggestions(c: sqlite3.Connection, today: date) -> list[dict]:
+    """Goals under 75% of their target in each of the last two full weeks: suggest the target they're actually
+    meeting (LEARNING.md "Re-planning": a goal that keeps being missed loses commitment)."""
+    start = D.week_start(today)
+    out = []
+    for g in goals(c):
+        cur = week_amount(c, g["id"], start)
+        if not cur:
+            continue
+        done = []
+        for back in (7, 14):
+            s = start - timedelta(days=back)
+            wa = week_amount(c, g["id"], s)
+            if not wa or progress(c, g["id"], s) >= 0.75 * wa[0]:
+                break
+            done.append(progress(c, g["id"], s))
+        else:
+            avg = sum(done) / 2
+            new = max(1, round(avg)) if g["unit"] == "times" else max(15, round(avg / 15) * 15)
+            if new < cur[0]:
+                out.append({"goal": g, "amount": cur[0], "done": done, "suggest": new})
+    return out
+
+
+def set_amount(c: sqlite3.Connection, goal_id: int, amount: int, today: date) -> None:
+    """A new weekly target from this week on (this week's plan and the goal's default)."""
+    c.execute("UPDATE week_goals SET amount = ? WHERE goal_id = ? AND week_start >= ?",
+              (amount, goal_id, D.week_start(today).isoformat()))
+    c.execute("UPDATE goals SET weekly_amount = ? WHERE id = ?", (amount, goal_id))
+
+
 def day(c: sqlite3.Connection, today: date) -> dict:
     """Today's page: open items in goal order (the first is "next"), what's done, and each goal's week so far."""
+    from . import ladder   # ladder builds on this module
+    carry_week(c, today)
     roll_over(c, today)
+    ladder.ensure_tests(c, today)
     start = D.week_start(today)
     rows = c.execute("SELECT i.*, g.name, g.kind, g.unit, g.session_minutes, g.position FROM items i "
                      "JOIN goals g ON g.id = i.goal_id WHERE i.date = ? AND i.state IN ('todo', 'done') "
@@ -306,7 +353,9 @@ def day(c: sqlite3.Connection, today: date) -> dict:
     for wg in week_goals(c, start):
         weekly[wg["goal_id"]] = {"amount": wg["amount"], "done": progress(c, wg["goal_id"], start),
                                  "per_item": per_item(wg, wg["amount"], len(D.parse_days(wg["days"])))}
-    items = [dict(r) | {"week": weekly.get(r["goal_id"])} for r in rows]
+    items = [dict(r) | {"week": weekly.get(r["goal_id"]),
+                        "focus": ladder.week_focus(c, r["goal_id"], today) if r["kind"] == "learning" else ""}
+             for r in rows]
     return {
         "todo": [i for i in items if i["state"] == "todo"],
         "done": [i for i in items if i["state"] == "done"],
@@ -347,29 +396,42 @@ def entries(c: sqlite3.Connection, start: date) -> list[sqlite3.Row]:
 # --- learning goals ----------------------------------------------------------------------------------------------
 
 
-def plan(c: sqlite3.Connection, goal_id: int) -> sqlite3.Row | None:
-    return c.execute("SELECT * FROM plans WHERE goal_id = ? ORDER BY id DESC LIMIT 1", (goal_id,)).fetchone()
-
-
-def set_plan(c: sqlite3.Connection, goal_id: int, text: str, by: str = "me") -> None:
-    cur = plan(c, goal_id)
-    if not cur or cur["text"] != text:
-        c.execute("INSERT INTO plans (goal_id, text, updated_by) VALUES (?, ?, ?)", (goal_id, text, by))
-
-
 def weak_points(c: sqlite3.Connection, goal_id: int, resolved: bool = False) -> list[sqlite3.Row]:
     return c.execute("SELECT * FROM weak_points WHERE goal_id = ? AND resolved_at IS " +
                      ("NOT NULL" if resolved else "NULL") + " ORDER BY hits DESC, last_seen DESC",
                      (goal_id,)).fetchall()
 
 
+def short_label(text: str) -> str:
+    """A weak point's name: what comes before any explanation, at most 8 words."""
+    t = re.split(r":| — | - |\(|;", text.strip(), maxsplit=1)[0].strip(" .*_")
+    words = t.split()
+    return " ".join(words[:8]) + ("…" if len(words) > 8 else "")
+
+
 def add_weak_point(c: sqlite3.Connection, goal_id: int, text: str) -> None:
+    text = short_label(text)
+    if not text:
+        return
     same = c.execute("SELECT id FROM weak_points WHERE goal_id = ? AND resolved_at IS NULL AND lower(text) = lower(?)",
                      (goal_id, text.strip())).fetchone()
-    if same:
-        c.execute("UPDATE weak_points SET hits = hits + 1, last_seen = datetime('now') WHERE id = ?", (same["id"],))
+    if same:   # wrong again: it starts over towards the 3 separate sessions that close it
+        c.execute("UPDATE weak_points SET hits = hits + 1, streak = 0, streak_item = NULL, last_seen = datetime('now') "
+                  "WHERE id = ?", (same["id"],))
     else:
         c.execute("INSERT INTO weak_points (goal_id, text) VALUES (?, ?)", (goal_id, text.strip()))
+
+
+def weak_point_right(c: sqlite3.Connection, wp_id: int, item_id: int) -> None:
+    """Got right in a session: counts once per session; the third separate session in a row closes it
+    (LEARNING.md, successive relearning)."""
+    w = c.execute("SELECT * FROM weak_points WHERE id = ? AND resolved_at IS NULL", (wp_id,)).fetchone()
+    if not w or w["streak_item"] == item_id:
+        return
+    c.execute("UPDATE weak_points SET streak = streak + 1, streak_item = ?, last_seen = datetime('now') WHERE id = ?",
+              (item_id, wp_id))
+    if w["streak"] + 1 >= 3:
+        resolve_weak_point(c, wp_id)
 
 
 def resolve_weak_point(c: sqlite3.Connection, wp_id: int) -> None:

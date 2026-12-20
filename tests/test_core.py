@@ -147,3 +147,49 @@ def test_minutes_parsing():
     assert minutes("1.5h") == 90
     assert minutes("5h") == 300
     assert core.mins_input(90) == "1h30" and core.mins_input(300) == "5h" and core.mins_input(45) == "45"
+
+
+def test_new_week_carries_last_weeks_plan(c):
+    gym(c)
+    plan(c)
+    nxt = MON + timedelta(days=7)
+    core.day(c, nxt)
+    assert core.week(c, nxt)["approved_at"]
+    assert items_on(c, nxt) == ["Gym"]
+
+
+def test_ease_suggested_after_two_weeks_well_short(c):
+    g = gym(c, days="mon,wed,fri", n=4)
+    for wk in (0, 7, 14):
+        plan(c, MON + timedelta(days=wk), MON + timedelta(days=wk))
+    core.log_extra(c, g, 2, MON)
+    core.log_extra(c, g, 1, MON + timedelta(days=7))
+    today = MON + timedelta(days=14)
+    (e,) = core.ease_suggestions(c, today)
+    assert (e["amount"], e["done"], e["suggest"]) == (4, [1, 2], 2)
+    core.set_amount(c, g, 2, today)
+    assert core.week_amount(c, g, today)[0] == 2 and core.goal(c, g)["weekly_amount"] == 2
+    assert core.ease_suggestions(c, today) == []
+
+
+def test_ease_not_suggested_when_one_week_was_fine(c):
+    g = gym(c, n=4)
+    for wk in (0, 7, 14):
+        plan(c, MON + timedelta(days=wk), MON + timedelta(days=wk))
+    core.log_extra(c, g, 3, MON)
+    core.log_extra(c, g, 1, MON + timedelta(days=7))
+    assert core.ease_suggestions(c, MON + timedelta(days=14)) == []
+
+
+def test_weak_point_closes_after_three_separate_sessions(c):
+    g = german(c)
+    core.add_weak_point(c, g, "dative")
+    (w,) = core.weak_points(c, g)
+    core.weak_point_right(c, w["id"], 1)
+    core.weak_point_right(c, w["id"], 1)        # the same session counts once
+    core.weak_point_right(c, w["id"], 2)
+    core.add_weak_point(c, g, "Dative")         # wrong again: starts over
+    assert core.weak_points(c, g)[0]["streak"] == 0
+    for item in (3, 4, 5):
+        core.weak_point_right(c, w["id"], item)
+    assert core.weak_points(c, g) == [] and core.weak_points(c, g, resolved=True)[0]["hits"] == 2
