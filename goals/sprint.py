@@ -393,8 +393,8 @@ def add_text(c: sqlite3.Connection, goal_id: int, text: str, today: date) -> Non
 QUIZ = {"type": "object", "properties": {
     "choice": {"type": "object", "properties": {
         "story": {"type": "integer"},
-        "question": {"type": "string", "description": "In English, on the story's main point"},
-        "right": {"type": "string", "description": "The right answer, in English, at most 12 words"},
+        "question": {"type": "string", "description": "On the story's main point, at most 12 words"},
+        "right": {"type": "string", "description": "The right answer, at most 10 words"},
         "wrong": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "string"},
                   "description": "Two answers that sound likely but are clearly false by the transcript, as long as the "
                                  "right one"},
@@ -402,21 +402,21 @@ QUIZ = {"type": "object", "properties": {
         "required": ["story", "question", "right", "wrong", "line"]},
     "short": {"type": "object", "properties": {
         "story": {"type": "integer"},
-        "question": {"type": "string", "description": "In simple German (A2), answerable in one short sentence"},
-        "answer": {"type": "string", "description": "A model answer in simple German, at most 12 words"},
+        "question": {"type": "string", "description": "Answerable in one short sentence, at most 12 words"},
+        "answer": {"type": "string", "description": "A model answer, at most 12 words"},
         "line": {"type": "string", "description": "The transcript sentence with the answer, copied exactly"}},
         "required": ["story", "question", "answer", "line"]},
     "write": {"type": "object", "properties": {
         "story": {"type": "integer"},
-        "about": {"type": "string", "description": "Which story, in English, at most 8 words, without saying what "
-                                                   "happened"},
-        "answer": {"type": "string", "description": "A model answer: two simple German sentences"}},
+        "about": {"type": "string", "description": "Which story, as a short noun phrase (Das Foto des Jahres), at "
+                                                   "most 6 words, without saying what happened"},
+        "answer": {"type": "string", "description": "A model answer: two simple sentences"}},
         "required": ["story", "about", "answer"]}},
     "required": ["choice", "short", "write"]}
 JUDGE = {"type": "object", "properties": {
     "short_ok": {"type": "boolean"},
-    "short_note": {"type": "string", "description": "If not ok: what's wrong, to the learner as \"you\", in English, at "
-                                                    "most 15 words"},
+    "short_note": {"type": "string", "description": "If not ok: what's wrong with what it says, in simple A2 German, "
+                                                    "to the learner as du, at most 12 words"},
     "write_ok": {"type": "boolean"},
     "write_note": {"type": "string", "description": "The same for the two sentences"}},
     "required": ["short_ok", "short_note", "write_ok", "write_note"]}
@@ -431,17 +431,24 @@ def make_quiz(stories: list[str], lang: str = "german") -> dict:
             {"role": "system", "content": "You write a three-question listening quiz on a news programme in simple German, "
                                           "for an A2 learner to answer while watching. Use a different story for each question. "
                                           "Ask about the main point of a story, not numbers or names. Every answer must be "
-                                          "in the transcript. A question mustn't give away another's answer."},
+                                          "in the transcript. A question mustn't give away another's answer.\n\n"
+                                          "Write everything in German, for someone who has just finished A2: only everyday "
+                                          "words and words from the transcript, in the wrong answers too; no names of people "
+                                          "in questions; short main clauses, at most one simple weil, dass or wenn clause; no "
+                                          "Genitiv, no Konjunktiv I, no long compound nouns. Correct, natural German. Say du "
+                                          "to the learner."},
             {"role": "user", "content": prompt}], QUIZ, think=False, max_tokens=1200, temperature=0.3 + 0.2 * attempt,
             presence_penalty=0.0)
-        if all(check.norm(q[k]["line"]).lower() in everything for k in ("choice", "short")):
+        mixed = len({q[k]["story"] for k in q}) == min(3, len(stories)) or attempt == 2   # else one gives away another
+        if mixed and all(check.norm(q[k]["line"]).lower() in everything for k in ("choice", "short")):
             break
     else:
         raise llm.Unavailable("The quiz didn't come out right. Try again.")
     for k in ("choice", "short"):   # where the line really is: the questions are shown in the stories' order
         q[k]["story"] = next((i for i, s in enumerate(stories, 1) if check.norm(q[k]["line"]).lower() in
                               check.norm(s).lower()), q[k]["story"])
-    q["write"]["answer"] = " ".join(check.fix(lang, s) for s in check.sentences(q["write"]["answer"]))   # it slips too
+    for k in ("short", "write"):   # its own German slips too
+        q[k]["answer"] = " ".join(check.fix(lang, s) for s in check.sentences(q[k]["answer"]))
     options = [q["choice"]["right"], *q["choice"]["wrong"]]
     random.shuffle(options)
     q["choice"] |= {"options": options, "right": options.index(q["choice"]["right"])}

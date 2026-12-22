@@ -30,18 +30,18 @@
     {% for kind, _ in q.items()|sort(attribute='1.story') %}
     {% if kind == 'choice' %}
     <fieldset class="q">
-      <legend><span class="n">{{ loop.index }}.</span> {{ q.choice.question }}</legend>
-      {% for o in q.choice.options %}<label class="check"><input type="radio" name="choice" value="{{ loop.index0 }}" required {% if d.choice == loop.index0|string %}checked{% endif %}><span>{{ o }}</span></label>{% endfor %}
+      <legend><span class="n">{{ loop.index }}.</span> <span lang="de">{{ q.choice.question }}</span></legend>
+      {% for o in q.choice.options %}<label class="check"><input type="radio" name="choice" value="{{ loop.index0 }}" required {% if d.choice == loop.index0|string %}checked{% endif %}><span lang="de">{{ o }}</span></label>{% endfor %}
     </fieldset>
     {% elif kind == 'short' %}
     <fieldset class="q">
       <legend><span class="n">{{ loop.index }}.</span> <span lang="de">{{ q.short.question }}</span></legend>
-      <textarea name="short" rows="2" lang="de" aria-label="One simple sentence" placeholder="One simple sentence" autocomplete="off" autocorrect="off" spellcheck="false">{{ d.short }}</textarea>
+      <textarea name="short" rows="2" lang="de" aria-label="Ein einfacher Satz" placeholder="Ein einfacher Satz" autocomplete="off" autocorrect="off" spellcheck="false">{{ d.short }}</textarea>
     </fieldset>
     {% else %}
     <fieldset class="q">
-      <legend><span class="n">{{ loop.index }}.</span> What happened? Two sentences: {{ q.write.about }}</legend>
-      <textarea name="text" rows="4" lang="de" aria-label="Two sentences" placeholder="Two sentences in your own words" autocomplete="off" autocorrect="off" spellcheck="false">{{ d.text }}</textarea>
+      <legend><span class="n">{{ loop.index }}.</span> <span lang="de">Was ist passiert? Schreib zwei Sätze: {{ q.write.about }}</span></legend>
+      <textarea name="text" rows="4" lang="de" aria-label="Zwei Sätze" placeholder="Zwei Sätze, mit deinen eigenen Wörtern" autocomplete="off" autocorrect="off" spellcheck="false">{{ d.text }}</textarea>
     </fieldset>
     {% endif %}
     {% endfor %}
