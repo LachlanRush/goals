@@ -63,10 +63,16 @@ def model(monkeypatch):
             return {"summary": "Word order.", "missed": [], "right": [], "new": ["verb second after trotzdem"]}
         raise AssertionError(schema)
 
+    def one(prompt):
+        if calls["down"]:
+            raise claude.Failed("no usage left")
+        mine = prompt.split("Learner: ")[1]
+        return {"clean": RIGHT.get(check.norm(mine).lower(), mine), "hint": "What comes after trotzdem?", "why": "Verb second."}
+
     monkeypatch.setattr(llm, "answer", answer)
     monkeypatch.setattr(llm, "json_answer", json_answer)
     monkeypatch.setattr(claude, "run", lambda prompt, *, system, schema, **k: (
-        marks(prompt) if schema is check.TOGETHER else
+        marks(prompt) if schema is check.TOGETHER else one(prompt) if schema is check.LINE else
         {"minutes": 40, "questions": [{"prompt": "Fill in", "answer": "x", "rubric": "x", "points": 1, "skill": "s"}]}
         if schema is coach.TEST else
         {"marks": [{"score": 1, "feedback": "Right.", "weak_point": None}], "summary": "Ready for B1."}, "sid"))
@@ -274,6 +280,12 @@ def test_book_pages_stay_in_their_folder(client, tmp_path):   # noqa: F811
     assert client.get("/book/kb114.jpg").status_code == 200
     for bad in ("..%2Fgoals.jpg", "goals.db", "kb999.jpg"):
         assert client.get(f"/book/{bad}").status_code == 404
+
+
+def test_a_line_without_claude_is_checked_locally(model, monkeypatch):
+    monkeypatch.setattr(claude, "run", lambda *a, **k: (_ for _ in ()).throw(claude.Failed("no usage left")))
+    got = check.line("german", "I'm going anyway.", "Trotzdem ich gehe.")
+    assert (got["clean"], got["right"], got["hint"]) == ("Trotzdem gehe ich", False, "What comes after trotzdem?")
 
 
 def test_check_compares_words():

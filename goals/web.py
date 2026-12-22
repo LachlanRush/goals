@@ -172,8 +172,6 @@ def create_app() -> FastAPI:
 
     def task_page(request: Request, c, it) -> HTMLResponse:
         key = f"item:{it['id']}"
-        if it["task"] == "write" and it["state"] == "todo":
-            jobs.warm_check(c, sprint.get(c, it["goal_id"])["language"])
         jobs.kick(c)
         w = sprint.work(core.item(c, it["id"]))
         return page(request, f"task_{it['task']}.html", it=it, w=w, S=sprint.get(c, it["goal_id"]),

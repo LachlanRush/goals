@@ -81,13 +81,12 @@ out each day from it and what's been done:
 - **Final test**: Claude writes it two days ahead from the groups and the weak points, and marks it. Then the sprint
   can carry on as a learning goal, which starts with the weak points and the result.
 
-Finished texts and news answers are marked by Claude (Sonnet 5.6, about 5-10 seconds; the local model if it can't), read whole
-with their story or intended meaning (`check.together`). Whether the answer is right and whether the German is are shown
-apart.
+The local model creates (the news questions, the paragraph's English lines) and Claude Sonnet 5.6 checks (`check.py`): each
+paragraph line in 2-3 seconds, finished texts and news answers in 5-10, read whole with their story or intended meaning.
+Whether an answer is right and whether its German is are shown apart.
 
-For the paragraph's lines the local model checks sentences with `notes/<language>.md` in the data folder in its prompt: the mistakes it makes in
-that language, found by testing it. It only returns the corrected sentence; the code compares. Pictures of book pages
-are in `pages/` there. Neither is in this repo.
+If Claude can't, the local model checks instead, with `notes/<language>.md` in the data folder in its prompt: the mistakes
+it makes in that language, found by testing it. Pictures of book pages are in `pages/` there. Neither is in this repo.
 
 ## Data (SQLite)
 

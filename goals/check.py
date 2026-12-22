@@ -90,11 +90,6 @@ def fix(language: str, mine: str, english: str = "") -> str:
     return mine if "FINE" in said.upper() else got
 
 
-def warm(language: str) -> None:
-    """Read the check's instructions in ahead of the first sentence: the first reply after a while unused is slow."""
-    fix(language, "Das ist gut.", "That is good.")
-
-
 def hint(language: str, mine: str, clean: str, english: str, again: bool) -> str:
     """Point at the spot and ask, without giving the answer. The second hint is plainer."""
     system = (f"You help an A2 {language.capitalize()} learner fix their own sentence. You're given their sentence and "
@@ -115,6 +110,35 @@ def reason(language: str, mine: str, clean: str) -> str:
               "most 20 words: the rule behind the change. No praise, and don't repeat the sentence.")
     return llm.answer([{"role": "system", "content": system},
                        {"role": "user", "content": f"Learner: {mine}\nCorrect: {clean}"}], max_tokens=70, **EXACT)
+
+
+LINE = {"type": "object", "properties": {k: {"type": "string"} for k in ("clean", "hint", "why")},
+        "required": ["clean", "hint", "why"]}
+
+
+def line(language: str, english: str, mine: str) -> dict:
+    """One try at an English line: {clean, right, hint, why}. By Claude; `fix`, `hint` and `reason` above if it can't."""
+    L = language.capitalize()
+    system = f"""An A2 {L} learner is writing an English sentence in {L}. Check their try.
+
+- clean: their sentence, correct and saying what the English says. Change only what is wrong: wrong words, word order, \
+case, endings, verb forms, spelling. Keep other wordings that work, informal ones too, and don't be strict about nuances. \
+If it's right, repeat it unchanged.
+- hint: if you changed something, help them fix it themselves, in plain English, at most 25 words. Quote the wrong words \
+and ask a question that leads to the rule, or name each spot if there are several. For a wrong word, say what it means. \
+Never write the right word or form.
+- why: if you changed something, the rule behind it in one line of plain English, at most 20 words.
+Leave hint and why empty if it's right. Capitals and punctuation alone are not mistakes."""
+    try:
+        got, _ = claude.run(f"English: {english}\nLearner: {mine}", system=system, schema=LINE, model=claude.MARKER, timeout=30)
+        if not norm(got["clean"]):
+            raise claude.Failed("no answer")
+    except (claude.Failed, OSError):
+        clean = fix(language, mine, english)
+        got = {"clean": clean, "hint": "", "why": ""}
+        if not same(mine, clean):
+            got |= {"hint": hint(language, mine, clean, english, again=False), "why": reason(language, mine, clean)}
+    return got | {"right": same(mine, got["clean"])}
 
 
 TOGETHER = {"type": "object", "properties": {"answers": {"type": "array", "items": {"type": "object", "properties": {

@@ -303,22 +303,17 @@ def answer_line(c: sqlite3.Connection, it: sqlite3.Row, mine: str) -> None:
     w, lang = work(it), get(c, it["goal_id"])["language"]
     line = w["lines"][w["i"]]
     mine = " ".join(mine.split())
-    clean = check.fix(lang, mine, line["en"])
-    if check.same(mine, clean):
-        line |= {"de": clean, "right": True, "slips": check.slips(mine, clean)}
-        _said(c, it["id"], "user", mine)
+    got = check.line(lang, line["en"], mine)
+    _said(c, it["id"], "user", mine)
+    if got["right"]:
+        line |= {"de": got["clean"], "right": True, "slips": check.slips(mine, got["clean"])}
         _next_line(c, it, w, "Right.")
+    elif line["tries"]:
+        line |= {"de": got["clean"], "right": False, "why": got["why"]}
+        _next_line(c, it, w, f"Not quite. The answer: {got['clean']} ({got['why']})")
     else:
-        second = len(line["tries"]) >= 1
-        said = (check.reason(lang, mine, clean) if second else
-                check.hint(lang, mine, clean, line["en"], again=False))
-        line["tries"].append({"mine": mine, "hint": "" if second else said})
-        _said(c, it["id"], "user", mine)
-        if second:
-            line |= {"de": clean, "right": False, "why": said}
-            _next_line(c, it, w, f"Not quite. The answer: {clean} ({said})")
-        else:
-            _said(c, it["id"], "assistant", said)
+        _said(c, it["id"], "assistant", got["hint"])
+        line["tries"].append({"mine": mine} | got)
     put(c, it["id"], w)
 
 
@@ -327,9 +322,7 @@ def show_line(c: sqlite3.Connection, it: sqlite3.Row) -> None:
     w, lang = work(it), get(c, it["goal_id"])["language"]
     line = w["lines"][w["i"]]
     if line["tries"]:
-        mine = line["tries"][-1]["mine"]
-        line["de"] = check.fix(lang, mine, line["en"])
-        line["why"] = check.reason(lang, mine, line["de"])
+        line |= {"de": line["tries"][-1]["clean"], "why": line["tries"][-1]["why"]}
     else:
         line["de"] = llm.answer([{"role": "system", "content": f"Translate into simple A2 {lang.capitalize()}. Only the "
                                                                "sentence."},

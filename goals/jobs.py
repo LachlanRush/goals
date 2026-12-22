@@ -110,15 +110,6 @@ def warm(c: sqlite3.Connection, today) -> None:
             start(key, tutor.warm, it["id"])
 
 
-def warm_check(c: sqlite3.Connection, language: str) -> None:
-    """A paragraph was opened: get the checker ready (check.warm)."""
-    from . import check
-    if time.time() - float(db.kv_get(c, "warm:check") or 0) > 20 * 60:
-        db.kv_set(c, "warm:check", str(time.time()))
-        clear(c, "warm:check")
-        start("warm:check", lambda _c, _today: check.warm(language))
-
-
 def kick(c: sqlite3.Connection) -> None:
     """Start whatever should be running and isn't (and hasn't failed). Called on page loads."""
     seen = set()
