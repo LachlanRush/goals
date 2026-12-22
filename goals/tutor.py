@@ -94,7 +94,8 @@ REVIEW_SCHEMA = {
     "type": "object",
     "properties": {
         "summary": {"type": "string",
-                    "description": "1-2 short sentences to the learner (\"you\"): what came up and what to watch"},
+                    "description": "1-2 short sentences to the learner (\"you\"): what came up and what to watch. Nothing about "
+                                   "weak points that didn't come up"},
         "missed": {"type": "array", "items": {"type": "integer"},
                    "description": "Ids of known weak points the learner got wrong again"},
         "right": {"type": "array", "items": {"type": "integer"},

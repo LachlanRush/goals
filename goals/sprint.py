@@ -354,19 +354,15 @@ def ask(c: sqlite3.Connection, it: sqlite3.Row, question: str) -> None:
 
 
 def finish_writing(c: sqlite3.Connection, it: sqlite3.Row, text: str, today: date) -> None:
-    """All of it from memory: each sentence checked against the English line it matches, and what was left out."""
+    """All of it from memory: checked as a whole, and what was left out."""
     w, lang = work(it), get(c, it["goal_id"])["language"]
-    left, final = list(range(len(w["lines"]))), []
-    for mine in check.sentences(text):
-        best = max(left, key=lambda i: _alike(mine, w["lines"][i]["de"]), default=None)
-        if best is not None and _alike(mine, w["lines"][best]["de"]) >= 0.45:
+    final = check.together(lang, [{"meant": " ".join(x["en"] for x in w["lines"]), "learner": text}])[0]["sentences"]
+    left = list(range(len(w["lines"])))
+    for x in final:
+        best = max(left, key=lambda i: _alike(x["clean"], w["lines"][i]["de"]), default=None)
+        if best is not None and _alike(x["clean"], w["lines"][best]["de"]) >= 0.45:
             left.remove(best)
-        else:
-            best = None
-        clean = check.fix(lang, mine, w["lines"][best]["en"] if best is not None else "")
-        ok = check.same(mine, clean)
-        final.append({"mine": mine, "clean": clean, "right": ok, "why": "" if ok else check.reason(lang, mine, clean)})
-    _said_checked(c, it["id"], final)   # all at once: a model failure part-way leaves nothing behind
+    _said_checked(c, it["id"], final)
     w |= {"step": "done", "final": final, "missing": [w["lines"][i]["de"] for i in left]}
     put(c, it["id"], w)
     if not w.get("text"):
@@ -413,13 +409,6 @@ QUIZ = {"type": "object", "properties": {
         "answer": {"type": "string", "description": "A model answer: two simple sentences"}},
         "required": ["story", "about", "answer"]}},
     "required": ["choice", "short", "write"]}
-JUDGE = {"type": "object", "properties": {
-    "short_ok": {"type": "boolean"},
-    "short_note": {"type": "string", "description": "If not ok: what's wrong with what it says, in simple A2 German, "
-                                                    "to the learner as du, at most 12 words"},
-    "write_ok": {"type": "boolean"},
-    "write_note": {"type": "string", "description": "The same for the two sentences"}},
-    "required": ["short_ok", "short_note", "write_ok", "write_note"]}
 
 
 def make_quiz(stories: list[str], lang: str = "german") -> dict:
@@ -478,28 +467,14 @@ def prepare_news(c: sqlite3.Connection, item_id: int, today: date) -> None:
 def finish_news(c: sqlite3.Connection, it: sqlite3.Row, choice: int, short: str, text: str, today: date) -> None:
     w, lang = work(it), get(c, it["goal_id"])["language"] or "german"
     q, stories = w["quiz"], w["stories"]
-    story = lambda k: stories[min(max(1, q[k]["story"]), len(stories)) - 1]
-    j = llm.json_answer([
-        {"role": "system", "content": "You judge whether an A2 learner understood the news: only the meaning, never the "
-                                      "German. A short, simple or partly wrong-spelled answer is fine if what it says "
-                                      "is true by the story and answers the question. An empty answer isn't ok."},
-        {"role": "user", "content": json.dumps({
-            "short": {"story": story("short"), "question": q["short"]["question"], "model_answer": q["short"]["answer"],
-                      "learner": short},
-            "write": {"story": story("write"), "task": "Say in two sentences what happened", "learner": text}},
-            ensure_ascii=False)}], JUDGE, think=False, max_tokens=300, **check.EXACT)
-
-    def fixed(t: str) -> list[dict]:
-        out = []
-        for mine in check.sentences(t):
-            clean = check.fix(lang, mine)
-            ok = check.same(mine, clean)
-            out.append({"mine": mine, "clean": clean, "right": ok, "why": "" if ok else check.reason(lang, mine, clean)})
-        return out
-
-    w["result"] = {"choice": choice, "short": fixed(short), "short_ok": bool(short.strip()) and j["short_ok"],
-                   "short_note": j["short_note"], "write": fixed(text), "write_ok": bool(text.strip()) and j["write_ok"],
-                   "write_note": j["write_note"]}
+    asked = {k: {"question": question, "story": stories[min(max(1, q[k]["story"]), len(stories)) - 1], "learner": said}
+             for k, question, said in (("short", q["short"]["question"], short),
+                                       ("write", f"Was ist passiert? {q['write']['about']}", text)) if check.norm(said)}
+    marked = dict(zip(asked, check.together(lang, list(asked.values())) if asked else []))
+    w["result"] = {"choice": choice}
+    for k in ("short", "write"):
+        m = marked.get(k, {"sentences": [], "understood": False, "note": ""})
+        w["result"] |= {k: m["sentences"], f"{k}_ok": m["understood"], f"{k}_note": m["note"]}
     w["step"] = "done"
     _said_checked(c, it["id"], w["result"]["short"] + w["result"]["write"])
     put(c, it["id"], w)

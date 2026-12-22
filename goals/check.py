@@ -8,9 +8,10 @@ Tested on 100 sentences plus unseen sets, 2026-12-22. What the model tends to ge
 from __future__ import annotations
 
 import difflib
+import json
 import re
 
-from . import db, llm
+from . import claude, db, llm
 
 EXACT = {"temperature": 0, "presence_penalty": 0.0}
 
@@ -114,3 +115,57 @@ def reason(language: str, mine: str, clean: str) -> str:
               "most 20 words: the rule behind the change. No praise, and don't repeat the sentence.")
     return llm.answer([{"role": "system", "content": system},
                        {"role": "user", "content": f"Learner: {mine}\nCorrect: {clean}"}], max_tokens=70, **EXACT)
+
+
+TOGETHER = {"type": "object", "properties": {"answers": {"type": "array", "items": {"type": "object", "properties": {
+    "understood": {"type": "boolean"},
+    "note": {"type": "string"},
+    "sentences": {"type": "array", "items": {"type": "object", "properties": {
+        "mine": {"type": "string"}, "clean": {"type": "string"}, "why": {"type": "string"}},
+        "required": ["mine", "clean", "why"]}}},
+    "required": ["understood", "note", "sentences"]}}}, "required": ["answers"]}
+
+
+def together(language: str, answers: list[dict]) -> list[dict]:
+    """Finished texts, read whole and with what they're about: [{question, story, meant, learner}] (all but `learner`
+    optional) -> [{understood, note, sentences: [{mine, clean, right, why}]}]. One sentence alone can be good German and
+    still say the wrong thing (danken for denken). By Claude, in about 5 seconds; the local model if Claude can't."""
+    L = language.capitalize()
+    system = f"""You mark what an A2 {L} learner wrote. Read each answer whole, with its question, story or intended meaning.
+
+- understood: does it answer the question? First work out what they meant, through any mistakes: this is never about \
+their {L}. True if what they meant is true by the story and answers the question, even if short or only part of it. \
+Without a question, true.
+- note: if not understood, what's missing or untrue, in one short sentence of simple A2 {L}, to them as du. Otherwise empty.
+- sentences: every sentence they wrote, in order. mine: copied unchanged. clean: corrected so that it says what they \
+meant: wrong words, word order and sentence structure, case, endings, verb forms, spelling, articles. Change only what is \
+wrong; keep their words and style wherever they work, and don't swap a correct word for a better one. If it's right, \
+repeat it.
+- why: if you changed something, the one or two most important reasons, in plain English, at most 30 words in all, \
+simple enough for A2. For a wrong word, say what it means ("danken = to thank, denken = to think"). Don't mention capitals \
+or commas unless nothing else is wrong. If nothing changed, empty."""
+    prompt = json.dumps(answers, ensure_ascii=False, indent=1)
+    whole = lambda d: (len(d["answers"]) == len(answers) and
+                       all(a["sentences"] or not norm(x["learner"]) for a, x in zip(d["answers"], answers)))
+    try:
+        got, _ = claude.run(prompt, system=system, schema=TOGETHER, model="sonnet", timeout=60)
+        if not whole(got):
+            raise claude.Failed("some answers weren't marked")
+    except (claude.Failed, OSError):
+        got = llm.json_answer([{"role": "system", "content": system}, {"role": "user", "content": prompt}], TOGETHER,
+                              think=False, max_tokens=2500, **EXACT)
+        if not whole(got):
+            raise llm.Unavailable("Some answers weren't marked")
+    for a in got["answers"]:
+        for x in a["sentences"]:
+            x["right"] = same(x["mine"], x["clean"])
+            x["why"] = "" if x["right"] else x["why"]
+    return got["answers"]
+
+
+def changed(mine: str, clean: str) -> list[tuple[str, bool]]:
+    """The corrected sentence's words, and whether each is new or different, to show what changed."""
+    a, b = [norm(w) for w in mine.split()], clean.split()
+    kept = {j + n for _, j, size in difflib.SequenceMatcher(None, a, [norm(w) for w in b], False).get_matching_blocks()
+            for n in range(size)}
+    return [(w, i not in kept) for i, w in enumerate(b)]

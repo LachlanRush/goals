@@ -66,15 +66,17 @@
   {% endif %}
 {%- endmacro %}
 
-{% macro checked(rows) -%}
-  <ul class="list answers">
-    {% for s in rows %}
-      <li>
-        {% if s.right %}<p class="ok">{{ s.clean }}</p>
-        {% else %}<p class="yours">{{ s.mine }}</p><p class="ok">{{ s.clean }}</p><p class="small muted">{{ s.why }}</p>{% endif %}
-      </li>
-    {% endfor %}
-  </ul>
+{% macro checked(rows, ticks=True) -%}
+  {% for s in rows %}
+    <div class="sentence">
+      {% if s.right %}<p class="{{ 'ok' if ticks else 'clean' }}">{{ s.clean }}</p>
+      {% else %}
+        <p class="yours">{{ s.mine }}</p>
+        <p class="clean">{% for word, new in changed(s.mine, s.clean) %}{% if new %}<mark>{{ word }}</mark>{% else %}{{ word }}{% endif %} {% endfor %}</p>
+        <p class="why">{{ s.why }}</p>
+      {% endif %}
+    </div>
+  {% endfor %}
 {%- endmacro %}
 
 {% macro task_head(it, sub='') -%}

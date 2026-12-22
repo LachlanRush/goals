@@ -18,12 +18,12 @@ class Failed(Exception):
 
 
 def run(prompt: str, *, system: str, schema: dict, tools: str = "", resume: str | None = None,
-        timeout: int = 900) -> tuple[dict, str]:
+        timeout: int = 900, model: str = MODEL) -> tuple[dict, str]:
     """One `claude -p` run with a JSON-schema answer. Returns (answer, session id). No tools unless given; no project
     settings, hooks or MCP servers; runs in its own folder under the app's data."""
     work = db.DATA_DIR / "claude"
     work.mkdir(parents=True, exist_ok=True)
-    cmd = [CLAUDE, "-p", prompt, "--model", MODEL, "--append-system-prompt", system,
+    cmd = [CLAUDE, "-p", prompt, "--model", model, "--append-system-prompt", system,
            "--output-format", "json", "--json-schema", json.dumps(schema),
            "--tools", tools, "--strict-mcp-config", "--setting-sources", ""]
     if tools:

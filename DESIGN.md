@@ -72,8 +72,7 @@ out each day from it and what's been done:
   the last ones drop off. Spare days before the test mix all the groups. Light days have only the short daily tasks.
 - **Tables**: write a grammar table on paper from memory, check it against the page's picture, tick what was wrong.
 - **Paragraph** (languages): English lines one at a time, made to need the day's grammar. A mistake gets a hint, a
-  second one the answer with a one-line reason. Then the whole text again from memory. Claude checks the finished text
-  once more, in the background. About once a week an old corrected text comes back instead.
+  second one the answer with a one-line reason. Then the whole text again from memory. About once a week an old corrected text comes back instead.
 - **News** (weekdays): the newest Tagesschau in Einfacher Sprache not done yet (it comes out in the evening, so
   usually the day before's), ready with its questions when the day starts at 04:00 (`jobs.run_daily`). The video
   and the questions, in the stories' order, are on one page: a choice, a short answer, and two
@@ -82,7 +81,11 @@ out each day from it and what's been done:
 - **Final test**: Claude writes it two days ahead from the groups and the weak points, and marks it. Then the sprint
   can carry on as a learning goal, which starts with the weak points and the result.
 
-The local model checks sentences with `notes/<language>.md` in the data folder in its prompt: the mistakes it makes in
+Finished texts and news answers are marked by Claude (Sonnet, about 5 seconds; the local model if it can't), read whole
+with their story or intended meaning (`check.together`). Whether the answer is right and whether the German is are shown
+apart.
+
+For the paragraph's lines the local model checks sentences with `notes/<language>.md` in the data folder in its prompt: the mistakes it makes in
 that language, found by testing it. It only returns the corrected sentence; the code compares. Pictures of book pages
 are in `pages/` there. Neither is in this repo.
 

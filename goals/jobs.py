@@ -89,10 +89,6 @@ def pending(c: sqlite3.Connection) -> list[tuple[str, Callable, tuple]]:
     for g in c.execute("SELECT goal_id FROM sprints JOIN goals g ON g.id = goal_id WHERE g.active = 1").fetchall():
         if sprint.needs_test(c, sprint.get(c, g["goal_id"]), today):
             out.append((f"goal:{g['goal_id']}", coach.write_sprint_test, (g["goal_id"],)))
-    for it in c.execute("SELECT * FROM items WHERE task = 'write' AND state = 'done' AND date >= ?", (week_ago,)).fetchall():
-        w = sprint.work(it)
-        if w.get("final") and "claude" not in w:
-            out.append((f"claude:{it['id']}", coach.check_writing, (it["id"],)))
     for it in c.execute("SELECT * FROM items WHERE task = 'news' AND state = 'todo' AND date = ?",
                         (today.isoformat(),)).fetchall():
         w = sprint.work(it)

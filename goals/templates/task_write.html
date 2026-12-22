@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import task_head, task_done, task_error, checked, refresh_if %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
-{% block head %}<script src="/static/task.js" defer></script>{% if it.state == 'done' and (job.busy or claude.busy) %}<meta http-equiv="refresh" content="6">{% endif %}{% endblock %}
+{% block head %}<script src="/static/task.js" defer></script>{% if it.state == 'done' and job.busy %}<meta http-equiv="refresh" content="6">{% endif %}{% endblock %}
 {% block body %}
 {% set L = S.language|capitalize %}
 {% set code = {'german': 'de', 'french': 'fr', 'spanish': 'es', 'italian': 'it'}.get(S.language, '') %}
@@ -78,21 +78,8 @@
 {% elif w.final %}
   <section>
     <p class="label">{{ w.final|selectattr('right')|list|length }} of {{ w.final|length }} right</p>
-    {{ checked(w.final) }}
+    <div class="card">{{ checked(w.final) }}</div>
     {% if w.missing %}<p class="small muted">Left out:</p><ul>{% for s in w.missing %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
-  </section>
-  <section>
-    <p class="label">Claude's second check</p>
-    {% if claude.busy %}<p class="working">Checking…</p>
-    {% elif claude.error %}
-      <div class="error"><p>That didn't work: {{ claude.error }}</p>
-        <form method="post" action="/jobs/retry" class="inline"><input type="hidden" name="key" value="{{ claude.key }}"><input type="hidden" name="to" value="/items/{{ it.id }}"><button class="btn">Try again</button></form></div>
-    {% elif w.claude and (w.claude.missed or w.claude.wrongly_marked) %}
-      <ul class="list answers">
-        {% for m in w.claude.missed %}<li><p class="yours">{{ m.sentence }}</p><p class="ok">{{ m.clean }}</p><p class="small muted">Missed before: {{ m.why }}</p></li>{% endfor %}
-        {% for m in w.claude.wrongly_marked %}<li><p class="yours">{{ m.sentence }}</p><p class="ok">{{ m.clean }}</p><p class="small muted">Corrected wrongly before: {{ m.why }}</p></li>{% endfor %}
-      </ul>
-    {% elif w.claude %}<p class="muted">Nothing to add.</p>{% endif %}
   </section>
   {{ task_done(job, note) }}
 {% else %}

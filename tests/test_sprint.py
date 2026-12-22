@@ -19,6 +19,12 @@ use: adjective endings
 RIGHT = {"trotzdem ich gehe": "Trotzdem gehe ich", "ich habe ein hund": "Ich habe einen Hund"}
 
 
+def marks(prompt):
+    fixed = lambda x: RIGHT.get(check.norm(x).lower(), x)
+    return {"answers": [{"understood": "passiert" not in a.get("question", ""), "note": "Das ist nicht passiert.", "sentences": [
+        {"mine": x, "clean": fixed(x), "why": "Dative."} for x in check.sentences(a["learner"])]} for a in json.loads(prompt)]}
+
+
 @pytest.fixture
 def model(monkeypatch):
     """The local model: knows two mistakes, and says everything else is right."""
@@ -51,8 +57,8 @@ def model(monkeypatch):
                               "line": "Die Leitungen sind alt."},
                     "write": {"story": 1, "about": "The pipes",
                               "answer": "Die Leitung ist kaputt."}}
-        if schema is sprint.JUDGE:
-            return {"short_ok": True, "short_note": "", "write_ok": False, "write_note": "Not what happened."}
+        if schema is check.TOGETHER:
+            return marks(messages[1]["content"])
         if schema is tutor.REVIEW_SCHEMA:
             return {"summary": "Word order.", "missed": [], "right": [], "new": ["verb second after trotzdem"]}
         raise AssertionError(schema)
@@ -60,8 +66,7 @@ def model(monkeypatch):
     monkeypatch.setattr(llm, "answer", answer)
     monkeypatch.setattr(llm, "json_answer", json_answer)
     monkeypatch.setattr(claude, "run", lambda prompt, *, system, schema, **k: (
-        {"missed": [{"sentence": "a", "clean": "b", "why": "Dative.", "kind": "dative after mit"}], "wrongly_marked": []}
-        if schema is coach.SECOND else
+        marks(prompt) if schema is check.TOGETHER else
         {"minutes": 40, "questions": [{"prompt": "Fill in", "answer": "x", "rubric": "x", "points": 1, "skill": "s"}]}
         if schema is coach.TEST else
         {"marks": [{"score": 1, "feedback": "Right.", "weak_point": None}], "summary": "Ready for B1."}, "sid"))
@@ -171,10 +176,11 @@ def test_paragraph(client, german, model):   # noqa: F811
     page = say("answer", i="2", text="Ich habe einen Hund.")
     assert "from memory" in page and "didn't work" not in page
     page = say("finish", text="Es regnet. Ich habe ein Hund.")
-    assert "1 of 2 right" in page and "Ich habe einen Hund" in page and "Left out" in page and "Trotzdem gehe ich" in page
+    assert "1 of 2 right" in page and "<mark>einen</mark>" in page
+    assert "Left out" in page and "Trotzdem gehe ich" in page
     page = client.get(f"/items/{i}").text
-    assert "Missed before: Dative." in page and "Word order." in page
-    assert {w["text"] for w in core.weak_points(c, gid)} == {"verb second after trotzdem", "dative after mit"}
+    assert "Word order." in page
+    assert {w["text"] for w in core.weak_points(c, gid)} == {"verb second after trotzdem"}
     assert c.execute("SELECT source FROM sprint_texts").fetchone()[0] == "session"
 
 
@@ -205,7 +211,7 @@ def test_news(client, german, now, monkeypatch):   # noqa: F811
     right = sprint.work(item(c, "news"))["quiz"]["choice"]["right"]
     page = client.post(f"/items/{i}/task/answer", data={"choice": str(right), "short": "Die Leitungen.",
                                                         "text": "Die Leitungen sind kaputt. Ich habe ein Hund."}).text
-    assert "Ich habe einen Hund" in page and "Not what happened." in page and "Die Leitungen sind alt." in page
+    assert "<mark>einen</mark>" in page and "Das ist nicht passiert." in page and "Die Leitungen sind alt." in page
     now["d"] = TUE + timedelta(days=1)
     client.get("/")
     j = item(c, "news", now["d"])["id"]

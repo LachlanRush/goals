@@ -59,6 +59,7 @@ def nice_date(s: str | None) -> str:
 
 templates.env.filters["nice_date"] = nice_date
 templates.env.filters["fromjson"] = json.loads
+templates.env.globals["changed"] = check.changed
 
 
 def create_app() -> FastAPI:
@@ -176,7 +177,7 @@ def create_app() -> FastAPI:
         jobs.kick(c)
         w = sprint.work(core.item(c, it["id"]))
         return page(request, f"task_{it['task']}.html", it=it, w=w, S=sprint.get(c, it["goal_id"]),
-                    job=jobs.state(c, key), claude=jobs.state(c, f"claude:{it['id']}"),
+                    job=jobs.state(c, key),
                     note=c.execute("SELECT text FROM notes WHERE item_id = ?", (it["id"],)).fetchone(),
                     minutes=sprint.MINUTES[it["task"]], nav="today")
 

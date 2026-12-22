@@ -234,35 +234,3 @@ def write_sprint_test(c: sqlite3.Connection, goal_id: int, today: date) -> None:
         system=WRITER, schema=TEST)
     c.execute("INSERT INTO tests (goal_id, kind, date, minutes, questions) VALUES (?, 'sprint', ?, ?, ?)",
               (goal_id, S["test_date"], t.get("minutes") or 40, json.dumps(t["questions"], ensure_ascii=False)))
-
-
-SECOND = {"type": "object", "properties": {
-    "missed": {"type": "array", "description": "Real mistakes in the learner's sentences that the checker left in",
-               "items": {"type": "object", "properties": {
-                   "sentence": {"type": "string"}, "clean": {"type": "string", "description": "The sentence, corrected"},
-                   "why": {"type": "string", "description": "The rule, in one line"}, "kind": tutor.LABEL},
-                   "required": ["sentence", "clean", "why", "kind"]}},
-    "wrongly_marked": {"type": "array", "description": "Sentences the checker changed although they were right, or "
-                                                       "corrected into something wrong",
-                       "items": {"type": "object", "properties": {
-                           "sentence": {"type": "string"}, "clean": {"type": "string", "description": "How it should be"},
-                           "why": {"type": "string", "description": "In one line"}},
-                           "required": ["sentence", "clean", "why"]}}},
-    "required": ["missed", "wrongly_marked"]}
-
-
-def check_writing(c: sqlite3.Connection, item_id: int, today: date) -> None:
-    """A second check of a finished paragraph: what the local model missed or marked wrongly."""
-    it = core.item(c, item_id)
-    lang = sprint.get(c, it["goal_id"])["language"].capitalize()
-    rows = [{"learner": f["mine"], "checker": f["clean"]} for f in sprint.work(it)["final"]]
-    ans, _ = claude.run(
-        f"An A2 learner wrote this {lang} text, and a small model checked each sentence. Check its work. Only real "
-        f"mistakes count (word order, case, endings, verb forms, wrong words, spelling), not style, nuance or "
-        f"punctuation. Usually there's nothing to report.\n\n{json.dumps(rows, ensure_ascii=False, indent=1)}",
-        system=WRITER, schema=SECOND)
-    w = sprint.work(core.item(c, item_id))
-    w["claude"] = ans
-    sprint.put(c, item_id, w)
-    for m in ans["missed"]:
-        core.add_weak_point(c, it["goal_id"], m["kind"])

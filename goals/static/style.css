@@ -1,29 +1,26 @@
+/* The look of idle-code: white and light greys, Inter with Source Serif headings, its blue; green and orange for right and
+   to fix. Always light. */
 :root {
-  --bg: #f6f5f1;
+  --bg: #f7f8fb;
   --card: #ffffff;
-  --ink: #1b1b1a;
-  --muted: #6d6b66;
-  --line: #e4e2dc;
-  --accent: #2f6f5e;
+  --ink: #1d2433;
+  --muted: #667085;
+  --line: #e4e8f0;
+  --accent: #2f7ae5;
   --accent-ink: #ffffff;
-  --soft: #e7f0ec;
-  --warn: #b5651d;
+  --soft: #eaf2fe;
+  --ok: #2e8b57;
+  --ok-soft: #e8f7ee;
+  --warn: #d2691e;
+  --warn-soft: #fff3e8;
   --radius: 14px;
-  color-scheme: light dark;
+  --shadow: 0 1px 2px rgb(29 36 51 / .04), 0 6px 20px rgb(29 36 51 / .05);
+  --serif: "Source Serif 4", "Iowan Old Style", Charter, Georgia, serif;
+  color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #151515;
-    --card: #1f1f1e;
-    --ink: #ecebe7;
-    --muted: #9b998f;
-    --line: #2f2f2d;
-    --accent: #5fb39a;
-    --accent-ink: #0f1a16;
-    --soft: #1f2e29;
-    --warn: #e0a060;
-  }
-}
+/* Both SIL Open Font Licence. */
+@font-face { font-family: "Inter"; font-weight: 300 700; font-display: swap; src: url(fonts/inter.woff2) format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-weight: 300 700; font-display: swap; src: url(fonts/source-serif-4.woff2) format("woff2"); }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -31,17 +28,17 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 16.5px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 main {
-  max-width: 560px;
+  max-width: 760px;
   margin: 0 auto;
   padding: 20px 16px calc(84px + env(safe-area-inset-bottom));
 }
 a { color: var(--accent); }
-h1, h2 { margin: 0; line-height: 1.2; }
-h1 { font-size: 1.6rem; font-weight: 650; }
-h2 { font-size: 1.35rem; font-weight: 650; }
+h1, h2 { margin: 0; line-height: 1.2; font-family: var(--serif); letter-spacing: -.01em; }
+h1 { font-size: 1.9rem; font-weight: 600; }
+h2 { font-size: 1.4rem; font-weight: 600; }
 p { margin: .4em 0; }
 .muted { color: var(--muted); font-weight: 400; }
 .small { font-size: .85rem; }
@@ -75,7 +72,7 @@ section.next {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 18px 18px 16px;
-  box-shadow: 0 1px 2px rgb(0 0 0 / .04);
+  box-shadow: var(--shadow);
 }
 section.next .label { color: var(--accent); }
 section.next.quiet, section.quiet { text-align: center; }
@@ -224,15 +221,57 @@ section.next .label.warn { color: var(--warn); }
 
 /* a sprint's tasks */
 .ok, .fixed { font-weight: 550; }
-.ok::before { content: "✓ "; color: var(--accent); font-weight: 700; }
+.ok::before { content: "✓ "; color: var(--ok); font-weight: 700; }
 .fixed::before { content: "→ "; color: var(--warn); font-weight: 700; }
-.score.ok::before { content: none; }
-.score { font-weight: 700; color: var(--accent); }
-.score.no { color: var(--warn); }
-.quote { color: var(--muted); border-left: 3px solid var(--line); padding-left: 10px; font-size: .9rem; }
+.sentence { padding: 10px 0; }
+.sentence + .sentence { border-top: 1px dashed var(--line); }
+.sentence p { margin: .2em 0; }
+.sentence .yours { background: none; padding: 0; color: var(--muted); }
+.sentence .clean { font-weight: 550; }
+.sentence mark { background: var(--ok-soft); color: var(--ok); border-radius: 5px; padding: 1px 4px; }
+.sentence .why { font-size: .9rem; color: var(--muted); }
 video, img.book { width: 100%; border-radius: 10px; margin: 8px 0; background: var(--soft); }
 .mono { font: .8rem/1.5 ui-monospace, monospace; }
 .next form.stack { margin-top: 12px; }
 form.grow input[name="name"] { flex: 1; }
 .q label.check { flex-wrap: nowrap; }
 .q label.check input { flex: none; }
+
+/* the news quiz: video on the left and staying put, questions on the right; one under the other on a phone */
+main.wide { max-width: 1180px; }
+.watch { display: grid; gap: 20px; }
+.watch > section { margin: 0; align-self: start; }
+.quiz { display: grid; gap: 18px; min-width: 0; }
+.quiz .q, .quiz .result {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 18px 20px; margin: 0; display: grid; gap: 12px; min-width: 0;
+}
+.quiz .q legend { float: left; width: 100%; margin: 0; }
+.quiz .n { font-size: .8rem; font-weight: 600; color: var(--accent); display: block; margin-bottom: 2px; }
+.quiz .ask { font-size: 1.08rem; font-weight: 600; margin: 0; }
+.quiz .check { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; cursor: pointer; }
+.quiz .check:hover { background: var(--bg); }
+.quiz .check:has(input:checked) { background: var(--soft); border-color: var(--accent); }
+.quiz .q textarea { background: var(--bg); }
+.badge { display: inline-block; font-size: .85rem; font-weight: 600; border-radius: 99px; padding: 3px 12px; white-space: nowrap; }
+.badge.yes { color: var(--ok); background: var(--ok-soft); }
+.badge.no { color: var(--warn); background: var(--warn-soft); }
+.result header { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.result p { margin: 0; }
+.option { border-radius: 10px; padding: 9px 14px; border: 1px solid var(--line); }
+.option.right { background: var(--ok-soft); border-color: transparent; }
+.option.wrong { background: var(--warn-soft); border-color: transparent; }
+.result .part { font-size: .8rem; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
+.result .german { background: var(--bg); border-radius: 10px; padding: 6px 14px; }
+.result .hint { background: var(--warn-soft); border-radius: 10px; padding: 10px 14px; }
+.quote { color: var(--muted); border-left: 3px solid var(--line); padding-left: 12px; font-size: .92rem; }
+@media (min-width: 900px) {
+  .watch { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .watch > section { position: sticky; top: 76px; }
+  /* the tabs go to the top, like idle-code's */
+  nav.tabs { inset: 0 0 auto 0; border-top: 0; border-bottom: 1px solid var(--line); gap: 4px; padding: 8px; }
+  nav.tabs a { flex: none; padding: 6px 16px; border-radius: 8px; font-size: .95rem; }
+  nav.tabs a[aria-current="page"] { background: var(--soft); }
+  main { padding-top: 84px; padding-bottom: 48px; }
+  form.say { bottom: 0; }
+}
