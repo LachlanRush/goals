@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% from "_macros.html" import task_head, task_done, task_error, checked, job_status %}
+{% block title %}{{ it.title }} · Goals{% endblock %}
+{% block head %}<script src="/static/task.js" defer></script>{% if job.busy %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
+{% block body %}
+{% set e = w.episode %}
+{{ task_head(it, 'In Einfacher Sprache, ' ~ (e.date|nice_date) if e else '') }}
+{% if it.state == 'todo' %}{{ task_error(w) }}{% endif %}
+
+{% if it.state == 'todo' and w.none %}
+  <section class="next quiet">
+    <h2>No new episode</h2>
+    <p class="muted">You've done the latest one. A new one comes out around 18:00, Monday to Friday.</p>
+    <form method="post" action="/items/{{ it.id }}/later" class="inline"><button class="btn">Leave it for today</button></form>
+  </section>
+
+{% elif it.state == 'todo' and not w.quiz %}
+  <section class="next quiet">
+    {{ job_status(job, 'Getting the episode and writing the questions…', '/items/%d' % it.id) }}
+  </section>
+
+{% elif it.state == 'todo' and w.step == 'watch' %}
+  <section class="next">
+    <h2>Watch it once</h2>
+    <p class="muted">About {{ e.minutes }} minutes. Then three questions, without the transcript.</p>
+    {% if e.video %}<video controls preload="none" playsinline src="{{ e.video }}"></video>{% endif %}
+    <p class="small"><a href="https://www.tagesschau.de/einfache-sprache" target="_blank" rel="noopener">Watch on tagesschau.de</a></p>
+    <form method="post" action="/items/{{ it.id }}/task/watched"><button class="btn primary">I've watched it →</button></form>
+  </section>
+  {% if e.date < it.date %}
+    <form method="post" action="/items/{{ it.id }}/task/newer"><p class="small muted">Today's comes out around 18:00. <button class="link">Look for it</button></p></form>
+  {% endif %}
+
+{% elif it.state == 'todo' %}
+  {% set q = w.quiz %}{% set d = w.draft or {} %}
+  <form method="post" action="/items/{{ it.id }}/task/answer" class="stack test" data-wait="Checking…" data-keep="news-{{ it.id }}">
+    <fieldset class="q">
+      <legend><span class="n">1.</span> {{ q.choice.question }}</legend>
+      {% for o in q.choice.options %}<label class="check"><input type="radio" name="choice" value="{{ loop.index0 }}" required {% if d.choice == loop.index0|string %}checked{% endif %}><span>{{ o }}</span></label>{% endfor %}
+    </fieldset>
+    <fieldset class="q">
+      <legend><span class="n">2.</span> <span lang="de">{{ q.short.question }}</span></legend>
+      <textarea name="short" rows="2" lang="de" aria-label="One simple sentence" placeholder="One simple sentence" autocomplete="off" autocorrect="off" spellcheck="false">{{ d.short }}</textarea>
+    </fieldset>
+    <fieldset class="q">
+      <legend><span class="n">3.</span> What happened? Two sentences: {{ q.write.about }}</legend>
+      <p class="words" lang="de">{% for x in q.write.words %}<span>{{ x }}</span>{% endfor %}</p>
+      <textarea name="text" rows="4" lang="de" aria-label="Two sentences, with the three words" placeholder="With these three words" autocomplete="off" autocorrect="off" spellcheck="false">{{ d.text }}</textarea>
+    </fieldset>
+    <button class="btn primary">Check</button>
+  </form>
+
+{% elif w.result %}
+  {% set q = w.quiz %}{% set r = w.result %}
+  {% macro mark(ok) %}<span class="score {{ 'ok' if ok else 'no' }}">{{ '✓' if ok else '✗' }}</span>{% endmacro %}
+  <section class="result">
+    <p>{{ mark(r.choice == q.choice.right) }} {{ q.choice.question }}</p>
+    <p><strong>{{ q.choice.options[q.choice.right] }}</strong></p>
+    <p class="quote" lang="de">{{ q.choice.line }}</p>
+  </section>
+  <section class="result">
+    <p>{{ mark(r.short_ok) }} <span lang="de">{{ q.short.question }}</span></p>
+    {% if r.short %}{{ checked(r.short) }}{% endif %}
+    {% if not r.short_ok %}<p>{{ r.short_note if r.short }} <span lang="de">{{ q.short.answer }}</span></p>{% endif %}
+    <p class="quote" lang="de">{{ q.short.line }}</p>
+  </section>
+  <section class="result">
+    <p>{{ mark(r.write_ok) }} {{ q.write.about }}</p>
+    {% if r.write %}{{ checked(r.write) }}{% endif %}
+    {% if not r.write_ok and r.write %}<p>{{ r.write_note }}</p>{% endif %}
+    <p class="words" lang="de">{% for x, ok in used %}<span class="{{ 'used' if ok }}">{{ x }}</span>{% endfor %}</p>
+    <details><summary class="small muted">One way to say it</summary><p lang="de">{{ q.write.answer }}</p></details>
+  </section>
+  <section>
+    <details><summary class="label">Transcript</summary>{% for s in w.stories %}<p class="small" lang="de">{{ s }}</p>{% endfor %}</details>
+  </section>
+  {{ task_done(job, note) }}
+{% else %}
+  {{ task_done(job, note, False) }}
+{% endif %}
+{% endblock %}

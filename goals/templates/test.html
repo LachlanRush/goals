@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% from "_macros.html" import job_status, refresh_if %}
-{% set name = 'Diagnostic' if t.kind == 'diagnostic' else 'Stage test' if t.kind == 'stage' else 'Block test' %}
+{% set name = KINDS[t.kind] %}
 {% block title %}{{ name }} · {{ g.name }}{% endblock %}
 {% block head %}{{ refresh_if(job) }}{% if t.state in ('due', 'error') and t.started_at %}<script src="/static/test.js" defer></script>{% endif %}{% endblock %}
 {% block body %}
 <header class="day">
   <p class="pager"><a href="{{ '/goals/%d' % g.id if t.kind == 'diagnostic' else '/' }}">← {{ g.name if t.kind == 'diagnostic' else 'Today' }}</a></p>
   <h1>{{ g.name }}: {{ name|lower if t.kind != 'diagnostic' else 'diagnostic' }}</h1>
-  <p class="muted small">{{ t.questions|length }} questions · about {{ t.minutes }} min{% if t.kind != 'diagnostic' %} · pass at {{ (PASS * 100)|int }}%{% endif %}</p>
+  <p class="muted small">{{ t.questions|length }} questions · about {{ t.minutes }} min{% if t.kind in ('block', 'stage') %} · pass at {{ (PASS * 100)|int }}%{% endif %}</p>
 </header>
 
 {% if t.state in ('due', 'error') and not t.started_at %}
@@ -18,7 +18,7 @@
       {% if t.kind == 'diagnostic' %}
         <li>It's to find where you are, not to pass. Don't prepare.</li>
       {% else %}
-        <li>It covers everything so far, not only this block.</li>
+        <li>It covers everything so far{{ ', not only this block' if t.kind != 'sprint' }}.</li>
       {% endif %}
       <li>Answer each one as well as you can. Leave blank what you don't know.</li>
       <li>It's marked straight after, with what was right and why.</li>
@@ -48,11 +48,13 @@
 {% else %}
   {% set pct = (t.score * 100)|round|int %}
   <section class="next">
-    <p class="label {{ 'warn' if t.kind != 'diagnostic' and not t.passed }}">{{ 'Result' if t.kind == 'diagnostic' else 'Passed' if t.passed else 'Not yet: ' ~ (PASS * 100)|int ~ '% passes' }}</p>
+    <p class="label {{ 'warn' if t.kind in ('block', 'stage') and not t.passed }}">{{ 'Result' if t.kind in ('diagnostic', 'sprint') else 'Passed' if t.passed else 'Not yet: ' ~ (PASS * 100)|int ~ '% passes' }}</p>
     <h2>{{ pct }}%</h2>
     <div class="md">{{ t.summary }}</div>
     {% if t.kind == 'diagnostic' %}
       <a class="btn" href="/goals/{{ g.id }}">{{ 'See your plan →' if L.state in ('review', 'active') else 'Your plan is being written →' }}</a>
+    {% elif t.kind == 'sprint' %}
+      <a class="btn" href="/goals/{{ g.id }}">What's next →</a>
     {% elif next_note %}
       <div class="md note">{{ next_note }}</div>
     {% else %}

@@ -1,0 +1,284 @@
+import html
+import json
+from datetime import date, timedelta
+
+import pytest
+from test_web import client, now   # noqa: F401  (fixtures)
+
+from goals import check, claude, coach, core, db, jobs, ladder, llm, news, sprint, tutor
+
+TUE = date(2026, 12, 22)
+PLAN = """## Adjective endings (2 days)
+use: adjective endings
+- After ein | KB 114 | kb114.jpg | Nominativ; Dativ
+- After der | KB 126
+- No article | KB 150
+
+## Word order (1 day)
+- trotzdem | KB 102 | | Verb second"""
+RIGHT = {"trotzdem ich gehe": "Trotzdem gehe ich", "ich habe ein hund": "Ich habe einen Hund"}
+
+
+@pytest.fixture
+def model(monkeypatch):
+    """The local model: knows two mistakes, and says everything else is right."""
+    calls = {"down": False, "prompts": []}
+
+    def answer(messages, max_tokens=400, **k):
+        if calls["down"]:
+            raise llm.Unavailable("not answering")
+        system, user = messages[0]["content"], messages[1]["content"]
+        calls["prompts"].append(system)
+        if system.startswith("You check one"):
+            mine = user.split("Learner: ")[1]
+            return RIGHT.get(check.norm(mine).lower(), mine)
+        if "short hint" in system:
+            return "What comes after trotzdem?"
+        return "The verb comes second."
+
+    def json_answer(messages, schema, think=True, max_tokens=6000, **k):
+        if calls["down"]:
+            raise llm.Unavailable("not answering")
+        calls["prompts"].append(messages[0]["content"])
+        if schema is sprint.LINES:
+            return {"title": "A walk", "lines": ["It's raining.", "I'm going anyway.", "I have a dog."]}
+        if schema is sprint.ENGLISH:
+            return {"lines": ["EN " + s for s in json.loads(messages[1]["content"])]}
+        if schema is sprint.QUIZ:
+            return {"choice": {"story": 1, "question": "Why?", "right": "Old pipes", "wrong": ["Snow", "Strike"],
+                               "line": "Die Leitungen sind alt."},
+                    "short": {"story": 1, "question": "Was ist alt?", "answer": "Die Leitungen.",
+                              "line": "Die Leitungen sind alt."},
+                    "write": {"story": 1, "about": "The pipes", "words": ["die Leitung", "kaputt", "reparieren"],
+                              "answer": "Die Leitung ist kaputt."}}
+        if schema is sprint.JUDGE:
+            return {"short_ok": True, "short_note": "", "write_ok": False, "write_note": "Not what happened.", "used": []}
+        if schema is tutor.REVIEW_SCHEMA:
+            return {"summary": "Word order.", "missed": [], "right": [], "new": ["verb second after trotzdem"]}
+        raise AssertionError(schema)
+
+    monkeypatch.setattr(llm, "answer", answer)
+    monkeypatch.setattr(llm, "json_answer", json_answer)
+    monkeypatch.setattr(claude, "run", lambda prompt, *, system, schema, **k: (
+        {"missed": [{"sentence": "a", "clean": "b", "why": "Dative.", "kind": "dative after mit"}], "wrongly_marked": []}
+        if schema is coach.SECOND else
+        {"minutes": 40, "questions": [{"prompt": "Fill in", "answer": "x", "rubric": "x", "points": 1, "skill": "s"}]}
+        if schema is coach.TEST else
+        {"marks": [{"score": 1, "feedback": "Right.", "weak_point": None}], "summary": "Ready for B1."}, "sid"))
+    monkeypatch.setattr(news, "latest", lambda seen: None if "2026-12-22" in seen else {
+        "date": "2026-12-22", "minutes": 8, "about": "", "subtitles": "x", "video": "https://v/x.mp4",
+        "stories": ["In Sofia ist es kalt. Die Leitungen sind alt."]})
+    return calls
+
+
+@pytest.fixture
+def german(client, now, model):   # noqa: F811
+    now["d"] = TUE
+    c = db.connect()
+    gid = sprint.add(c, "German", TUE, date(2026, 12, 28), "German", "Anki, due cards", True, ["2026-12-24"],
+                     sprint.parse_plan(PLAN))
+    return c, gid
+
+
+def item(c, task, d=TUE):
+    return c.execute("SELECT * FROM items WHERE task = ? AND date = ?", (task, d.isoformat())).fetchone()
+
+
+def test_plan_text_round_trip():
+    plan = sprint.parse_plan(PLAN)
+    assert [(g["name"], g["days"], len(g["pages"])) for g in plan] == [("Adjective endings", 2, 3), ("Word order", 1, 1)]
+    assert plan[0]["pages"][0]["parts"] == ["Nominativ", "Dativ"] and plan[1]["pages"][0]["parts"] == ["Verb second"]
+    assert sprint.parse_plan(sprint.format_plan(plan)) == plan
+    with pytest.raises(ValueError):
+        sprint.parse_plan("- a table before any group")
+
+
+def test_schedule_replans_what_is_missed(german, now):   # noqa: F811
+    c, gid = german
+    S = sprint.get(c, gid)
+    topics = lambda d: [x["topic"] or ("test" if x["test"] else "light") for x in sprint.schedule(c, S, d)]
+    A, W, M = "Adjective endings", "Word order", sprint.MIXED
+    assert topics(TUE) == [A, A, "light", W, M, M, "test"]
+    # nothing done until the 27th: one study day left, so scope is cut, not piled up
+    assert topics(date(2026, 12, 27)) in ([A, "test"], [W, "test"])
+    c.execute("INSERT INTO items (date, goal_id, title, task, topic, state) VALUES ('2026-12-22', ?, 'x', 'page', ?, 'done')",
+              (gid, A))
+    assert topics(TUE + timedelta(days=1)) == [A, "light", W, M, M, "test"]
+    assert topics(date(2026, 12, 28)) == ["test"]
+
+
+def test_today_and_page(client, german, now):   # noqa: F811
+    c, gid = german
+    page = client.get("/").text
+    assert "Plan this week" not in page                              # a sprint needs no week plan
+    for t in ("flashcards", "grammar tables", "paragraph", "Tagesschau"):
+        assert f"German: {t}" in page
+    client.get("/")
+    assert c.execute("SELECT COUNT(*) FROM items").fetchone()[0] == 4
+    it = item(c, "page")
+    pages = sprint.work(it)["pages"]
+    assert [p["title"] for p in pages] == ["After ein", "After der"]   # three tables over two days
+    page = client.get(f"/items/{it['id']}").text
+    assert "/book/kb114.jpg" in page and "Nominativ" in page
+    client.post(f"/items/{it['id']}/task/done", data={"missed": ["0:1"], "text": "plural of der"})
+    assert {w["text"] for w in core.weak_points(c, gid)} == {"Dativ, After ein", "plural of der"}
+    assert core.progress(c, gid, TUE - timedelta(days=1)) == 15
+    now["d"] = TUE + timedelta(days=1)
+    client.get("/")
+    assert [p["title"] for p in sprint.work(item(c, "page", now["d"]))["pages"]] == ["No article"]
+    assert item(c, "write")["state"] == "dropped"                     # missed: not carried over, planned again
+    now["d"] = date(2026, 12, 24)
+    client.get("/")
+    assert {r["task"] for r in c.execute("SELECT task FROM items WHERE date = '2026-12-24'")} == {"cards", "news"}
+    now["d"] = date(2026, 12, 26)                                      # Saturday: no episode
+    client.get("/")
+    assert {r["task"] for r in c.execute("SELECT task FROM items WHERE date = '2026-12-26'")} == {"cards", "page", "write"}
+
+
+def test_planning_the_week_leaves_a_sprint_alone(client, german):   # noqa: F811
+    c, gid = german
+    client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3", "days": ["tue"]})
+    page = client.get("/").text
+    assert "German: paragraph" in page and "Plan this week" in page
+    assert f"in_{gid}" not in client.get("/week").text
+    client.post("/week", data={"start": "2026-12-21", "in_2": "1", "amount_2": "3", "days_2": ["tue"], f"in_{gid}": "1"})
+    page = client.get("/").text
+    assert "Gym" in page and "German: paragraph" in page
+
+
+def test_paragraph(client, german, model):   # noqa: F811
+    c, gid = german
+    client.get("/")
+    i = item(c, "write")["id"]
+    say = lambda action, **data: html.unescape(client.post(f"/items/{i}/task/{action}", data=data).text)
+    assert "What do you want to write about?" in client.get(f"/items/{i}").text
+    page = say("start", text="my walk")
+    assert "1 of 3" in page and "It's raining." in page and "I'm going anyway." not in page   # one at a time
+    assert "adjective endings" in model["prompts"][-1]
+    page = say("answer", i="0", text="es regnet")
+    assert "2 of 3" in page and "Es regnet" not in page.split("I'm going anyway.")[1]
+    page = say("answer", i="1", text="Trotzdem ich gehe.")
+    assert "What comes after trotzdem?" in page and "Trotzdem gehe ich" not in page           # a hint, not the answer
+    say("answer", i="0", text="an old form sent again")
+    page = say("ask", text="What does trotzdem mean?")
+    assert "2 of 3" in page and "The verb comes second." in page
+    page = say("answer", i="1", text="Trotzdem ich gehe.")
+    assert "3 of 3" in page and "Trotzdem gehe ich" in page                                    # second miss: the answer
+    model["down"] = True
+    page = say("answer", i="2", text="Ich habe ein Hund")
+    assert "That didn't work" in page and "Ich habe ein Hund" in page
+    model["down"] = False
+    page = say("answer", i="2", text="Ich habe einen Hund.")
+    assert "from memory" in page and "didn't work" not in page
+    page = say("finish", text="Es regnet. Ich habe ein Hund.")
+    assert "1 of 2 right" in page and "Ich habe einen Hund" in page and "Left out" in page and "Trotzdem gehe ich" in page
+    page = client.get(f"/items/{i}").text
+    assert "Missed before: Dative." in page and "Word order." in page
+    assert {w["text"] for w in core.weak_points(c, gid)} == {"verb second after trotzdem", "dative after mit"}
+    assert c.execute("SELECT source FROM sprint_texts").fetchone()[0] == "session"
+
+
+def test_answer_on_request_and_old_text(client, german):   # noqa: F811
+    c, gid = german
+    client.post(f"/goals/{gid}/texts", data={"text": "Es regnet. Ich bleibe zu Hause."})
+    assert "Es regnet." in client.get(f"/goals/{gid}").text
+    client.get("/")
+    i = item(c, "write")["id"]
+    assert "One of your old texts" in client.get(f"/items/{i}").text
+    assert "EN Es regnet." in client.post(f"/items/{i}/task/start").text
+    assert "2 of 2" in client.post(f"/items/{i}/task/show", data={"i": "0"}).text
+    assert sprint._due_text(c, gid, TUE + timedelta(days=1)) is None    # once a week
+
+
+def test_news(client, german, now):   # noqa: F811
+    c, gid = german
+    client.get("/")
+    i = item(c, "news")["id"]
+    assert not sprint.work(item(c, "news"))                             # nothing fetched until it's opened
+    client.get(f"/items/{i}")
+    page = client.get(f"/items/{i}").text
+    assert "Watch it once" in page and "Was ist alt?" not in page and "Die Leitungen sind alt" not in page
+    page = client.post(f"/items/{i}/task/watched").text
+    assert "Was ist alt?" in page and "die Leitung" in page and "Die Leitungen sind alt" not in page
+    right = sprint.work(item(c, "news"))["quiz"]["choice"]["right"]
+    page = client.post(f"/items/{i}/task/answer", data={"choice": str(right), "short": "Die Leitungen.",
+                                                        "text": "Die Leitungen sind kaputt. Ich habe ein Hund."}).text
+    assert "Ich habe einen Hund" in page and "Not what happened." in page and "Die Leitungen sind alt." in page
+    assert '<span class="used">die Leitung</span>' in page and '<span class="">reparieren</span>' in page
+    now["d"] = TUE + timedelta(days=1)
+    client.get("/")
+    j = item(c, "news", now["d"])["id"]
+    client.get(f"/items/{j}")
+    assert "No new episode" in client.get(f"/items/{j}").text
+
+
+def test_final_test_and_carrying_on(client, german, now):   # noqa: F811
+    c, gid = german
+    core.add_weak_point(c, gid, "dative after mit")
+    now["d"] = date(2026, 12, 26)
+    client.get("/")
+    t = ladder.tests(c, gid)[0]
+    assert t["kind"] == "sprint" and t["date"] == "2026-12-28"
+    now["d"] = date(2026, 12, 28)
+    page = client.get("/").text
+    assert "German: final test" in page and "German: paragraph" not in page
+    client.post(f"/tests/{t['id']}/start")
+    page = client.post(f"/tests/{t['id']}/submit", data={"a0": "x"}).text
+    assert "100%" in page and "Ready for B1." in page and "What's next" in html.unescape(page)
+    assert "Carry on from here" in client.get(f"/goals/{gid}").text
+    page = client.post(f"/goals/{gid}/carry-on", data={"name": "German B1"}).text
+    assert "German B1" in page and "Set it up with Claude" in page
+    new = c.execute("SELECT id FROM goals WHERE name = 'German B1'").fetchone()[0]
+    assert [w["text"] for w in core.weak_points(c, new)] == ["dative after mit"]
+    assert "Ready for B1." in db.kv_get(c, f"after_sprint:{new}") and core.goal(c, gid)["active"] == 0
+
+
+def test_settings(client, german):   # noqa: F811
+    c, gid = german
+    client.get("/")
+    client.post(f"/goals/{gid}/groups/0/move", data={"step": "1"})
+    client.get("/")
+    assert item(c, "page")["topic"] == "Word order"                     # today's unstarted tasks follow
+    r = client.post(f"/goals/{gid}/sprint", data={"name": "Deutsch", "start_date": "2026-12-22", "test_date": "2027-01-10",
+                                                  "light": "2026-12-22 2026-12-25", "language": "German", "plan": PLAN,
+                                                  "active": "1"})
+    assert r.status_code == 200 and "Deutsch" in r.text
+    client.get("/")
+    assert c.execute("SELECT COUNT(*) FROM items WHERE state = 'todo'").fetchone()[0] == 0   # light, no cards or news
+    assert client.post(f"/goals/{gid}/sprint", data={"name": "x", "start_date": "soon", "test_date": "2027-01-10"}
+                       ).status_code == 400
+    r = client.post("/sprints", data={"name": "French", "test_date": "2027-02-01"})
+    assert "Add what to revise" in r.text and "Sprint · to" in client.get("/goals").text
+
+
+def test_book_pages_stay_in_their_folder(client, tmp_path):   # noqa: F811
+    (tmp_path / "pages").mkdir()
+    (tmp_path / "pages" / "kb114.jpg").write_bytes(b"x")
+    (tmp_path / "goals.jpg").write_bytes(b"x")
+    assert client.get("/book/kb114.jpg").status_code == 200
+    for bad in ("..%2Fgoals.jpg", "goals.db", "kb999.jpg"):
+        assert client.get(f"/book/{bad}").status_code == 404
+
+
+def test_check_compares_words():
+    assert check.same("Es regnet", "es regnet.") and not check.same("Ich habe ein Hund", "Ich habe einen Hund")
+    assert check.same("eine grosse Party", "eine große Party") and not check.same("ich hatte", "ich hätte")
+    assert check.reason("german", "Wir hatten gern Kuchen.", "Wir hätten gern Kuchen.") == "Umlaut: hätten"
+    assert check.slips("ich habe einen hund", "Ich habe einen Hund.") == ["Hund"]
+    assert check.sentences("Hallo Tom! Wie geht's?\nBis bald") == ["Hallo Tom!", "Wie geht's?", "Bis bald"]
+
+
+def test_news_page_and_transcript():
+    player = {"mc": {"streams": [{"media": [{"url": "https://x/a.webs.h264.mp4"}, {"url": "https://x/a.webl.h264.mp4"}]}],
+                     "subtitles": [{"sources": [{"url": "https://www.tagesschau.de/video/untertitel-1.xml"}]}],
+                     "meta": {"durationSeconds": 480, "broadcastedOnDateTime": "2026-12-22T18:00:00+0000", "synopsis": "A"}}}
+    e, = news.episodes(f'<div data-v="{html.escape(json.dumps(player))}"></div><div data-v="not json"></div>')
+    assert (e["date"], e["minutes"], e["video"]) == ("2026-12-22", 8, "https://x/a.webl.h264.mp4")
+    p = lambda s: f"<tt:p><tt:span>{s}</tt:span></tt:p>"
+    long = "Das ist ein Satz mit vielen Wörtern. " * 5
+    xml = ('<tt:tt xmlns:tt="http://www.w3.org/ns/ttml">' + p("* Gong * Willkommen. Und nun zur ersten Nachricht:") +
+           p("Eins. " + long) + p("Und nun zur nächsten Nachricht: Zwei. " + long) + p("Jetzt kommt das Wetter. Sonne.") + "</tt:tt>")
+    s = news.stories(xml)
+    assert len(s) == 2 and s[0].startswith("Eins.") and s[1].startswith("Zwei.") and "Sonne" not in s[1]
+    with pytest.raises(news.Unavailable):
+        news._get("https://example.com/x.xml")

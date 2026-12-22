@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% from "_macros.html" import task_head, done_form %}
+{% block body %}
+{{ task_head(it, it.detail) }}
+{% if it.state == 'todo' %}<section class="next">{{ done_form(it, big=True) }}</section>{% else %}<p><a href="/">Back to today</a></p>{% endif %}
+{% endblock %}

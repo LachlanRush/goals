@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from . import core
 from . import days as D
 
+KINDS = {"diagnostic": "Diagnostic", "block": "Block test", "stage": "Stage test", "sprint": "Final test"}
 PASS = 0.8   # LEARNING.md "Checkpoint tests": mastery programmes use 80-90%; 80% is the default
 
 
@@ -216,8 +217,9 @@ def ensure_tests(c: sqlite3.Connection, today: date) -> None:
                   (t["id"], today.isoformat()))
         if c.execute("SELECT 1 FROM items WHERE test_id = ? AND date = ?", (t["id"], today.isoformat())).fetchone():
             continue
-        title = f"{core.goal(c, t['goal_id'])['name']}: {'stage' if t['kind'] == 'stage' else 'block'} test"
-        it = c.execute("SELECT id FROM items WHERE goal_id = ? AND date = ? AND state = 'todo' AND test_id IS NULL",
+        title = f"{core.goal(c, t['goal_id'])['name']}: {KINDS[t['kind']].lower()}"
+        it = c.execute("SELECT id FROM items WHERE goal_id = ? AND date = ? AND state = 'todo' AND test_id IS NULL "
+                       "AND task IS NULL",
                        (t["goal_id"], today.isoformat())).fetchone()
         if it:
             c.execute("UPDATE items SET test_id = ?, title = ? WHERE id = ?", (t["id"], title, it["id"]))

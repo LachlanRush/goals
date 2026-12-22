@@ -11,7 +11,7 @@
 </header>
 
 {% set todo = day.todo %}
-{% if not day.planned %}
+{% if not day.planned and not todo %}
   <section class="next">
     <p class="label">Next</p>
     <h2>Plan this week</h2>
@@ -44,7 +44,7 @@
   </section>
 {% endif %}
 
-{% if day.planned and todo|length > 1 %}
+{% if todo|length > 1 %}
   <section>
     <p class="label">Later today</p>
     <ul class="list">
@@ -68,6 +68,14 @@
   </section>
 {% endif %}
 
+{% if not day.planned and todo and goals %}
+  <section class="next quiet">
+    <h2>Plan this week</h2>
+    <p class="muted">Your other goals aren't on any days yet.</p>
+    <a class="btn" href="/week">Plan the week →</a>
+  </section>
+{% endif %}
+
 {% if plan_next %}
   <section class="next quiet">
     <h2>Next week</h2>
@@ -85,7 +93,7 @@
           <li class="row done">
             <span class="title">{{ it.title }}</span>
             {% if it.test_id %}<a class="small" href="/tests/{{ it.test_id }}">Results</a>
-            {% elif it.kind == 'learning' %}<a class="small" href="/items/{{ it.id }}">Session</a>
+            {% elif it.kind == 'learning' or (it.task and it.task != 'cards') %}<a class="small" href="/items/{{ it.id }}">{{ 'Session' if it.kind == 'learning' else 'Look back' }}</a>
             {% else %}<form method="post" action="/items/{{ it.id }}/undo" class="inline"><button class="link">Undo</button></form>{% endif %}
           </li>
         {% endfor %}

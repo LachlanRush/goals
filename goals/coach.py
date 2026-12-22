@@ -2,11 +2,12 @@
 plan), marking the diagnostic and stage tests, and planning each next block once a block's test is marked."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import date
 from pathlib import Path
 
-from . import claude, core, db, ladder, tutor
+from . import claude, core, db, ladder, sprint, tutor
 from . import days as D
 
 GUIDE = (Path(__file__).parent.parent / "LEARNING.md").read_text()
@@ -109,8 +110,11 @@ def setup_turn(c: sqlite3.Connection, goal_id: int, today: date) -> None:
         say(c, goal_id, "claude", plan["reply"])
         return
     first = len([m for m in said if m["role"] == "user"]) == 1
+    before = db.kv_get(c, f"after_sprint:{goal_id}")
     prompt = (f"A new learning goal: \"{g['name']}\". Today is {today.isoformat()}. Set it up by the guide: ask about "
               f"levels 1 (goal), 4 (method: what they already use, practice outside the app) and their time per week. "
+              + (f"They've just finished a sprint; start from it and don't ask what it already says:\n{before}\n\n"
+                 if before else "") +
               f"The learner says:\n\n{said[-1]['text']}") if first else said[-1]["text"]
     ans = _run(c, goal_id, prompt, CHAT, "WebSearch,WebFetch")
     say(c, goal_id, "claude", ans["reply"])
@@ -203,8 +207,62 @@ def after_test(c: sqlite3.Connection, test_id: int, today: date) -> None:
     if t["kind"] == "diagnostic":
         after_diagnostic(c, test_id, today)
         return
+    if t["kind"] == "sprint":
+        mark_stage(c, test_id, today)
+        return
     if t["kind"] == "stage":
         mark_stage(c, test_id, today)
     else:
         tutor.mark_test(c, test_id, today)
     next_block(c, t["goal_id"], today)
+
+
+# --- sprints ---------------------------------------------------------------------------------------------------------
+
+WRITER = ("You help with a language or skill revision sprint in a personal goals app. Write to the learner directly "
+          "(\"you\"), plainly and briefly, in English.")
+
+
+def write_sprint_test(c: sqlite3.Connection, goal_id: int, today: date) -> None:
+    """The sprint's final test: new questions on all of it, more on what still goes wrong."""
+    S = sprint.get(c, goal_id)
+    t, _ = claude.run(
+        f"{sprint.summary(c, goal_id)}\n\nWrite the final test of this sprint: 20-25 short questions covering every group, "
+        f"with more on the mistakes still coming up. Like a textbook's end-of-lesson test: fill a gap, put words in order, "
+        f"rewrite a sentence, translate a sentence from English, and one short text at the end. Typed answers on a phone, "
+        f"no multiple choice. Mix the groups. Use new sentences, all at the learner's level.",
+        system=WRITER, schema=TEST)
+    c.execute("INSERT INTO tests (goal_id, kind, date, minutes, questions) VALUES (?, 'sprint', ?, ?, ?)",
+              (goal_id, S["test_date"], t.get("minutes") or 40, json.dumps(t["questions"], ensure_ascii=False)))
+
+
+SECOND = {"type": "object", "properties": {
+    "missed": {"type": "array", "description": "Real mistakes in the learner's sentences that the checker left in",
+               "items": {"type": "object", "properties": {
+                   "sentence": {"type": "string"}, "clean": {"type": "string", "description": "The sentence, corrected"},
+                   "why": {"type": "string", "description": "The rule, in one line"}, "kind": tutor.LABEL},
+                   "required": ["sentence", "clean", "why", "kind"]}},
+    "wrongly_marked": {"type": "array", "description": "Sentences the checker changed although they were right, or "
+                                                       "corrected into something wrong",
+                       "items": {"type": "object", "properties": {
+                           "sentence": {"type": "string"}, "clean": {"type": "string", "description": "How it should be"},
+                           "why": {"type": "string", "description": "In one line"}},
+                           "required": ["sentence", "clean", "why"]}}},
+    "required": ["missed", "wrongly_marked"]}
+
+
+def check_writing(c: sqlite3.Connection, item_id: int, today: date) -> None:
+    """A second check of a finished paragraph: what the local model missed or marked wrongly."""
+    it = core.item(c, item_id)
+    lang = sprint.get(c, it["goal_id"])["language"].capitalize()
+    rows = [{"learner": f["mine"], "checker": f["clean"]} for f in sprint.work(it)["final"]]
+    ans, _ = claude.run(
+        f"An A2 learner wrote this {lang} text, and a small model checked each sentence. Check its work. Only real "
+        f"mistakes count (word order, case, endings, verb forms, wrong words, spelling), not style, nuance or "
+        f"punctuation. Usually there's nothing to report.\n\n{json.dumps(rows, ensure_ascii=False, indent=1)}",
+        system=WRITER, schema=SECOND)
+    w = sprint.work(core.item(c, item_id))
+    w["claude"] = ans
+    sprint.put(c, item_id, w)
+    for m in ans["missed"]:
+        core.add_weak_point(c, it["goal_id"], m["kind"])

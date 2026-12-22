@@ -221,3 +221,20 @@ form.say textarea { flex: 1; }
 .answers li.none .score { color: var(--warn); }
 .answers .yours { background: var(--soft); border-radius: 8px; padding: 6px 10px; white-space: pre-wrap; }
 section.next .label.warn { color: var(--warn); }
+
+/* a sprint's tasks */
+.ok, .fixed { font-weight: 550; }
+.ok::before { content: "✓ "; color: var(--accent); font-weight: 700; }
+.fixed::before { content: "→ "; color: var(--warn); font-weight: 700; }
+.score.ok::before { content: none; }
+.score { font-weight: 700; color: var(--accent); }
+.score.no { color: var(--warn); }
+.words { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; }
+.words span { background: var(--soft); border-radius: 8px; padding: 3px 10px; font-weight: 550; }
+.result .words { margin: .5em 0; }
+.result .words span:not(.used) { background: none; border: 1px dashed var(--warn); }
+.quote { color: var(--muted); border-left: 3px solid var(--line); padding-left: 10px; font-size: .9rem; }
+video, img.book { width: 100%; border-radius: 10px; margin: 8px 0; background: var(--soft); }
+.mono { font: .8rem/1.5 ui-monospace, monospace; }
+.next form.stack { margin-top: 12px; }
+form.grow input[name="name"] { flex: 1; }

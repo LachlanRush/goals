@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% from "_macros.html" import job_status, refresh_if, weak_list %}
+{% block title %}{{ g.name }} · Goals{% endblock %}
+{% block head %}{{ refresh_if(job) }}{% endblock %}
+{% block body %}
+{% set to = '/goals/%d' % g.id %}
+{% set over = S.test_date < today.isoformat() %}
+<header class="day">
+  <p class="pager"><a href="/goals">← Goals</a></p>
+  <h1>{{ g.name }}</h1>
+  <p class="muted">Sprint to {{ S.test_date|nice_date }}</p>
+</header>
+
+{{ job_status(job, 'Claude is working on the final test…', to) }}
+
+{% if not S.plan %}
+  <section class="next"><h2>Add what to revise</h2><p>Open Settings below and fill in the plan: groups of related material, each with its days.</p></section>
+{% endif %}
+
+{% for t in tests if t.state == 'marked' %}
+  <section class="next">
+    <p class="label">Final test</p>
+    <h2>{{ (t.score * 100)|round|int }}%</h2>
+    <div class="md">{{ t.summary }}</div>
+    <a class="btn" href="/tests/{{ t.id }}">Each question</a>
+  </section>
+{% endfor %}
+
+{% if g.active and (over or tests|selectattr('state', 'equalto', 'marked')|list) %}
+  <section class="next">
+    <h2>Carry on from here</h2>
+    <p class="muted">A learning goal set up with Claude, starting from what's still going wrong.</p>
+    <form method="post" action="/goals/{{ g.id }}/carry-on" class="inline grow"><input name="name" value="{{ g.name }}" required aria-label="Name"><button class="btn primary">Set it up →</button></form>
+  </section>
+{% endif %}
+
+{% if days %}
+  <section>
+    <p class="label">The days left</p>
+    <ul class="list">
+      {% for d in days %}
+        <li class="row {{ 'off' if d.light }}">
+          <span class="title">{% if d.test %}Final test{% elif d.light %}Light day{% else %}{{ d.topic or 'Practice' }}{% endif %}</span>
+          <span class="muted small">{{ 'Today' if d.date == today else d.date.isoformat()|nice_date }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}
+
+{% if S.plan %}
+  <section>
+    <p class="label">Groups, weakest first</p>
+    <ul class="list">
+      {% for x in S.plan %}
+        <li class="row">
+          <span class="title">{{ x.name }}</span><span class="muted small">{{ x.days }} day{{ 's' if x.days != 1 }}</span>
+          <span class="order">
+            <form method="post" action="/goals/{{ g.id }}/groups/{{ loop.index0 }}/move" class="inline"><input type="hidden" name="step" value="-1"><button class="link" aria-label="Move up" {% if loop.first %}disabled{% endif %}>↑</button></form>
+            <form method="post" action="/goals/{{ g.id }}/groups/{{ loop.index0 }}/move" class="inline"><input type="hidden" name="step" value="1"><button class="link" aria-label="Move down" {% if loop.last %}disabled{% endif %}>↓</button></form>
+          </span>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}
+
+<section>
+  <p class="label">Weak points</p>
+  {{ weak_list(weak, to) }}
+  <form method="post" action="/goals/{{ g.id }}/weak" class="inline grow"><input type="hidden" name="to" value="{{ to }}"><input name="text" placeholder="Add one yourself" aria-label="Weak point"><button class="btn">Add</button></form>
+</section>
+
+{% if S.language %}
+<section>
+  <details>
+    <summary class="label">Old texts to rewrite ({{ texts|length }})</summary>
+    <p class="muted small">Your own corrected texts. About once a week, one replaces the day's paragraph.</p>
+    {% if texts %}
+      <ul class="list">{% for t in texts %}<li class="row"><span class="title small">{{ (t.lines|fromjson)[0].de }}</span>
+        <form method="post" action="/texts/{{ t.id }}/delete" class="inline"><input type="hidden" name="to" value="{{ to }}"><button class="link">Remove</button></form></li>{% endfor %}</ul>
+    {% endif %}
+    <form method="post" action="/goals/{{ g.id }}/texts" class="stack"><textarea name="text" rows="5" required aria-label="A corrected text" placeholder="Paste the corrected version"></textarea><button class="btn">Add</button></form>
+  </details>
+</section>
+{% endif %}
+
+{% if notes %}
+<section>
+  <details><summary class="label">Recent sessions</summary>
+    <ul class="list">{% for n in notes %}<li class="row"><span class="title small">{{ n.text }}</span><span class="muted small">{{ n.date|nice_date }}</span></li>{% endfor %}</ul>
+  </details>
+</section>
+{% endif %}
+
+<section>
+  <details {% if not S.plan %}open{% endif %}>
+    <summary class="label">Settings</summary>
+    <form method="post" action="/goals/{{ g.id }}/sprint" class="stack">
+      <label>Name <input name="name" required value="{{ g.name }}"></label>
+      <label>First day <input type="date" name="start_date" required value="{{ S.start_date }}"></label>
+      <label>Final test <input type="date" name="test_date" required value="{{ S.test_date }}"></label>
+      <label>Light days <span class="muted small">(only flashcards and news; dates like 2026-12-24)</span><textarea name="light" rows="2">{{ S.light|join(', ') }}</textarea></label>
+      <label>Language <span class="muted small">(adds a paragraph each day; empty for none)</span><input name="language" value="{{ S.language|capitalize }}"></label>
+      <label>Flashcards <span class="muted small">(what the daily item says; empty for none)</span><input name="cards" value="{{ S.cards }}"></label>
+      <label class="check"><input type="checkbox" name="news" value="1" {% if S.news %}checked{% endif %}> Tagesschau quiz on weekdays</label>
+      <label>Plan <span class="muted small">(## group (days), use: the grammar its paragraphs need, then - table | where | image | parts)</span><textarea name="plan" rows="16" class="mono" spellcheck="false">{{ plan_text }}</textarea></label>
+      <label class="check"><input type="checkbox" name="active" value="1" {% if g.active %}checked{% endif %}> Active</label>
+      <button class="btn">Save</button>
+    </form>
+  </details>
+</section>
+{% endblock %}

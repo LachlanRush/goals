@@ -99,6 +99,8 @@ def proposed_week(c: sqlite3.Connection, start: date) -> list[dict]:
     src = {r["goal_id"]: r for r in week_goals(c, src_start)}
     out = []
     for g in goals(c):
+        if g["kind"] == "sprint":   # has its own days
+            continue
         r = src.get(g["id"])
         new = src_start != start and g["created_at"][:10] >= src_start.isoformat()   # added since last week: in
         out.append({"goal": g, "include": bool(r) or not src or new,
@@ -136,7 +138,7 @@ def sync_items(c: sqlite3.Connection, start: date, today: date) -> None:
         for d in dates:
             if D.day_key(d) in D.parse_days(wg["days"]):
                 wanted[(d.isoformat(), wg["goal_id"])] = wg["name"]
-    have = c.execute("SELECT * FROM items WHERE date >= ? AND date <= ?",
+    have = c.execute("SELECT * FROM items WHERE date >= ? AND date <= ? AND task IS NULL",
                      (first.isoformat(), dates[-1].isoformat())).fetchall()
     have_keys = set()
     for it in have:
@@ -234,7 +236,9 @@ def roll_over(c: sqlite3.Connection, today: date) -> None:
 
 def not_today(c: sqlite3.Connection, item_id: int, today: date) -> None:
     it = item(c, item_id)
-    if it and it["state"] == "todo":
+    if it and it["state"] == "todo" and it["task"]:   # the sprint plans the days left again (sprint.schedule)
+        _move(c, it, None)
+    elif it and it["state"] == "todo":
         _move(c, it, _next_free_day(c, it["goal_id"], today, include=False))
 
 
@@ -259,7 +263,8 @@ def undo(c: sqlite3.Connection, item_id: int, today: date) -> None:
         return
     c.execute("DELETE FROM entries WHERE item_id = ?", (item_id,))
     c.execute("UPDATE items SET state = 'todo', done_at = NULL WHERE id = ?", (item_id,))
-    _undrop(c, it["goal_id"], today)
+    if not it["task"]:
+        _undrop(c, it["goal_id"], today)
 
 
 def _undrop(c: sqlite3.Connection, goal_id: int, today: date) -> None:
@@ -341,9 +346,10 @@ def set_amount(c: sqlite3.Connection, goal_id: int, amount: int, today: date) ->
 
 def day(c: sqlite3.Connection, today: date) -> dict:
     """Today's page: open items in goal order (the first is "next"), what's done, and each goal's week so far."""
-    from . import ladder   # ladder builds on this module
+    from . import ladder, sprint   # these build on this module
     carry_week(c, today)
     roll_over(c, today)
+    sprint.ensure_items(c, today)
     ladder.ensure_tests(c, today)
     start = D.week_start(today)
     rows = c.execute("SELECT i.*, g.name, g.kind, g.unit, g.session_minutes, g.position FROM items i "
@@ -360,7 +366,9 @@ def day(c: sqlite3.Connection, today: date) -> dict:
         "todo": [i for i in items if i["state"] == "todo"],
         "done": [i for i in items if i["state"] == "done"],
         "weekly": weekly,
-        "planned": bool((w := week(c, start)) and w["approved_at"]),
+        # nothing to plan with only sprints, which have their own days
+        "planned": bool((w := week(c, start)) and w["approved_at"]) or
+                   (bool(gs := goals(c)) and all(g["kind"] == "sprint" for g in gs)),
     }
 
 

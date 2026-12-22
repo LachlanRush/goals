@@ -11,7 +11,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS goals (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
-  kind TEXT NOT NULL,                  -- target | learning
+  kind TEXT NOT NULL,                  -- target | learning | sprint
   unit TEXT NOT NULL,                  -- times | minutes
   weekly_amount INTEGER NOT NULL,      -- times, or minutes, per week
   default_days TEXT NOT NULL DEFAULT '',   -- 'mon,wed,fri': where planning puts it unless changed
@@ -164,12 +164,33 @@ CREATE TABLE IF NOT EXISTS chats (     -- setting a learning goal up with Claude
   text TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS sprints (   -- a sprint: a short run of set daily tasks up to a test (sprint.py)
+  goal_id INTEGER PRIMARY KEY REFERENCES goals(id),
+  language TEXT NOT NULL DEFAULT '',   -- 'german': what the writing is checked in
+  start_date TEXT NOT NULL,
+  test_date TEXT NOT NULL,             -- the last day: a test on all of it
+  light TEXT NOT NULL DEFAULT '[]',    -- JSON dates with only cards and news
+  cards TEXT NOT NULL DEFAULT '',      -- flashcards done elsewhere, ticked here: what the item says; '' for none
+  news INTEGER NOT NULL DEFAULT 0,     -- the Tagesschau quiz on weekdays
+  plan TEXT NOT NULL DEFAULT '[]'      -- JSON [{name, days, use, pages: [{title, ref, image, parts}]}], in order
+);
+CREATE TABLE IF NOT EXISTS sprint_texts (   -- correct texts to rewrite later: the learner's own, and finished paragraphs
+  id INTEGER PRIMARY KEY,
+  goal_id INTEGER NOT NULL REFERENCES goals(id),
+  source TEXT NOT NULL,                -- mine | session
+  lines TEXT NOT NULL,                 -- JSON [{en, de}]; en is '' until it's needed
+  added TEXT NOT NULL,
+  used TEXT
+);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
 """
 
 # Columns added after the first version: (table, column, declaration).
 COLUMNS = [
     ("items", "test_id", "INTEGER"),           # a checkpoint test due that day, in place of a session
+    ("items", "task", "TEXT"),                 # a sprint's: cards | page | write | news
+    ("items", "topic", "TEXT NOT NULL DEFAULT ''"),   # the sprint group it practises
+    ("items", "work", "TEXT NOT NULL DEFAULT ''"),    # JSON: how far the task has got (sprint.py)
     ("weak_points", "streak", "INTEGER NOT NULL DEFAULT 0"),   # separate sessions got right in a row; 3 closes it
     ("weak_points", "streak_item", "INTEGER"), # the session that last counted, so one session counts once
 ]

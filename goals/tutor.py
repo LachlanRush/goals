@@ -94,7 +94,7 @@ REVIEW_SCHEMA = {
     "type": "object",
     "properties": {
         "summary": {"type": "string",
-                    "description": "1-2 sentences: what the session covered and how it went"},
+                    "description": "1-2 short sentences to the learner (\"you\"): what came up and what to watch"},
         "missed": {"type": "array", "items": {"type": "integer"},
                    "description": "Ids of known weak points the learner got wrong again"},
         "right": {"type": "array", "items": {"type": "integer"},
@@ -120,7 +120,7 @@ def review_session(c: sqlite3.Connection, item_id: int, today: date) -> None:
                                       "the learner got right or wrong, and any new kind of mistake."},
         {"role": "user", "content": "Known weak points:\n" + ("\n".join(f"- [{w['id']}] {w['text']}" for w in weak)
                                                               or "(none)") + f"\n\nThe session:\n\n{transcript}"},
-    ], REVIEW_SCHEMA)
+    ], REVIEW_SCHEMA, think=not it["task"])   # a sprint task's mistakes come with their reasons, and the next one waits
     c.execute("INSERT INTO notes (goal_id, item_id, date, text) VALUES (?, ?, ?, ?)",
               (it["goal_id"], item_id, today.isoformat(), ans["summary"].strip()))
     ids = {w["id"]: w for w in weak}

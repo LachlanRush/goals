@@ -10,6 +10,7 @@ import threading
 import time
 import traceback
 from collections.abc import Callable
+from datetime import timedelta
 
 from . import db
 from . import days as D
@@ -62,8 +63,9 @@ def start(key: str, fn: Callable, *args) -> bool:
 
 def pending(c: sqlite3.Connection) -> list[tuple[str, Callable, tuple]]:
     """What should be running, from the data. One key per goal, so a goal's steps happen one at a time."""
-    from . import coach, ladder, tutor
+    from . import coach, ladder, sprint, tutor
     out = []
+    today = D.today()
     for t in c.execute("SELECT id, goal_id FROM tests WHERE state = 'marking'"):
         out.append((f"goal:{t['goal_id']}", coach.after_test, (t["id"],)))
     for L in c.execute("SELECT l.goal_id, l.state, (SELECT role FROM chats WHERE goal_id = l.goal_id ORDER BY id DESC "
@@ -79,10 +81,23 @@ def pending(c: sqlite3.Connection) -> list[tuple[str, Callable, tuple]]:
             out.append((key, coach.setup_turn, (L["goal_id"],)))
         elif L["state"] == "active" and ladder.needs_next_block(c, L["goal_id"]):
             out.append((key, coach.next_block, (L["goal_id"],)))
-    for it in c.execute("SELECT i.id FROM items i WHERE i.state = 'done' AND i.date >= date('now', '-7 days') "
+    week_ago = (today - timedelta(days=7)).isoformat()
+    for it in c.execute("SELECT i.id FROM items i WHERE i.state = 'done' AND i.date >= ? "
                         "AND EXISTS (SELECT 1 FROM session_messages m WHERE m.item_id = i.id AND m.role = 'user') "
-                        "AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.item_id = i.id)").fetchall():
+                        "AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.item_id = i.id)", (week_ago,)).fetchall():
         out.append((f"item:{it['id']}", tutor.review_session, (it["id"],)))
+    for g in c.execute("SELECT goal_id FROM sprints JOIN goals g ON g.id = goal_id WHERE g.active = 1").fetchall():
+        if sprint.needs_test(c, sprint.get(c, g["goal_id"]), today):
+            out.append((f"goal:{g['goal_id']}", coach.write_sprint_test, (g["goal_id"],)))
+    for it in c.execute("SELECT * FROM items WHERE task = 'write' AND state = 'done' AND date >= ?", (week_ago,)).fetchall():
+        w = sprint.work(it)
+        if w.get("final") and "claude" not in w:
+            out.append((f"claude:{it['id']}", coach.check_writing, (it["id"],)))
+    for it in c.execute("SELECT * FROM items WHERE task = 'news' AND state = 'todo' AND date = ?",
+                        (today.isoformat(),)).fetchall():
+        w = sprint.work(it)
+        if w.get("opened") and not w.get("quiz") and not w.get("none"):
+            out.append((f"item:{it['id']}", sprint.prepare_news, (it["id"],)))
     return out
 
 
@@ -97,6 +112,15 @@ def warm(c: sqlite3.Connection, today) -> None:
             db.kv_set(c, key, str(time.time()))
             clear(c, key)
             start(key, tutor.warm, it["id"])
+
+
+def warm_check(c: sqlite3.Connection, language: str) -> None:
+    """A paragraph was opened: get the checker ready (check.warm)."""
+    from . import check
+    if time.time() - float(db.kv_get(c, "warm:check") or 0) > 20 * 60:
+        db.kv_set(c, "warm:check", str(time.time()))
+        clear(c, "warm:check")
+        start("warm:check", lambda _c, _today: check.warm(language))
 
 
 def kick(c: sqlite3.Connection) -> None:

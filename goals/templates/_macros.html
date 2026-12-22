@@ -7,6 +7,14 @@
 {% macro done_form(it, big=False) -%}
   {% if it.test_id %}
     <a class="btn {{ 'primary' if big }}" href="/tests/{{ it.test_id }}">Take the test →</a>
+  {% elif it.task and it.task != 'cards' %}
+    <a class="btn {{ 'primary' if big }}" href="/items/{{ it.id }}">Start →</a>
+  {% elif it.task %}
+    <form method="post" action="/items/{{ it.id }}/done" class="inline">
+      <input name="amount" inputmode="numeric" value="10" size="4" aria-label="Minutes">
+      <span class="unit">min</span>
+      <button class="btn {{ 'primary' if big }}">Done</button>
+    </form>
   {% elif it.kind == 'learning' %}
     <a class="btn {{ 'primary' if big }}" href="/items/{{ it.id }}">Start →</a>
   {% elif it.unit == 'minutes' %}
@@ -56,4 +64,35 @@
   {% else %}
     <p class="muted small">None open. Sessions and tests add the mistakes that come up; each closes once it's right in 3 separate sessions.</p>
   {% endif %}
+{%- endmacro %}
+
+{% macro checked(rows) -%}
+  <ul class="list answers">
+    {% for s in rows %}
+      <li>
+        {% if s.right %}<p class="ok">{{ s.clean }}</p>
+        {% else %}<p class="yours">{{ s.mine }}</p><p class="ok">{{ s.clean }}</p><p class="small muted">{{ s.why }}</p>{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{%- endmacro %}
+
+{% macro task_head(it, sub='') -%}
+  <header class="day">
+    <p class="pager"><a href="/">← Today</a></p>
+    <h1>{{ it.title }}</h1>
+    {% if sub %}<p>{{ sub }}</p>{% endif %}
+  </header>
+{%- endmacro %}
+
+{% macro task_error(w) -%}
+  {% if w.error %}<div class="error"><p>That didn't work: {{ w.error }}. What you typed is still here; send it again.</p></div>{% endif %}
+{%- endmacro %}
+
+{% macro task_done(job, note, said=True) -%}
+  <section class="next quiet">
+    <h2>Done</h2>
+    {% if note %}<p>{{ note.text }}</p>{% elif said and job.busy %}<p class="working">Noting what to work on…</p>{% endif %}
+    <a class="btn" href="/">Back to today</a>
+  </section>
 {%- endmacro %}

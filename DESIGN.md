@@ -27,10 +27,11 @@ teaching (German, career prep). Designed 2026-12-19. How a learning goal is set 
 
 ## Goals
 
-Two kinds:
+Three kinds:
 
 - **Target**: a count or minutes per week, ticked or entered from the list. Gym ×3, Run ×2, Music 2 hrs.
 - **Learning goal**: set up with Claude by [LEARNING.md](LEARNING.md), then run day to day by the local model.
+- **Sprint**: a few weeks of set daily tasks up to a final test, like revising before a course starts.
 
 ### Learning goals
 
@@ -61,11 +62,34 @@ Then, with no more setup:
 
 There is no weekly review by Claude: the blocks and tests do that job.
 
+### Sprints
+
+For going back over known material by a fixed date. No setup chat, no blocks, no weekly amount: the plan is a list of
+groups of related material, weakest first, each with its number of days, typed on the goal page. `sprint.py` works
+out each day from it and what's been done:
+
+- A missed day isn't carried over; the days left are planned again. If they run out, groups get fewer days and
+  the last ones drop off. Spare days before the test mix all the groups. Light days have only the short daily tasks.
+- **Tables**: write a grammar table on paper from memory, check it against the page's picture, tick what was wrong.
+- **Paragraph** (languages): English lines one at a time, made to need the day's grammar. A mistake gets a hint, a
+  second one the answer with a one-line reason. Then the whole text again from memory. Claude checks the finished text
+  once more, in the background. About once a week an old corrected text comes back instead.
+- **News** (weekdays): the newest Tagesschau in Einfacher Sprache, then a choice, a short answer, and two sentences with
+  three given words. The transcript shows only afterwards.
+- **Flashcards**: a tick-off; the cards live in Anki.
+- **Final test**: Claude writes it two days ahead from the groups and the weak points, and marks it. Then the sprint
+  can carry on as a learning goal, which starts with the weak points and the result.
+
+The local model checks sentences with `notes/<language>.md` in the data folder in its prompt: the mistakes it makes in
+that language, found by testing it. It only returns the corrected sentence; the code compares. Pictures of book pages
+are in `pages/` there. Neither is in this repo.
+
 ## Data (SQLite)
 
 All in `db.py`, with what each column is for. Progress comes from `entries` only (automatic tracking later just
 adds rows with another `source`). Goals, weeks (`weeks`, `week_goals`) and the day's list (`items`) are the
 checklist; `learning`, `skills`, `stages`, `blocks`, `block_weeks` and `tests` are a learning goal's ladder;
+`sprints` and `sprint_texts` are a sprint's plan and texts, and an item's `task` and `work` its daily task;
 `chats` is the setup with Claude, `session_messages` and `notes` the sessions, `weak_points` what keeps going
 wrong.
 

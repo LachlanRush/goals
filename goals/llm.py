@@ -48,10 +48,25 @@ def prefill(messages: list[dict]) -> None:
         r.read()
 
 
-def json_answer(messages: list[dict], schema: dict, think: bool = True, max_tokens: int = 6000) -> dict:
-    """A reply shaped by a JSON schema. Thinking on by default: used where quality matters more than speed."""
+def answer(messages: list[dict], max_tokens: int = 400, **sampling) -> str:
+    """A short plain reply, all at once, thinking off."""
+    body = {"messages": messages, "max_tokens": max_tokens, "chat_template_kwargs": {"enable_thinking": False},
+            **LIVE, **sampling}
+    with _post(body, timeout=300) as r:
+        return (json.load(r)["choices"][0]["message"].get("content") or "").strip()
+
+
+def json_answer(messages: list[dict], schema: dict, think: bool = True, max_tokens: int = 6000, **sampling) -> dict:
+    """A reply shaped by a JSON schema. Thinking on by default: used where quality matters more than speed.
+
+    llama-server only holds the reply to the schema's shape; the model never sees its descriptions. So they go in the
+    prompt too, at the end, where they don't disturb what's cached.
+    """
+    last = messages[-1]
+    messages = [*messages[:-1], last | {"content": f"{last['content']}\n\n---\nReply with JSON following this schema and "
+                                                   f"its descriptions:\n{json.dumps(schema, ensure_ascii=False)}"}]
     body = {"messages": messages, "max_tokens": max_tokens,
-            "chat_template_kwargs": {"enable_thinking": think}, **(THINKING if think else LIVE),
+            "chat_template_kwargs": {"enable_thinking": think}, **(THINKING if think else LIVE), **sampling,
             "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}}}
     with _post(body, timeout=900) as r:
         d = json.load(r)

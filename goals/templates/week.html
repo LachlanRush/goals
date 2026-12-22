@@ -29,6 +29,9 @@
   <section>
     <p class="label">Progress</p>
     <ul class="list">
+      {% for r in progress if r.goal.kind == 'sprint' and r.done %}
+        <li class="row"><span class="title">{{ r.goal.name }}</span><span class="muted small">{{ amount_text('minutes', r.done) }}</span></li>
+      {% endfor %}
       {% for r in progress if r.amount %}
         {% set pct = [100, (r.done * 100 // r.amount)]|min %}
         <li class="row bar-row">

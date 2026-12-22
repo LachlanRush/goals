@@ -22,5 +22,7 @@ Tailscale address. `goals.lachlanrush.com` reaches it through the Cloudflare Tun
 - **Today**: the next item big, the rest of today under it. Done logs an entry. "Not today" moves it to the next free
   day this week. Missed items move on by themselves, while the goal still needs them. When a goal's week is met, its
   remaining items drop off.
+- **Sprints**: a few weeks of set daily tasks up to a final test (grammar tables, a paragraph line by line, a news quiz),
+  for revising something by a date.
 - **Learning area**: tapping a learning item opens its session page, with the plan and weak points. The local model
   will write and run the sessions (DESIGN.md, build order 3–4).

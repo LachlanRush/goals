@@ -1,21 +1,24 @@
 """The pages. Plain forms that post and redirect back; the session chat and test drafts use a little JavaScript."""
 from __future__ import annotations
 
+import json
+import re
 from datetime import date, timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import coach, core, db, jobs, ladder, llm, tutor
+from . import check, coach, core, db, jobs, ladder, llm, sprint, tutor
 from . import days as D
 
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals.update(amount_text=core.amount_text, mins_input=lambda n: core.mins_input(n), DAYS=D.DAYS,
-                             DAY_NAMES=D.DAY_NAMES, date=date)
+                             DAY_NAMES=D.DAY_NAMES, date=date, KINDS=ladder.KINDS)
 
 ERROR = "\x00"   # starts a streamed reply that failed; the rest is the reason
 
@@ -55,6 +58,7 @@ def nice_date(s: str | None) -> str:
 
 
 templates.env.filters["nice_date"] = nice_date
+templates.env.filters["fromjson"] = json.loads
 
 
 def create_app() -> FastAPI:
@@ -113,6 +117,8 @@ def create_app() -> FastAPI:
         it = found(core.item(c, item_id))
         if it["test_id"]:
             return back(f"/tests/{it['test_id']}")
+        if it["task"]:
+            return task_page(request, c, it)
         if it["kind"] != "learning":
             return back("/")
         d = D.today()
@@ -160,6 +166,74 @@ def create_app() -> FastAPI:
 
         return StreamingResponse(reply(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    # --- a sprint's tasks ----------------------------------------------------------------------------------------
+
+    def task_page(request: Request, c, it) -> HTMLResponse:
+        w, key = sprint.work(it), f"item:{it['id']}"
+        if it["task"] == "news" and it["state"] == "todo" and not w.get("opened"):
+            w["opened"] = True   # fetched only now, so the evening's episode is there in the evening
+            sprint.put(c, it["id"], w)
+        if it["task"] == "write" and it["state"] == "todo":
+            jobs.warm_check(c, sprint.get(c, it["goal_id"])["language"])
+        jobs.kick(c)
+        w = sprint.work(core.item(c, it["id"]))
+        return page(request, f"task_{it['task']}.html", it=it, w=w, S=sprint.get(c, it["goal_id"]),
+                    job=jobs.state(c, key), claude=jobs.state(c, f"claude:{it['id']}"), used=sprint.used_words(w),
+                    note=c.execute("SELECT text FROM notes WHERE item_id = ?", (it["id"],)).fetchone(),
+                    minutes=sprint.MINUTES[it["task"]], nav="today")
+
+    @app.post("/items/{item_id}/task/{action}")
+    async def task(request: Request, item_id: int, action: str):
+        """One step of a task. What was typed is kept if the model isn't answering."""
+        form = await request.form()
+        return await run_in_threadpool(task_step, item_id, action, form)
+
+    def task_step(item_id: int, action: str, form) -> RedirectResponse:
+        c, d = db.connect(), D.today()
+        it = found(core.item(c, item_id))
+        w, text = sprint.work(it), str(form.get("text") or "").strip()
+        step = (it["task"], w.get("step"), action)
+        if it["state"] != "todo":
+            return back(f"/items/{item_id}")
+        try:
+            if it["task"] == "page" and action == "done":
+                sprint.finish_page(c, it, [str(x) for x in form.getlist("missed")], text, d)
+            elif step == ("write", None, "start"):
+                sprint.start_writing(c, it, text)
+            elif step == ("write", "lines", "answer") and text and str(form.get("i")) == str(w["i"]):
+                sprint.answer_line(c, it, text)
+            elif step == ("write", "lines", "show") and str(form.get("i")) == str(w["i"]):
+                sprint.show_line(c, it)
+            elif it["task"] == "write" and w.get("step") in ("lines", "memory") and action == "ask" and text:
+                sprint.ask(c, it, text)
+            elif step == ("write", "memory", "finish") and text:
+                sprint.finish_writing(c, it, text, d)
+            elif step == ("news", "watch", "watched"):
+                sprint.put(c, item_id, w | {"step": "quiz"})
+            elif step == ("news", "quiz", "answer"):
+                sprint.finish_news(c, it, int(form.get("choice") or -1), str(form.get("short") or ""), text, d)
+            elif step == ("news", "watch", "newer"):
+                sprint.put(c, item_id, {"opened": True})
+        except llm.Unavailable as e:
+            c.close()   # nothing of the failed step is kept but what was typed
+            c = db.connect()
+            sprint.put(c, item_id, w | {"error": str(e), "draft": {k: str(v) for k, v in form.items()}})
+            return back(f"/items/{item_id}")
+        jobs.kick(c)
+        now = sprint.work(core.item(c, item_id))
+        if now.pop("error", None) or now.pop("draft", None):
+            now.pop("draft", None)
+            sprint.put(c, item_id, now)
+        return back(f"/items/{item_id}")
+
+    @app.get("/book/{name}")
+    def book_page(name: str):
+        """A page of the learner's own book, from the app's data (never in the repo)."""
+        f = db.DATA_DIR / "pages" / name
+        if not re.fullmatch(r"[\w-]+\.(jpg|png|webp)", name) or not f.is_file():
+            raise HTTPException(404)
+        return FileResponse(f, headers={"Cache-Control": "private, max-age=86400"})
 
     # --- tests ---------------------------------------------------------------------------------------------------
 
@@ -212,7 +286,7 @@ def create_app() -> FastAPI:
         w = core.week(c, s)
         rows = []
         for g in core.goals(c):
-            wa = core.week_amount(c, g["id"], s)
+            wa = core.week_amount(c, g["id"], s)   # none for a sprint, which has no weekly target
             rows.append({"goal": g, "done": core.progress(c, g["id"], s), "amount": wa[0] if wa else None})
         ease = [e for e in core.ease_suggestions(c, d) if s == D.week_start(d) and
                 not db.kv_get(c, f"ease_kept:{e['goal']['id']}:{s.isoformat()}")]
@@ -229,7 +303,7 @@ def create_app() -> FastAPI:
         rows = []
         for g in core.goals(c):
             k = str(g["id"])
-            if form.get(f"in_{k}"):
+            if g["kind"] != "sprint" and form.get(f"in_{k}"):
                 amt = str(form.get(f"amount_{k}") or g["weekly_amount"])
                 rows.append({"goal_id": g["id"], "amount": int(amt) if g["unit"] == "times" else minutes(amt),
                              "days": [str(x) for x in form.getlist(f"days_{k}")]})
@@ -259,7 +333,9 @@ def create_app() -> FastAPI:
     def goals_page(request: Request):
         c = db.connect()
         states = {r["goal_id"]: r["state"] for r in c.execute("SELECT goal_id, state FROM learning")}
-        return page(request, "goals.html", goals=core.goals(c, active_only=False), states=states, nav="goals")
+        ends = {r["goal_id"]: r["test_date"] for r in c.execute("SELECT goal_id, test_date FROM sprints")}
+        return page(request, "goals.html", goals=core.goals(c, active_only=False), states=states, ends=ends,
+                    nav="goals")
 
     def goal_fields(name, kind, unit, weekly_amount, days, session_minutes) -> dict:
         if kind not in ("target", "learning") or unit not in ("times", "minutes"):
@@ -286,6 +362,17 @@ def create_app() -> FastAPI:
         c = db.connect()
         g = found(core.goal(c, goal_id))
         ctx = {}
+        if g["kind"] == "sprint":
+            jobs.kick(c)
+            S = sprint.get(c, goal_id)
+            return page(request, "sprint.html", g=g, S=S, days=sprint.schedule(c, S, D.today()), today=D.today(),
+                        plan_text=sprint.format_plan(S["plan"]), weak=core.weak_points(c, goal_id),
+                        resolved=core.weak_points(c, goal_id, resolved=True), tests=ladder.tests(c, goal_id),
+                        job=jobs.state(c, f"goal:{goal_id}"), nav="goals",
+                        texts=c.execute("SELECT * FROM sprint_texts WHERE goal_id = ? AND used IS NULL ORDER BY id",
+                                        (goal_id,)).fetchall(),
+                        notes=c.execute("SELECT * FROM notes WHERE goal_id = ? ORDER BY id DESC LIMIT 8",
+                                        (goal_id,)).fetchall())
         if g["kind"] == "learning":
             jobs.kick(c)
             d = D.today()
@@ -313,6 +400,58 @@ def create_app() -> FastAPI:
         core.update_goal(c, goal_id, **goal_fields(name, kind, unit, weekly_amount, days, session_minutes),
                          active=bool(active))
         return back(f"/goals/{goal_id}")
+
+    def iso(text: str) -> date:
+        try:
+            return date.fromisoformat(text.strip())
+        except ValueError:
+            raise HTTPException(400, f"Couldn't read {text!r} as a date (like 2027-01-10)")
+
+    @app.post("/sprints")
+    def add_sprint(name: str = Form(...), test_date: str = Form(...), language: str = Form("")):
+        return back(f"/goals/{sprint.add(db.connect(), name, D.today(), iso(test_date), language)}")
+
+    @app.post("/goals/{goal_id}/sprint")
+    def edit_sprint(goal_id: int, name: str = Form(...), start_date: str = Form(...), test_date: str = Form(...),
+                    light: str = Form(""), language: str = Form(""), cards: str = Form(""), news: str = Form(""),
+                    plan: str = Form(""), active: str = Form("")):
+        c = db.connect()
+        found(sprint.get(c, goal_id))
+        try:
+            groups = sprint.parse_plan(plan)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        c.execute("UPDATE goals SET name = ?, active = ? WHERE id = ?", (name.strip(), int(bool(active)), goal_id))
+        c.execute("UPDATE tests SET date = ? WHERE goal_id = ? AND state = 'due'", (iso(test_date).isoformat(), goal_id))
+        sprint.save(c, goal_id, D.today(), start_date=iso(start_date).isoformat(), test_date=iso(test_date).isoformat(),
+                    light=[iso(x).isoformat() for x in re.split(r"[,\s]+", light) if x], language=language.strip().lower(),
+                    cards=cards.strip(), news=int(bool(news)), plan=groups)
+        return back(f"/goals/{goal_id}")
+
+    @app.post("/goals/{goal_id}/groups/{i}/move")
+    def move_group(goal_id: int, i: int, step: int = Form(...)):
+        c = db.connect()
+        found(sprint.get(c, goal_id))
+        sprint.move_group(c, goal_id, i, 1 if step > 0 else -1, D.today())
+        return back(f"/goals/{goal_id}")
+
+    @app.post("/goals/{goal_id}/texts")
+    def add_text(goal_id: int, text: str = Form(...)):
+        c = db.connect()
+        found(sprint.get(c, goal_id))
+        sprint.add_text(c, goal_id, text, D.today())
+        return back(f"/goals/{goal_id}")
+
+    @app.post("/texts/{text_id}/delete")
+    def delete_text(text_id: int, to: str = Form("/goals")):
+        db.connect().execute("DELETE FROM sprint_texts WHERE id = ? AND used IS NULL", (text_id,))
+        return back(to)
+
+    @app.post("/goals/{goal_id}/carry-on")
+    def carry_on(goal_id: int, name: str = Form(...)):
+        c = db.connect()
+        found(sprint.get(c, goal_id))
+        return back(f"/goals/{sprint.carry_on(c, goal_id, name)}")
 
     @app.post("/goals/{goal_id}/move")
     def move_goal(goal_id: int, step: int = Form(...)):
