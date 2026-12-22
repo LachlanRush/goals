@@ -19,9 +19,11 @@ def main() -> None:
 
         import uvicorn
 
+        from . import jobs
         from .web import create_app
 
         app = create_app()
+        jobs.run_daily()
         servers = [uvicorn.Server(uvicorn.Config(app, host=h.strip(), port=a.port, log_level="info"))
                    for h in a.hosts.split(",") if h.strip()]
 

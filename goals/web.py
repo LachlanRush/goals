@@ -170,10 +170,7 @@ def create_app() -> FastAPI:
     # --- a sprint's tasks ----------------------------------------------------------------------------------------
 
     def task_page(request: Request, c, it) -> HTMLResponse:
-        w, key = sprint.work(it), f"item:{it['id']}"
-        if it["task"] == "news" and it["state"] == "todo" and not w.get("opened"):
-            w["opened"] = True   # fetched only now, so the evening's episode is there in the evening
-            sprint.put(c, it["id"], w)
+        key = f"item:{it['id']}"
         if it["task"] == "write" and it["state"] == "todo":
             jobs.warm_check(c, sprint.get(c, it["goal_id"])["language"])
         jobs.kick(c)
@@ -214,7 +211,7 @@ def create_app() -> FastAPI:
             elif step == ("news", "quiz", "answer"):
                 sprint.finish_news(c, it, int(form.get("choice") or -1), str(form.get("short") or ""), text, d)
             elif step == ("news", "watch", "newer"):
-                sprint.put(c, item_id, {"opened": True})
+                sprint.put(c, item_id, {})
         except llm.Unavailable as e:
             c.close()   # nothing of the failed step is kept but what was typed
             c = db.connect()

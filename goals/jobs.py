@@ -96,7 +96,7 @@ def pending(c: sqlite3.Connection) -> list[tuple[str, Callable, tuple]]:
     for it in c.execute("SELECT * FROM items WHERE task = 'news' AND state = 'todo' AND date = ?",
                         (today.isoformat(),)).fetchall():
         w = sprint.work(it)
-        if w.get("opened") and not w.get("quiz") and not w.get("none"):
+        if not w.get("quiz") and not w.get("none"):
             out.append((f"item:{it['id']}", sprint.prepare_news, (it["id"],)))
     return out
 
@@ -130,6 +130,43 @@ def kick(c: sqlite3.Connection) -> None:
         if key not in seen and not busy(key) and not error(c, key):
             start(key, fn, *args)
         seen.add(key)
+
+
+def tick(c: sqlite3.Connection, retry: bool = False) -> None:
+    """Make today's list and start its work without anyone opening the app, so the day's news quiz is ready.
+    `retry`: look again for news that failed (the network, the model) or had no new episode."""
+    from . import core, sprint
+    today = D.today()
+    core.day(c, today)
+    if retry:
+        for it in c.execute("SELECT * FROM items WHERE task = 'news' AND state = 'todo' AND date = ?",
+                            (today.isoformat(),)).fetchall():
+            key = f"item:{it['id']}"
+            if not busy(key) and (error(c, key) or sprint.work(it).get("none")):
+                clear(c, key)
+                start(key, sprint.prepare_news, it["id"])
+    kick(c)
+
+
+def run_daily() -> None:
+    """While the app is served: a tick every two minutes, so a day is ready just after it starts (04:00), or once the PC
+    is back on."""
+    def loop():
+        retried = time.time()
+        while True:
+            try:
+                c = db.connect()
+                try:
+                    retry = time.time() - retried > 30 * 60
+                    tick(c, retry)
+                    retried = time.time() if retry else retried
+                finally:
+                    c.close()
+            except Exception:
+                log.error("tick failed:\n%s", traceback.format_exc())
+            time.sleep(120)
+
+    threading.Thread(target=loop, name="daily", daemon=True).start()
 
 
 def state(c: sqlite3.Connection, key: str) -> dict:

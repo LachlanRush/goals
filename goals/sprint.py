@@ -80,7 +80,8 @@ def save(c: sqlite3.Connection, goal_id: int, today: date, **cols) -> None:
     c.execute(f"UPDATE sprints SET {', '.join(k + ' = ?' for k in cols)} WHERE goal_id = ?", (*cols.values(), goal_id))
     for it in c.execute("SELECT * FROM items WHERE goal_id = ? AND date = ? AND task IS NOT NULL AND state = 'todo'",
                         (goal_id, today.isoformat())).fetchall():
-        if not work(it).get("step"):
+        step = work(it).get("step")
+        if not step or step == "watch" and not get(c, goal_id)["news"]:   # a prepared quiz is kept while there's news
             c.execute("DELETE FROM items WHERE id = ?", (it["id"],))
 
 
@@ -470,11 +471,12 @@ def make_quiz(stories: list[str], lang: str = "german") -> dict:
 
 
 def prepare_news(c: sqlite3.Connection, item_id: int, today: date) -> None:
-    """In the background, once the item is opened: the newest episode not done yet, and its quiz."""
+    """In the background, as soon as the day starts: the newest episode not done yet, and its quiz."""
     it = core.item(c, item_id)
     w = work(it)
-    if w.get("quiz") or w.get("none"):
+    if w.get("quiz"):
         return
+    w.pop("none", None)
     seen = {work(r).get("episode", {}).get("date") for r in
             c.execute("SELECT * FROM items WHERE goal_id = ? AND task = 'news' AND state = 'done'", (it["goal_id"],))}
     e = news.latest(seen)

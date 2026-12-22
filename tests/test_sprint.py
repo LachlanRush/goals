@@ -190,12 +190,11 @@ def test_answer_on_request_and_old_text(client, german):   # noqa: F811
     assert sprint._due_text(c, gid, TUE + timedelta(days=1)) is None    # once a week
 
 
-def test_news(client, german, now):   # noqa: F811
+def test_news(client, german, now, monkeypatch):   # noqa: F811
     c, gid = german
-    client.get("/")
+    jobs.tick(c)                                                        # ready before anyone opens the app
     i = item(c, "news")["id"]
-    assert not sprint.work(item(c, "news"))                             # nothing fetched until it's opened
-    client.get(f"/items/{i}")
+    assert sprint.work(item(c, "news"))["quiz"]
     page = client.get(f"/items/{i}").text
     assert "Watch it once" in page and "Was ist alt?" not in page and "Die Leitungen sind alt" not in page
     page = client.post(f"/items/{i}/task/watched").text
@@ -210,6 +209,15 @@ def test_news(client, german, now):   # noqa: F811
     j = item(c, "news", now["d"])["id"]
     client.get(f"/items/{j}")
     assert "No new episode" in client.get(f"/items/{j}").text
+    monkeypatch.setattr(news, "latest", lambda seen: (_ for _ in ()).throw(news.Unavailable("offline")))
+    jobs.tick(c, retry=True)
+    assert jobs.error(c, f"item:{j}") == "offline"
+    monkeypatch.setattr(news, "latest", lambda seen: {"date": "2026-12-23", "minutes": 8, "about": "", "subtitles": "x",
+                                                      "video": "https://v/y.mp4", "stories": ["Die Leitungen sind alt."]})
+    jobs.tick(c)
+    assert jobs.error(c, f"item:{j}")                                   # a failure is only tried again now and then
+    jobs.tick(c, retry=True)
+    assert "Watch it once" in client.get(f"/items/{j}").text
 
 
 def test_final_test_and_carrying_on(client, german, now):   # noqa: F811
