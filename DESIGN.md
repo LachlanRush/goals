@@ -81,7 +81,7 @@ out each day from it and what's been done:
 - **Final test**: Claude writes it two days ahead from the groups and the weak points, and marks it. Then the sprint
   can carry on as a learning goal, which starts with the weak points and the result.
 
-Finished texts and news answers are marked by Claude (Sonnet, about 5 seconds; the local model if it can't), read whole
+Finished texts and news answers are marked by Claude (Sonnet 5.6, about 5-10 seconds; the local model if it can't), read whole
 with their story or intended meaning (`check.together`). Whether the answer is right and whether the German is are shown
 apart.
 

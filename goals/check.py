@@ -148,7 +148,7 @@ or commas unless nothing else is wrong. If nothing changed, empty."""
     whole = lambda d: (len(d["answers"]) == len(answers) and
                        all(a["sentences"] or not norm(x["learner"]) for a, x in zip(d["answers"], answers)))
     try:
-        got, _ = claude.run(prompt, system=system, schema=TOGETHER, model="sonnet", timeout=60)
+        got, _ = claude.run(prompt, system=system, schema=TOGETHER, model=claude.MARKER, timeout=60)
         if not whole(got):
             raise claude.Failed("some answers weren't marked")
     except (claude.Failed, OSError):

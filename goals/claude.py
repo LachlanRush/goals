@@ -10,7 +10,9 @@ from pathlib import Path
 from . import db
 
 CLAUDE = os.environ.get("GOALS_CLAUDE", str(Path("~/.local/bin/claude").expanduser()))
-MODEL = os.environ.get("GOALS_CLAUDE_MODEL", "opus")
+# Exact names: "opus" and "sonnet" mean whatever the installed Claude Code thinks is newest (5.5 on 2026-12-22).
+MODEL = os.environ.get("GOALS_CLAUDE_MODEL", "claude-opus-5-6")
+MARKER = "claude-sonnet-5-6"   # marks answers and finished texts, where the wait matters
 
 
 class Failed(Exception):
