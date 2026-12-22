@@ -206,9 +206,7 @@ def create_app() -> FastAPI:
                 sprint.ask(c, it, text)
             elif step == ("write", "memory", "finish") and text:
                 sprint.finish_writing(c, it, text, d)
-            elif step == ("news", "watch", "watched"):
-                sprint.put(c, item_id, w | {"step": "quiz"})
-            elif step == ("news", "quiz", "answer"):
+            elif it["task"] == "news" and w.get("step") in ("watch", "quiz") and action == "answer":
                 sprint.finish_news(c, it, int(form.get("choice") or -1), str(form.get("short") or ""), text, d)
             elif step == ("news", "watch", "newer"):
                 sprint.put(c, item_id, {})

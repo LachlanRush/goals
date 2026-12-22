@@ -23,7 +23,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // A finished task no longer needs its kept answers.
   if (!document.querySelector("form[data-keep]")) {
     const id = location.pathname.split("/").pop();
-    for (const k of ["write-", "news-"]) localStorage.removeItem(k + id);
+    for (const k of Object.keys(localStorage)) if (k === "write-" + id || k.startsWith(`news-${id}-`)) localStorage.removeItem(k);
   }
   const box = document.querySelector("textarea[autofocus]");
   if (box) box.setSelectionRange(box.value.length, box.value.length);

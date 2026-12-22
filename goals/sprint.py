@@ -182,7 +182,7 @@ def ensure_items(c: sqlite3.Connection, today: date) -> None:
             t = _due_text(c, g["id"], today)
             item("write", "Rewrite an old text" if t else topic, {"text": t["id"]} if t else None)
         if S["news"] and today.weekday() < 5 and "news" not in have:
-            item("news", "Watch it, then three questions")
+            item("news", "Watch it and answer three questions")
 
 
 # --- how far a task has got --------------------------------------------------------------------------------------------
@@ -449,7 +449,7 @@ def make_quiz(stories: list[str], lang: str = "german") -> dict:
     for attempt in range(3):
         q = llm.json_answer([
             {"role": "system", "content": "You write a three-question listening quiz on a news programme in simple German, "
-                                          "for an A2 learner who watched it once. Use a different story for each question. "
+                                          "for an A2 learner to answer while watching. Use a different story for each question. "
                                           "Ask about the main point of a story, not numbers or names. Every answer must be "
                                           "in the transcript. A question mustn't give away another's answer."},
             {"role": "user", "content": prompt}], QUIZ, think=False, max_tokens=1200, temperature=0.3 + 0.2 * attempt,
@@ -463,6 +463,9 @@ def make_quiz(stories: list[str], lang: str = "german") -> dict:
                 break
     else:
         raise llm.Unavailable("The quiz didn't come out right. Try again.")
+    for k in ("choice", "short"):   # where the line really is: the questions are shown in the stories' order
+        q[k]["story"] = next((i for i, s in enumerate(stories, 1) if check.norm(q[k]["line"]).lower() in
+                              check.norm(s).lower()), q[k]["story"])
     options = [q["choice"]["right"], *q["choice"]["wrong"]]
     random.shuffle(options)
     q["choice"] |= {"options": options, "right": options.index(q["choice"]["right"])}

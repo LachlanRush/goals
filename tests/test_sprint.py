@@ -196,9 +196,12 @@ def test_news(client, german, now, monkeypatch):   # noqa: F811
     i = item(c, "news")["id"]
     assert sprint.work(item(c, "news"))["quiz"]
     page = client.get(f"/items/{i}").text
-    assert "Watch it once" in page and "Was ist alt?" not in page and "Die Leitungen sind alt" not in page
-    page = client.post(f"/items/{i}/task/watched").text
-    assert "Was ist alt?" in page and "die Leitung" in page and "Die Leitungen sind alt" not in page
+    assert "<video" in page and "Was ist alt?" in page and "die Leitung" in page and "Die Leitungen sind alt" not in page
+    w = sprint.work(item(c, "news"))
+    w["quiz"]["choice"]["story"] = 3
+    sprint.put(c, i, w)
+    page = client.get(f"/items/{i}").text                               # in the order the stories come
+    assert page.index("Was ist alt?") < page.index("die Leitung") < page.index("Why?")
     right = sprint.work(item(c, "news"))["quiz"]["choice"]["right"]
     page = client.post(f"/items/{i}/task/answer", data={"choice": str(right), "short": "Die Leitungen.",
                                                         "text": "Die Leitungen sind kaputt. Ich habe ein Hund."}).text
@@ -217,7 +220,7 @@ def test_news(client, german, now, monkeypatch):   # noqa: F811
     jobs.tick(c)
     assert jobs.error(c, f"item:{j}")                                   # a failure is only tried again now and then
     jobs.tick(c, retry=True)
-    assert "Watch it once" in client.get(f"/items/{j}").text
+    assert "<video" in client.get(f"/items/{j}").text
 
 
 def test_final_test_and_carrying_on(client, german, now):   # noqa: F811

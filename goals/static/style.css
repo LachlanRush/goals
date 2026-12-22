@@ -238,3 +238,5 @@ video, img.book { width: 100%; border-radius: 10px; margin: 8px 0; background: v
 .mono { font: .8rem/1.5 ui-monospace, monospace; }
 .next form.stack { margin-top: 12px; }
 form.grow input[name="name"] { flex: 1; }
+.q label.check { flex-wrap: nowrap; }
+.q label.check input { flex: none; }
