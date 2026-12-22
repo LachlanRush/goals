@@ -41,8 +41,7 @@
     {% else %}
     <fieldset class="q">
       <legend><span class="n">{{ loop.index }}.</span> What happened? Two sentences: {{ q.write.about }}</legend>
-      <p class="words" lang="de">{% for x in q.write.words %}<span>{{ x }}</span>{% endfor %}</p>
-      <textarea name="text" rows="4" lang="de" aria-label="Two sentences, with the three words" placeholder="With these three words" autocomplete="off" autocorrect="off" spellcheck="false">{{ d.text }}</textarea>
+      <textarea name="text" rows="4" lang="de" aria-label="Two sentences" placeholder="Two sentences in your own words" autocomplete="off" autocorrect="off" spellcheck="false">{{ d.text }}</textarea>
     </fieldset>
     {% endif %}
     {% endfor %}
@@ -74,7 +73,6 @@
     <p>{{ mark(r.write_ok) }} {{ q.write.about }}</p>
     {% if r.write %}{{ checked(r.write) }}{% endif %}
     {% if not r.write_ok and r.write %}<p>{{ r.write_note }}</p>{% endif %}
-    <p class="words" lang="de">{% for x, ok in used %}<span class="{{ 'used' if ok }}">{{ x }}</span>{% endfor %}</p>
     <details><summary class="small muted">One way to say it</summary><p lang="de">{{ q.write.answer }}</p></details>
   </section>
   {% endif %}

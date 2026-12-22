@@ -176,7 +176,7 @@ def create_app() -> FastAPI:
         jobs.kick(c)
         w = sprint.work(core.item(c, it["id"]))
         return page(request, f"task_{it['task']}.html", it=it, w=w, S=sprint.get(c, it["goal_id"]),
-                    job=jobs.state(c, key), claude=jobs.state(c, f"claude:{it['id']}"), used=sprint.used_words(w),
+                    job=jobs.state(c, key), claude=jobs.state(c, f"claude:{it['id']}"),
                     note=c.execute("SELECT text FROM notes WHERE item_id = ?", (it["id"],)).fetchone(),
                     minutes=sprint.MINUTES[it["task"]], nav="today")
 

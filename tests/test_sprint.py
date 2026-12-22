@@ -49,10 +49,10 @@ def model(monkeypatch):
                                "line": "Die Leitungen sind alt."},
                     "short": {"story": 1, "question": "Was ist alt?", "answer": "Die Leitungen.",
                               "line": "Die Leitungen sind alt."},
-                    "write": {"story": 1, "about": "The pipes", "words": ["die Leitung", "kaputt", "reparieren"],
+                    "write": {"story": 1, "about": "The pipes",
                               "answer": "Die Leitung ist kaputt."}}
         if schema is sprint.JUDGE:
-            return {"short_ok": True, "short_note": "", "write_ok": False, "write_note": "Not what happened.", "used": []}
+            return {"short_ok": True, "short_note": "", "write_ok": False, "write_note": "Not what happened."}
         if schema is tutor.REVIEW_SCHEMA:
             return {"summary": "Word order.", "missed": [], "right": [], "new": ["verb second after trotzdem"]}
         raise AssertionError(schema)
@@ -196,17 +196,16 @@ def test_news(client, german, now, monkeypatch):   # noqa: F811
     i = item(c, "news")["id"]
     assert sprint.work(item(c, "news"))["quiz"]
     page = client.get(f"/items/{i}").text
-    assert "<video" in page and "Was ist alt?" in page and "die Leitung" in page and "Die Leitungen sind alt" not in page
+    assert "<video" in page and "Was ist alt?" in page and "The pipes" in page and "Die Leitungen sind alt" not in page
     w = sprint.work(item(c, "news"))
     w["quiz"]["choice"]["story"] = 3
     sprint.put(c, i, w)
     page = client.get(f"/items/{i}").text                               # in the order the stories come
-    assert page.index("Was ist alt?") < page.index("die Leitung") < page.index("Why?")
+    assert page.index("Was ist alt?") < page.index("The pipes") < page.index("Why?")
     right = sprint.work(item(c, "news"))["quiz"]["choice"]["right"]
     page = client.post(f"/items/{i}/task/answer", data={"choice": str(right), "short": "Die Leitungen.",
                                                         "text": "Die Leitungen sind kaputt. Ich habe ein Hund."}).text
     assert "Ich habe einen Hund" in page and "Not what happened." in page and "Die Leitungen sind alt." in page
-    assert '<span class="used">die Leitung</span>' in page and '<span class="">reparieren</span>' in page
     now["d"] = TUE + timedelta(days=1)
     client.get("/")
     j = item(c, "news", now["d"])["id"]

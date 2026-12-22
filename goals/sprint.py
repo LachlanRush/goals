@@ -410,36 +410,16 @@ QUIZ = {"type": "object", "properties": {
         "story": {"type": "integer"},
         "about": {"type": "string", "description": "Which story, in English, at most 8 words, without saying what "
                                                    "happened"},
-        "words": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "string", "maxLength": 24},
-                  "description": "Three useful A2 German words from the story for saying what happened: first one or "
-                                 "two nouns in the singular with their article (die Leitung), then one or two verbs in the "
-                                 "infinitive (reparieren). Single words, never phrases or sentences"},
-        "answer": {"type": "string", "description": "A model answer: two simple German sentences using the words"}},
-        "required": ["story", "about", "words", "answer"]}},
+        "answer": {"type": "string", "description": "A model answer: two simple German sentences"}},
+        "required": ["story", "about", "answer"]}},
     "required": ["choice", "short", "write"]}
 JUDGE = {"type": "object", "properties": {
     "short_ok": {"type": "boolean"},
     "short_note": {"type": "string", "description": "If not ok: what's wrong, to the learner as \"you\", in English, at "
                                                     "most 15 words"},
     "write_ok": {"type": "boolean"},
-    "write_note": {"type": "string", "description": "The same for the two sentences"},
-    "used": {"type": "array", "items": {"type": "string"}, "description": "Which of the three words the two sentences use "
-                                                                          "in any form, copied from the list"}},
-    "required": ["short_ok", "short_note", "write_ok", "write_note", "used"]}
-
-
-def _uses(word: str, text: str) -> bool:
-    """Whether a word is in a text in some regular form, by its first letters."""
-    stem = re.sub(r"^(der|die|das|sich)\s+", "", word.lower())
-    return stem[:max(3, len(stem) - 3)] in check.norm(text).lower()
-
-
-def used_words(w: dict) -> list[tuple[str, bool]]:
-    """The three words asked for, and whether each was used (the model spots the irregular forms)."""
-    if not w.get("result"):
-        return []
-    text = " ".join(s["mine"] for s in w["result"]["write"])
-    return [(x, _uses(x, text) or x in w["result"].get("used", [])) for x in w["quiz"]["write"]["words"]]
+    "write_note": {"type": "string", "description": "The same for the two sentences"}},
+    "required": ["short_ok", "short_note", "write_ok", "write_note"]}
 
 
 def make_quiz(stories: list[str], lang: str = "german") -> dict:
@@ -454,18 +434,14 @@ def make_quiz(stories: list[str], lang: str = "german") -> dict:
                                           "in the transcript. A question mustn't give away another's answer."},
             {"role": "user", "content": prompt}], QUIZ, think=False, max_tokens=1200, temperature=0.3 + 0.2 * attempt,
             presence_penalty=0.0)
-        if all(check.norm(q[k]["line"]).lower() in everything for k in ("choice", "short")) and all(
-                len(x.split()) <= 2 for x in q["write"]["words"]):
-            # It sometimes invents a word (stoppieren); its own check of the model answer then takes it out.
-            mine, q["write"]["answer"] = q["write"]["answer"], " ".join(
-                check.fix(lang, s) for s in check.sentences(q["write"]["answer"]))
-            if not any(_uses(x, mine) and not _uses(x, q["write"]["answer"]) for x in q["write"]["words"]):
-                break
+        if all(check.norm(q[k]["line"]).lower() in everything for k in ("choice", "short")):
+            break
     else:
         raise llm.Unavailable("The quiz didn't come out right. Try again.")
     for k in ("choice", "short"):   # where the line really is: the questions are shown in the stories' order
         q[k]["story"] = next((i for i, s in enumerate(stories, 1) if check.norm(q[k]["line"]).lower() in
                               check.norm(s).lower()), q[k]["story"])
+    q["write"]["answer"] = " ".join(check.fix(lang, s) for s in check.sentences(q["write"]["answer"]))   # it slips too
     options = [q["choice"]["right"], *q["choice"]["wrong"]]
     random.shuffle(options)
     q["choice"] |= {"options": options, "right": options.index(q["choice"]["right"])}
@@ -503,8 +479,7 @@ def finish_news(c: sqlite3.Connection, it: sqlite3.Row, choice: int, short: str,
         {"role": "user", "content": json.dumps({
             "short": {"story": story("short"), "question": q["short"]["question"], "model_answer": q["short"]["answer"],
                       "learner": short},
-            "write": {"story": story("write"), "task": "Say in two sentences what happened", "learner": text,
-                      "words": q["write"]["words"]}},
+            "write": {"story": story("write"), "task": "Say in two sentences what happened", "learner": text}},
             ensure_ascii=False)}], JUDGE, think=False, max_tokens=300, **check.EXACT)
 
     def fixed(t: str) -> list[dict]:
@@ -517,7 +492,7 @@ def finish_news(c: sqlite3.Connection, it: sqlite3.Row, choice: int, short: str,
 
     w["result"] = {"choice": choice, "short": fixed(short), "short_ok": bool(short.strip()) and j["short_ok"],
                    "short_note": j["short_note"], "write": fixed(text), "write_ok": bool(text.strip()) and j["write_ok"],
-                   "write_note": j["write_note"], "used": j["used"]}
+                   "write_note": j["write_note"]}
     w["step"] = "done"
     _said_checked(c, it["id"], w["result"]["short"] + w["result"]["write"])
     put(c, it["id"], w)
