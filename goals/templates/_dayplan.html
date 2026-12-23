@@ -1,7 +1,7 @@
 {# The day plan: what isn't placed yet above, the hours below. dayplan.js drags, and swaps this in after each change. #}
 <section id="plan" class="dayplan" data-day="{{ plan.date.isoformat() }}" data-open="{{ OPEN }}" data-close="{{ CLOSE }}"{% if plan.date == today %} data-today{% endif %}>
   <h2 class="label">Day plan</h2>
-  <nav class="plan-days" aria-label="Day to plan">
+  <nav class="plan-days" aria-label="Day to plan" style="--first: {{ plan_days[0].weekday() + 1 }}">
     {% for d in plan_days %}
       <a href="/?plan={{ d.isoformat() }}#plan" {% if d == plan.date %}aria-current="date"{% endif %}>
         {{- 'Today' if loop.index0 == 0 else 'Tomorrow' if loop.index0 == 1 else DAY_NAMES[d.weekday()][:3] ~ ' ' ~ d.day -}}
@@ -19,7 +19,7 @@
       <p class="muted small">{{ 'Everything has a time.' if plan.blocks else 'Nothing left to plan for this day.' }}</p>
     {% endfor %}
   </div>
-  <p class="muted small hint">{% if plan.tray %}Hold and drag one to a time, or tap it for the next free gap.{% elif plan.blocks %}Tap a block to move it or take it off.{% endif %}</p>
+  <p class="muted small hint">{% if plan.tray %}<span class="phone">Hold and drag</span><span class="desk">Drag</span> one to a time, or tap it for the next free gap.{% elif plan.blocks %}Tap a block to move it or take it off.{% endif %}</p>
   <p class="says{{ ' problem' if problem }}" role="status">{{ note }}</p>
 
   <div class="hours" tabindex="-1">
@@ -45,6 +45,7 @@
   </div>
 
   <form method="post" action="/reminders/evening" class="evening">
-    <label class="check small"><input type="checkbox" name="on" value="1" {% if evening %}checked{% endif %} onchange="this.form.submit()"> Remind me at 8 pm if the next day is empty (phone app)</label>
+    <input type="hidden" name="to" value="/?plan={{ plan.date.isoformat() }}">
+    <label class="check small"><input type="checkbox" name="on" value="1" {% if evening %}checked{% endif %} onchange="this.form.submit()"> <span>Remind me at 8 pm if the next day is empty<span class="desk"> (phone app)</span></span></label>
   </form>
 </section>

@@ -1,17 +1,27 @@
 {% extends "base.html" %}
-{% from "_macros.html" import week_count, done_form %}
+{% from "_macros.html" import week_count, done_form, sheet_head %}
 {% block head %}<script src="/static/dayplan.js?v={{ DAYPLAN }}" defer></script>{% endblock %}
+{% block page %}{{ 'planning' if planning }}{% endblock %}
 {% block body %}
-<header class="day">
+<header class="day head today">
   <h1>{{ DAY_NAMES[today.weekday()] }} <span class="muted">{{ today.day }} {{ today.strftime('%b') }}</span></h1>
   <ol class="strip" aria-label="This week">
     {% for s in strip %}
       <li class="dot {{ s.state }}" title="{{ s.key|capitalize }}: {{ s.done }} of {{ s.total }} done"><span>{{ s.key[0]|upper }}</span></li>
     {% endfor %}
   </ol>
+  {% if goals %}<button type="button" class="btn" popovertarget="log">+ Log</button>{% endif %}
 </header>
+{% if goals %}
+<nav class="switch phone" aria-label="Show">
+  <a href="/" data-view="list" {% if not planning %}aria-current="true"{% endif %}>To do</a>
+  <a href="/?plan={{ plan.date.isoformat() }}" data-view="plan" {% if planning %}aria-current="true"{% endif %}>Day plan</a>
+</nav>
+{% endif %}
 
 {% set todo = day.todo %}
+{% set timed = todo|rejectattr('start', 'none')|list %}
+{% macro to_plan() %}<a class="btn phone" href="/?plan={{ plan.date.isoformat() }}" data-view="plan">{{ 'Plan today' if plan.date == today else 'Plan tomorrow' if (plan.date - today).days == 1 else 'Day plan' }} →</a>{% endmacro %}
 <div class="planned">
 <div id="now">
 {% if todo %}
@@ -32,11 +42,13 @@
   <section class="next quiet">
     <h2>All done for today</h2>
     <p class="muted">{{ day.done|length }} thing{{ 's' if day.done|length != 1 }} ticked off.</p>
+    {{ to_plan() }}
   </section>
 {% elif goals %}
   <section class="next quiet">
     <h2>Nothing on today yet</h2>
     <p class="muted">Put a goal on the day plan and it shows up here.</p>
+    {{ to_plan() }}
   </section>
 {% endif %}
 
@@ -48,9 +60,8 @@
         <li>
           <details>
             <summary>
-              {% if it.start is not none %}<span class="time">{{ it.start|clock }}</span>{% endif %}
-              <span class="title">{{ it.title }}</span>
-              <span class="muted small">{{ week_count(it) }}</span>
+              {% if it.start is not none %}<span class="time">{{ it.start|clock }}</span>{% elif timed %}<span class="time muted">Any time</span>{% endif %}
+              <span class="what"><span class="title">{{ it.title }}</span>{% if it.week %}<span class="muted small">{{ week_count(it) }}</span>{% endif %}</span>
             </summary>
             {% if it.focus and not it.test_id %}<p>{{ it.focus }}</p>{% endif %}
             {% if it.detail %}<p>{{ it.detail }}</p>{% endif %}
@@ -87,29 +98,29 @@
   </section>
 {% endif %}
 
-{% if goals %}
-  <section>
-    <details>
-      <summary class="label">Log something else</summary>
-      <form method="post" action="/log" class="stack">
-        <label>Goal
-          <select name="goal_id">
-            {% for g in goals %}<option value="{{ g.id }}">{{ g.name }}{{ ' (minutes)' if g.unit == 'minutes' }}</option>{% endfor %}
-          </select>
-        </label>
-        <label>How much <span class="muted small">(times, or minutes like 45 or 1:30)</span>
-          <input name="amount" value="1" inputmode="text">
-        </label>
-        <label>Note <span class="muted small">(optional)</span><input name="note"></label>
-        <button class="btn">Log it</button>
-      </form>
-    </details>
-  </section>
-{% else %}
+{% if not goals %}
   <section class="quiet">
     <p class="muted">No goals yet. <a href="/goals">Add your first goal →</a></p>
   </section>
 {% endif %}
 </div>
 </div>
+
+{% if goals %}
+<div class="sheet" id="log" popover>
+  {{ sheet_head('log', 'Log something else') }}
+  <form method="post" action="/log" class="stack">
+    <label>Goal
+      <select name="goal_id">
+        {% for g in goals %}<option value="{{ g.id }}">{{ g.name }}{{ ' (minutes)' if g.unit == 'minutes' }}</option>{% endfor %}
+      </select>
+    </label>
+    <label><span>How much <span class="muted small">(times, or minutes like 45 or 1:30)</span></span>
+      <input name="amount" value="1" inputmode="text">
+    </label>
+    <label><span>Note <span class="muted small">(optional)</span></span><input name="note"></label>
+    <button class="btn primary">Log it</button>
+  </form>
+</div>
+{% endif %}
 {% endblock %}

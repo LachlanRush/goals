@@ -1,7 +1,12 @@
 {% extends "base.html" %}
+{% from "_macros.html" import sheet_head %}
 {% block title %}Goals{% endblock %}
 {% block body %}
-<header class="day"><h1>Goals</h1></header>
+<header class="day head">
+  <h1>Goals</h1>
+  {% if goals|length > 1 %}<a class="btn phone" href="{{ '/goals' if ordering else '/goals?order=1' }}">{{ 'Done' if ordering else 'Reorder' }}</a>{% endif %}
+  {% if goals %}<button type="button" class="btn phone" popovertarget="add">+ Add</button>{% endif %}
+</header>
 
 <div class="{{ 'cols' if goals }}">
 <div>
@@ -9,17 +14,20 @@
 <section>
   <ul class="list">
     {% for g in goals %}
-      <li class="row {{ 'off' if not g.active }}">
-        <a class="title" href="/goals/{{ g.id }}">{{ g.name }}</a>
-        <span class="muted small">
-          {%- set st = states.get(g.id) -%}
-          {% if g.kind == 'learning' and st and st != 'active' %}Learning · {{ {'setup': 'setting up', 'diagnostic': 'diagnostic to take', 'planning': 'plan being written', 'review': 'plan to approve'}[st] }}
-          {%- elif g.kind == 'sprint' %}Sprint · to {{ ends[g.id]|nice_date }}{{ ' · finished' if not g.active }}
-          {%- else %}{{ 'Learning · ' if g.kind == 'learning' }}{{ amount_text(g.unit, g.weekly_amount) if g.unit == 'minutes' else g.weekly_amount ~ '×' }} a week{{ ' · paused' if not g.active }}{% endif %}
-        </span>
-        <span class="order">
-          <form method="post" action="/goals/{{ g.id }}/move" class="inline"><input type="hidden" name="step" value="-1"><button class="link" aria-label="Move up" {% if loop.first %}disabled{% endif %}>↑</button></form>
-          <form method="post" action="/goals/{{ g.id }}/move" class="inline"><input type="hidden" name="step" value="1"><button class="link" aria-label="Move down" {% if loop.last %}disabled{% endif %}>↓</button></form>
+      {% set st = states.get(g.id) %}{% set setting_up = g.kind == 'learning' and st and st != 'active' %}
+      <li class="row {{ 'off' if not g.active and not setting_up }}">
+        <a class="what" href="/goals/{{ g.id }}">
+          <span class="title">{{ g.name }}</span>
+          <span class="small {{ 'waits' if setting_up else 'muted' }}">
+            {%- if setting_up %}Learning · {{ {'setup': 'setting up', 'diagnostic': 'diagnostic to take', 'planning': 'plan being written', 'review': 'plan to approve'}[st] }}
+            {%- elif g.kind == 'sprint' %}Sprint · to {{ ends[g.id]|nice_date }}{{ ' · finished' if not g.active }}
+            {%- else %}{{ 'Learning · ' if g.kind == 'learning' }}{{ amount_text(g.unit, g.weekly_amount) if g.unit == 'minutes' else g.weekly_amount ~ '×' }} a week{{ ' · paused' if not g.active }}{% endif %}</span>
+        </a>
+        {% if not ordering %}<span class="go phone" aria-hidden="true"></span>{% endif %}
+        <span class="order {{ 'desk' if not ordering }}">
+          {% for step, arrow, name, end in [(-1, '↑', 'up', loop.first), (1, '↓', 'down', loop.last)] %}
+          <form method="post" action="/goals/{{ g.id }}/move" class="inline">{% if ordering %}<input type="hidden" name="to" value="/goals?order=1">{% endif %}<input type="hidden" name="step" value="{{ step }}"><button class="link" aria-label="Move {{ g.name }} {{ name }}" {% if end %}disabled{% endif %}>{{ arrow }}</button></form>
+          {% endfor %}
         </span>
       </li>
     {% endfor %}
@@ -29,7 +37,8 @@
 {% endif %}
 
 </div>
-<div class="side">
+<div class="side{{ ' sheet' if goals }}" {% if goals %}id="add" popover{% endif %}>
+{% if goals %}<div class="phone">{{ sheet_head('add', 'Add a goal') }}</div>{% endif %}
 <section>
   <details data-wide {% if not goals %}open{% endif %}>
     <summary class="label">Add a target</summary>

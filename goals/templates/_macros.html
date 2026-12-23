@@ -53,8 +53,10 @@
     <ul class="list">
       {% for w in weak %}
         <li class="row">
-          <span class="title">{{ w.text }}</span>
-          <span class="muted small" title="Closes after it's right in 3 separate sessions">{{ w.streak }}/3{% if w.hits > 1 %} · missed {{ w.hits }}×{% endif %}</span>
+          <span class="what">
+            <span class="title">{{ w.text }}</span>
+            <span class="muted small" title="Closes after it's right in 3 separate sessions">{{ w.streak }}/3 right{% if w.hits > 1 %} · missed {{ w.hits }}×{% endif %}</span>
+          </span>
           <form method="post" action="/weak/{{ w.id }}/resolve" class="inline">
             <input type="hidden" name="to" value="{{ to }}"><button class="link">Got it</button>
           </form>
@@ -81,7 +83,7 @@
 
 {% macro task_head(it, sub='') -%}
   <header class="day">
-    <p class="pager"><a href="/">← Today</a></p>
+    <p class="back"><a href="/">← Today</a></p>
     <h1>{{ it.title }}</h1>
     {% if sub %}<p>{{ sub }}</p>{% endif %}
   </header>
@@ -97,4 +99,9 @@
     {% if note %}<p>{{ note.text }}</p>{% elif said and job.busy %}<p class="working">Noting what to work on…</p>{% endif %}
     <a class="btn" href="/">Back to today</a>
   </section>
+{%- endmacro %}
+
+{# The top of a sheet (style.css): its name, and the button that closes it. #}
+{% macro sheet_head(id, name) -%}
+  <div class="sheet-head"><h2>{{ name }}</h2><button type="button" class="btn icon" popovertarget="{{ id }}" popovertargetaction="hide" aria-label="Close">×</button></div>
 {%- endmacro %}

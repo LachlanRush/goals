@@ -6,6 +6,7 @@ import pytest
 from test_web import client, now, slot   # noqa: F401  (fixtures)
 
 from goals import check, claude, coach, core, dayplan, db, jobs, ladder, llm, news, sprint, tutor
+from goals.web import runs
 
 TUE = date(2026, 12, 22)
 PLAN = """## Adjective endings (2 days)
@@ -329,3 +330,10 @@ def test_news_page_and_transcript():
     assert len(s) == 2 and s[0].startswith("Eins.") and s[1].startswith("Zwei.") and "Sonne" not in s[1]
     with pytest.raises(news.Unavailable):
         news._get("https://example.com/x.xml")
+
+
+def test_same_days_in_a_row_are_one_line():
+    day = lambda n, topic, light=False, test=False: {"date": TUE + timedelta(days=n), "topic": topic, "light": light, "test": test}
+    out = runs([day(0, "A"), day(1, "A"), day(2, None, light=True), day(3, "A"), day(4, None, test=True)])
+    assert [(r["topic"], r["light"], r["test"], (r["first"] - TUE).days, (r["last"] - TUE).days) for r in out] == [
+        ("A", False, False, 0, 1), (None, True, False, 2, 2), ("A", False, False, 3, 3), (None, False, True, 4, 4)]

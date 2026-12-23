@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import date, timedelta
+from itertools import groupby
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -74,6 +75,15 @@ def clock(m: int) -> str:
     return f"{(h - 1) % 12 + 1}{f':{rest:02d}' if rest else ''} {'am' if h % 24 < 12 else 'pm'}"
 
 
+def runs(days: list[dict]) -> list[dict]:
+    """A sprint's days, with the same thing on days in a row as one: {topic, light, test, first, last}."""
+    out = []
+    for (topic, light, test), group in groupby(days, key=lambda d: (d["topic"], d["light"], d["test"])):
+        dates = [d["date"] for d in group]
+        out.append({"topic": topic, "light": light, "test": test, "first": dates[0], "last": dates[-1]})
+    return out
+
+
 templates.env.filters["nice_date"] = nice_date
 templates.env.filters["clock"] = clock
 templates.env.filters["fromjson"] = json.loads
@@ -90,8 +100,9 @@ def create_app() -> FastAPI:
     # --- today -------------------------------------------------------------------------------------------------
 
     def today_page(request: Request, c, plan: date | None = None, note: str = "", problem: bool = False) -> HTMLResponse:
-        """`plan`: the day the plan beside the list shows. In the evening that's tomorrow, unless asked for."""
-        d, now = D.today(), D.minute()
+        """`plan`: the day the plan beside the list shows. In the evening that's tomorrow, unless asked for. A phone has room
+        for one of the two: the plan when it was asked for."""
+        d, now, planning = D.today(), D.minute(), plan is not None
         day = core.day(c, d)
         jobs.kick(c)
         jobs.warm(c, d)
@@ -101,7 +112,7 @@ def create_app() -> FastAPI:
         return page(request, "today.html", today=d, day=day, strip=core.week_strip(c, d), goals=core.goals(c),
                     plan=dayplan.view(c, plan, d), note=note, problem=problem, evening=dayplan.evening_on(c),
                     plan_days=[d + timedelta(days=i) for i in range((dayplan.last_day(d) - d).days + 1)],
-                    OPEN=dayplan.OPEN, CLOSE=dayplan.CLOSE, nav="today")
+                    OPEN=dayplan.OPEN, CLOSE=dayplan.CLOSE, planning=planning, nav="today")
 
     @app.get("/", response_class=HTMLResponse)
     def today(request: Request, plan: str = ""):
@@ -139,9 +150,9 @@ def create_app() -> FastAPI:
         return dayplan.reminders(c, d)
 
     @app.post("/reminders/evening")
-    def evening(on: str = Form("")):
+    def evening(on: str = Form(""), to: str = Form("/")):
         db.kv_set(db.connect(), "evening_reminder", None if on else "off")
-        return back()
+        return back(to)
 
     @app.post("/items/{item_id}/done")
     def done(item_id: int, amount: str = Form(""), note: str = Form(""), to: str = Form("/")):
@@ -381,12 +392,13 @@ def create_app() -> FastAPI:
     # --- goals -------------------------------------------------------------------------------------------------
 
     @app.get("/goals", response_class=HTMLResponse)
-    def goals_page(request: Request):
+    def goals_page(request: Request, order: bool = False):
+        """`order`: with the arrows to reorder them on a phone too; a desktop always has them."""
         c = db.connect()
         states = {r["goal_id"]: r["state"] for r in c.execute("SELECT goal_id, state FROM learning")}
         ends = {r["goal_id"]: r["test_date"] for r in c.execute("SELECT goal_id, test_date FROM sprints")}
         return page(request, "goals.html", goals=core.goals(c, active_only=False), states=states, ends=ends,
-                    nav="goals")
+                    ordering=order, nav="goals")
 
     def goal_fields(name, kind, unit, weekly_amount, days, session_minutes) -> dict:
         if kind not in ("target", "learning") or unit not in ("times", "minutes"):
@@ -416,7 +428,7 @@ def create_app() -> FastAPI:
         if g["kind"] == "sprint":
             jobs.kick(c)
             S = sprint.get(c, goal_id)
-            return page(request, "sprint.html", g=g, S=S, days=sprint.schedule(c, S, D.today()), today=D.today(),
+            return page(request, "sprint.html", g=g, S=S, days=runs(sprint.schedule(c, S, D.today())), today=D.today(),
                         plan_text=sprint.format_plan(S["plan"]), weak=core.weak_points(c, goal_id),
                         resolved=core.weak_points(c, goal_id, resolved=True), tests=ladder.tests(c, goal_id),
                         job=jobs.state(c, f"goal:{goal_id}"), nav="goals",
@@ -440,6 +452,10 @@ def create_app() -> FastAPI:
                        block_note=db.kv_get(c, f"block_note:{goal_id}"),
                        notes=c.execute("SELECT * FROM notes WHERE goal_id = ? ORDER BY id DESC LIMIT 8",
                                        (goal_id,)).fetchall())
+        else:
+            s = D.week_start(D.today())
+            ctx = dict(amount=g["active"] and core.week_amount(c, goal_id, s), done=core.progress(c, goal_id, s),
+                       entries=[e for e in core.entries(c, s) if e["goal_id"] == goal_id])
         return page(request, "goal.html", g=g, weak=core.weak_points(c, goal_id),
                     resolved=core.weak_points(c, goal_id, resolved=True), nav="goals", **ctx)
 
@@ -501,9 +517,9 @@ def create_app() -> FastAPI:
         return back(f"/goals/{sprint.carry_on(c, goal_id, name)}")
 
     @app.post("/goals/{goal_id}/move")
-    def move_goal(goal_id: int, step: int = Form(...)):
+    def move_goal(goal_id: int, step: int = Form(...), to: str = Form("/goals")):
         core.move_goal(db.connect(), goal_id, 1 if step > 0 else -1)
-        return back("/goals")
+        return back(to)
 
     @app.post("/goals/{goal_id}/chat")
     def chat(goal_id: int, text: str = Form("")):

@@ -2,6 +2,7 @@
 {% from "_macros.html" import task_head, task_done, task_error, checked, refresh_if %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
 {% block head %}<script src="/static/task.js" defer></script>{% if it.state == 'done' and job.busy %}<meta http-equiv="refresh" content="6">{% endif %}{% endblock %}
+{% block page %}focus{% endblock %}
 {% block body %}
 {% set L = S.language|capitalize %}
 {% set code = {'german': 'de', 'french': 'fr', 'spanish': 'es', 'italian': 'it'}.get(S.language, '') %}

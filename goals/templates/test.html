@@ -3,9 +3,10 @@
 {% set name = KINDS[t.kind] %}
 {% block title %}{{ name }} · {{ g.name }}{% endblock %}
 {% block head %}{{ refresh_if(job) }}{% if t.state in ('due', 'error') and t.started_at %}<script src="/static/test.js" defer></script>{% endif %}{% endblock %}
+{% block page %}{{ 'focus' if t.state in ('due', 'error') }}{% endblock %}
 {% block body %}
 <header class="day">
-  <p class="pager"><a href="{{ '/goals/%d' % g.id if t.kind == 'diagnostic' else '/' }}">← {{ g.name if t.kind == 'diagnostic' else 'Today' }}</a></p>
+  <p class="back"><a href="{{ '/goals/%d' % g.id if t.kind == 'diagnostic' else '/' }}">← {{ g.name if t.kind == 'diagnostic' else 'Today' }}</a></p>
   <h1>{{ g.name }}: {{ name|lower if t.kind != 'diagnostic' else 'diagnostic' }}</h1>
   <p class="muted small">{{ t.questions|length }} questions · about {{ t.minutes }} min{% if t.kind in ('block', 'stage') %} · pass at {{ (PASS * 100)|int }}%{% endif %}</p>
 </header>
@@ -35,7 +36,7 @@
       </fieldset>
     {% endfor %}
     <button class="btn primary">Hand it in</button>
-    <p class="muted small">Answers are kept on this phone as you type, until you hand it in.</p>
+    <p class="muted small">Answers are kept in this browser as you type, until you hand it in.</p>
   </form>
 
 {% elif t.state == 'marking' %}

@@ -44,6 +44,18 @@ document.addEventListener("DOMContentLoaded", () => {
     plan().querySelector(".plan-days [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
   }
 
+  // A phone shows the list or the plan. A desktop has both, whichever this says.
+  function show(view) {
+    const planning = view === "plan";
+    document.body.classList.toggle("planning", planning);
+    for (const a of document.querySelectorAll(".switch a")) {
+      if (a.dataset.view === view) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+    }
+    history.replaceState(null, "", planning ? "/?plan=" + plan().dataset.day : "/");
+    window.scrollTo(0, 0);
+    if (planning) open();
+  }
+
   // --- saving ---
 
   function swap(html) {
@@ -95,6 +107,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.addEventListener("click", e => {
     if (dragged) { dragged = false; e.preventDefault(); return; }
+    const view = e.target.closest?.("a[data-view]");
+    if (view && !e.ctrlKey && !e.metaKey) { e.preventDefault(); show(view.dataset.view); return; }
     const at = s => e.target.closest?.("#plan " + s);
     const thing = at(".chip, #plan .block"), tool = at("[data-do]"), day = at(".plan-days a");
     if (thing) tap(thing);

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import task_head, task_done %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
+{% block page %}focus{% endblock %}
 {% block body %}
 {{ task_head(it, 'On paper, from memory. Then check it against the page in another colour, and redo only what was wrong.') }}
 
@@ -18,14 +19,14 @@
           {% if p.parts %}
             <p>Tick what you got wrong:</p>
             {% for part in p.parts %}
-              <label class="check"><input type="checkbox" name="missed" value="{{ n }}:{{ loop.index0 }}"> {{ part }}</label>
+              <label class="check"><input type="checkbox" name="missed" value="{{ n }}:{{ loop.index0 }}"> <span>{{ part }}</span></label>
             {% endfor %}
           {% endif %}
         </details>
       </section>
     {% endfor %}
     </div>
-    <label>Anything else you got wrong <span class="muted small">(optional, one a line)</span><textarea name="text" rows="2"></textarea></label>
+    <label><span>Anything else you got wrong <span class="muted small">(optional, one a line)</span></span><textarea name="text" rows="2"></textarea></label>
     <button class="btn primary">Finish</button>
   </form>
 {% else %}

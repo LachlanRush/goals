@@ -6,7 +6,7 @@
 {% set to = '/goals/%d' % g.id %}
 {% set over = S.test_date < today.isoformat() %}
 <header class="day">
-  <p class="pager"><a href="/goals">← Goals</a></p>
+  <p class="back"><a href="/goals">← Goals</a></p>
   <h1>{{ g.name }}</h1>
   <p class="muted">Sprint to {{ S.test_date|nice_date }}</p>
 </header>
@@ -42,8 +42,8 @@
     <ul class="list">
       {% for d in days %}
         <li class="row {{ 'off' if d.light }}">
-          <span class="title">{% if d.test %}Final test{% elif d.light %}Light day{% else %}{{ d.topic or 'Practice' }}{% endif %}</span>
-          <span class="muted small">{{ 'Today' if d.date == today else d.date.isoformat()|nice_date }}</span>
+          <span class="title">{% if d.test %}Final test{% elif d.light %}Light day{{ 's' if d.first != d.last }}{% else %}{{ d.topic or 'Practice' }}{% endif %}</span>
+          <span class="muted small">{{ 'Today' if d.first == today else d.first.isoformat()|nice_date }}{% if d.first != d.last %} – {{ d.last.isoformat()|nice_date }}{% endif %}</span>
         </li>
       {% endfor %}
     </ul>
@@ -104,13 +104,13 @@
       <label>Name <input name="name" required value="{{ g.name }}"></label>
       <label>First day <input type="date" name="start_date" required value="{{ S.start_date }}"></label>
       <label>Final test <input type="date" name="test_date" required value="{{ S.test_date }}"></label>
-      <label>Light days <span class="muted small">(only flashcards and news; dates like 2026-12-24)</span><textarea name="light" rows="2">{{ S.light|join(', ') }}</textarea></label>
-      <label>Language <span class="muted small">(adds a paragraph each day; empty for none)</span><input name="language" value="{{ S.language|capitalize }}"></label>
-      <label>Flashcards <span class="muted small">(what the daily item says; empty for none)</span><input name="cards" value="{{ S.cards }}"></label>
+      <label><span>Light days <span class="muted small">(only flashcards and news; dates like 2026-12-24)</span></span><textarea name="light" rows="2">{{ S.light|join(', ') }}</textarea></label>
+      <label><span>Language <span class="muted small">(adds a paragraph each day; empty for none)</span></span><input name="language" value="{{ S.language|capitalize }}"></label>
+      <label><span>Flashcards <span class="muted small">(what the daily item says; empty for none)</span></span><input name="cards" value="{{ S.cards }}"></label>
       <label class="check"><input type="checkbox" name="news" value="1" {% if S.news %}checked{% endif %}> Tagesschau quiz on weekdays</label>
-      <label>Plan <span class="muted small">(## group (days), use: the grammar its paragraphs need, then - table | where | image | parts)</span><textarea name="plan" rows="16" class="mono" spellcheck="false">{{ plan_text }}</textarea></label>
+      <label><span>Plan <span class="muted small">(## group (days), use: the grammar its paragraphs need, then - table | where | image | parts)</span></span><textarea name="plan" rows="16" class="mono" spellcheck="false">{{ plan_text }}</textarea></label>
       <label class="check"><input type="checkbox" name="active" value="1" {% if g.active %}checked{% endif %}> Active</label>
-      <button class="btn">Save</button>
+      <button class="btn primary">Save</button>
     </form>
   </details>
 </section>

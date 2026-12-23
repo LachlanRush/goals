@@ -7,14 +7,16 @@
   {% else %}
     <fieldset class="choice">
       <legend>Counted in</legend>
-      <label><input type="radio" name="unit" value="times" {% if not g or g.unit == 'times' %}checked{% endif %}> Times</label>
-      <label><input type="radio" name="unit" value="minutes" {% if g and g.unit == 'minutes' %}checked{% endif %}> Minutes</label>
+      <div>
+      <label><input type="radio" name="unit" value="times" {% if not g or g.unit == 'times' %}checked{% endif %}><span>Times</span></label>
+      <label><input type="radio" name="unit" value="minutes" {% if g and g.unit == 'minutes' %}checked{% endif %}><span>Minutes</span></label>
+      </div>
     </fieldset>
   {% endif %}
-  <label>A week <span class="muted small">(times, or for minutes: 5h, 90, 1:30)</span>
+  <label><span>A week <span class="muted small">(times, or for minutes: 5h, 90, 1:30)</span></span>
     <input name="weekly_amount" required value="{{ (g.weekly_amount if g.unit == 'times' else mins_input(g.weekly_amount)) if g else '' }}">
   </label>
-  <label>How long one takes <span class="muted small">(minutes; its length on the day plan)</span>
+  <label><span>How long one takes <span class="muted small">(minutes, for the day plan)</span></span>
     <input name="session_minutes" value="{{ g.session_minutes if g and g.session_minutes else '' }}" inputmode="numeric">
   </label>
   <fieldset>
@@ -26,7 +28,7 @@
     </div>
   </fieldset>
   {% if g %}
-    <label class="check"><input type="checkbox" name="active" value="1" {% if g.active %}checked{% endif %}> Active <span class="muted small">(untick to pause it)</span></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {% if g.active %}checked{% endif %}> <span>Active <span class="muted small">(untick to pause it)</span></span></label>
   {% endif %}
-  <button class="btn {{ 'primary' if not g }}">{{ 'Save' if g else 'Add goal' }}</button>
+  <button class="btn primary">{{ 'Save' if g else 'Add goal' }}</button>
 </form>

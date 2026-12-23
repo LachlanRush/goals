@@ -2,6 +2,7 @@
 {% from "_macros.html" import task_head, task_done, task_error, checked, job_status %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
 {% block head %}<script src="/static/task.js" defer></script>{% if job.busy %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
+{% block page %}focus{% endblock %}
 {% block body %}
 {% set e = w.episode %}
 {{ task_head(it, 'In Einfacher Sprache, ' ~ (e.date|nice_date) if e else '') }}

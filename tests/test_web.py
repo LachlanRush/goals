@@ -113,6 +113,32 @@ def test_targets_and_week(client):
     assert "1 of 3" in client.get("/week").text
 
 
+def test_phone_shows_the_list_or_the_plan(client):
+    client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3", "days": ALL})
+    planning = '<body class="planning">'
+    assert planning not in client.get("/").text
+    assert planning in client.get(f"/?plan={MON.isoformat()}").text
+    # the evening reminder's switch goes back to the plan it's on
+    r = client.post("/reminders/evening", data={"on": "", "to": f"/?plan={MON.isoformat()}"})
+    assert planning in r.text and db.kv_get(db.connect(), "evening_reminder") == "off"
+
+
+def test_reordering_goals_stays_in_reordering(client):
+    for name in ("Gym", "Run"):
+        client.post("/goals", data={"name": name, "kind": "target", "unit": "times", "weekly_amount": "3"})
+    r = client.post("/goals/2/move", data={"step": "-1", "to": "/goals?order=1"})
+    assert str(r.url).endswith("/goals?order=1") and r.text.index("Run") < r.text.index("Gym")
+
+
+def test_goal_page_shows_its_week(client):
+    client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3"})
+    client.post("/log", data={"goal_id": 1, "amount": "2", "note": "Legs"})
+    page = client.get("/goals/1").text
+    assert "<h2>2 of 3</h2>" in page and "Legs" in page
+    client.post("/goals/1", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3"})   # paused
+    assert client.get("/goals/1").status_code == 200
+
+
 def test_ease_on_week_page(client, now):
     client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "4", "days": ALL})
     for wk in (0, 7, 14):

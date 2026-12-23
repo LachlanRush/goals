@@ -31,7 +31,7 @@ teaching (German, career prep). Designed 2026-12-19. How a learning goal is set 
 
 ## The day plan
 
-Beside today's list (under it on a phone), `dayplan.py` and `static/dayplan.js`:
+Beside today's list (on a phone, instead of it: Today has a switch), `dayplan.py` and `static/dayplan.js`:
 
 - The hours from 8 am to 8 pm, with what isn't placed above them: goals whose week isn't met, a sprint's tasks, tests.
   Drag one to a time (hold first, by touch), or tap it for the next free gap. Today's list follows that order.
@@ -43,6 +43,16 @@ Beside today's list (under it on a phone), `dayplan.py` and `static/dayplan.js`:
 - **Reminders** are the phone app's own alarms (`android/…/Reminders.kt`), so nothing goes through a push service: one
   when each block starts, and one at 8 pm if the next day is empty (can be turned off). The app fetches
   `/reminders.json` when Today opens or the plan changes, and about every 15 minutes for plans made on the PC.
+
+## Phone and desktop
+
+The same pages, laid out differently on purpose (the two blocks at the end of `static/style.css`, split at 900px):
+
+- **A phone** shows one thing at a time: the list or the day plan, which fills the screen so only its hours scroll. Tabs are at
+  the bottom. What's only sometimes needed (log something else, add a goal, finish a session) is a sheet from the bottom:
+  `.sheet`, a native popover. Sessions, tasks and tests (`focus` on the body) hide the tabs and keep the way back at the top.
+- **A desktop** uses the width: two columns, tabs at the top. A sheet that's also `.side` is simply the second column there.
+- `.phone` and `.desk` mark what only one of them shows.
 
 ## Goals
 

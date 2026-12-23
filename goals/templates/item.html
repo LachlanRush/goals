@@ -1,10 +1,12 @@
 {% extends "base.html" %}
-{% from "_macros.html" import job_status, refresh_if, weak_list %}
+{% from "_macros.html" import job_status, refresh_if, weak_list, sheet_head %}
 {% block title %}{{ it.name }} · Goals{% endblock %}
 {% block head %}{% if it.state == 'done' %}{{ refresh_if(job) }}{% else %}<script src="/static/session.js" defer></script>{% endif %}{% endblock %}
+{% block page %}focus{{ ' chatting' if it.state == 'todo' }}{% endblock %}
 {% block body %}
 <header class="day">
-  <p class="pager"><a href="/">← Today</a></p>
+  <p class="back"><a href="/">← Today</a>
+    {% if it.state == 'todo' %}<button type="button" class="btn phone" popovertarget="session">Finish</button>{% endif %}</p>
   <h1>{{ it.name }}</h1>
   {% if focus %}<p>{{ focus }}</p>{% endif %}
   <p class="muted small">
@@ -27,17 +29,18 @@
   </div>
   {% if it.state == 'todo' %}
     <form method="post" action="/items/{{ it.id }}/say" id="say" class="say">
-      <textarea name="text" rows="2" placeholder="Your answer" aria-label="Your answer" lang="{{ 'de' if 'german' in it.name|lower }}"></textarea>
+      <textarea name="text" rows="1" placeholder="Your answer" aria-label="Your answer" lang="{{ 'de' if 'german' in it.name|lower }}"></textarea>
       <button class="btn primary">Send</button>
     </form>
   {% endif %}
 </section>
 
 </div>
-<div class="side stay">
+<div class="side stay {{ 'sheet' if it.state == 'todo' else 'first' }}" id="session" {% if it.state == 'todo' %}popover{% endif %}>
 {% if it.state == 'todo' %}
+<div class="phone">{{ sheet_head('session', 'This session') }}</div>
   <section>
-    <details data-wide>
+    <details open>
       <summary class="label">Finish the session</summary>
       <form method="post" action="/items/{{ it.id }}/done" class="stack">
         <input type="hidden" name="to" value="/items/{{ it.id }}">

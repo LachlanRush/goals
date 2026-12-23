@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#10141c">
 <title>{% block title %}Goals{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css?v={{ STYLE }}">
@@ -10,15 +10,19 @@
 <script src="/static/md.js" defer></script>
 {% block head %}{% endblock %}
 </head>
-<body>
+<body class="{% block page %}{% endblock %}">
 <main>
 {% block body %}{% endblock %}
 </main>
-<script>if (matchMedia("(min-width: 900px)").matches) for (const d of document.querySelectorAll("details[data-wide]")) d.open = true;</script>
+<script>
+  const wide = matchMedia("(min-width: 900px)");
+  if (wide.matches) for (const d of document.querySelectorAll("details[data-wide]")) d.open = true;
+  wide.addEventListener("change", () => { for (const s of document.querySelectorAll(".sheet:popover-open")) s.hidePopover(); });
+</script>
 <nav class="tabs">
-  <a href="/" {% if nav == 'today' %}aria-current="page"{% endif %}>Today</a>
-  <a href="/week" {% if nav == 'week' %}aria-current="page"{% endif %}>Week</a>
-  <a href="/goals" {% if nav == 'goals' %}aria-current="page"{% endif %}>Goals</a>
+  <a href="/" {% if nav == 'today' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16 9.6"/></svg>Today</a>
+  <a href="/week" {% if nav == 'week' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-10"/></svg>Week</a>
+  <a href="/goals" {% if nav == 'goals' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h13l-3 4.5 3 4.5H5"/></svg>Goals</a>
 </nav>
 </body>
 </html>

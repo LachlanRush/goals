@@ -5,7 +5,7 @@
 {% block body %}
 {% set to = '/goals/%d' % g.id %}
 <header class="day">
-  <p class="pager"><a href="/goals">← Goals</a></p>
+  <p class="back"><a href="/goals">← Goals</a></p>
   <h1>{{ g.name }}</h1>
   {% if L and L.aim %}<p class="muted">{{ L.aim }}{% if L.deadline %} · by {{ L.deadline|nice_date }}{% endif %}</p>{% endif %}
 </header>
@@ -46,7 +46,7 @@
   {% elif st == 'review' %}
     <section class="next">
       <p class="label">Your plan</p>
-      <p>Read it through below. Approve it to start, or ask Claude for changes at the bottom.</p>
+      <p>Read it through below. Approve it to start, or <a href="#changes">ask Claude for changes</a>.</p>
       <form method="post" action="/goals/{{ g.id }}/approve" class="inline"><button class="btn primary" {% if job.busy %}disabled{% endif %}>Approve the plan</button></form>
     </section>
   {% elif st == 'active' %}
@@ -73,7 +73,7 @@
             <span class="muted small">{{ 'passed' if s.state == 'passed' else 'to ' ~ (s.end_date|nice_date) }}</span>
             <span class="covers small">{{ s.covers }}</span>
             {% if block and block.stage_id == s.id %}
-              <div class="block">
+              <div class="doing">
                 <p class="small"><strong>{{ 'Re-teaching: ' if block.retake }}{{ block.focus }}</strong> <span class="muted">{{ block.start_date|nice_date }} – {{ block.end_date|nice_date }}</span></p>
                 <ul class="weeks small">
                   {% for w in weeks %}<li class="{{ 'now' if w.week_start == this_week }}">{{ w.learning_goal }}</li>{% endfor %}
@@ -163,7 +163,7 @@
 
   {# --- the conversation with Claude ---------------------------------------------------------------------------- #}
   {% if chat or st == 'setup' or st == 'review' %}
-    <section>
+    <section id="changes">
       <details {% if st in ('setup', 'review') %}open{% endif %}>
         <summary class="label">{{ 'Changes' if st == 'review' else 'Setting up' }} with Claude</summary>
         <div class="chat">
@@ -183,14 +183,30 @@
   {% endif %}
 {% endif %}
 
+{% if g.kind == 'learning' %}
 <section>
-  <details {% if g.kind != 'learning' %}open{% endif %}>
+  <details>
     <summary class="label">Settings</summary>
     {% include "_goal_form.html" %}
   </details>
 </section>
-{% if g.kind == 'learning' %}
 </div>
+</div>
+{% else %}
+<div class="{{ 'cols lead' if amount }}">
+  {% if amount %}
+  {% set mins = g.unit == 'minutes' %}
+  <section class="next">
+    <p class="label">This week</p>
+    <h2>{{ amount_text('minutes', done) if mins else done }} of {{ amount_text('minutes', amount) if mins else amount }}</h2>
+    <span class="bar" style="--pct: {{ [100, done * 100 // amount]|min }}%" aria-hidden="true"></span>
+    {% for e in entries %}<p class="muted small">{{ e.date|nice_date }}{% if mins or e.amount > 1 %} · {{ amount_text('minutes', e.amount) if mins else e.amount ~ '×' }}{% endif %}{% if e.note %} · {{ e.note }}{% endif %}</p>{% else %}<p class="muted small">Nothing logged yet.</p>{% endfor %}
+  </section>
+  {% endif %}
+  <section class="next">
+    <p class="label">Settings</p>
+    {% include "_goal_form.html" %}
+  </section>
 </div>
 {% endif %}
 {% endblock %}
