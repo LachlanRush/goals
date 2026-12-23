@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import week_count, done_form %}
 {% block body %}
-<div class="one">
 <header class="day">
   <h1>{{ DAY_NAMES[today.weekday()] }} <span class="muted">{{ today.day }} {{ today.strftime('%b') }}</span></h1>
   <ol class="strip" aria-label="This week">
@@ -126,5 +125,4 @@
     <p class="muted">No goals yet. <a href="/goals">Add your first goal →</a></p>
   </section>
 {% endif %}
-</div>
 {% endblock %}

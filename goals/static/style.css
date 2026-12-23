@@ -274,7 +274,6 @@ form.grow input[name="name"] { flex: 1; }
   .cols.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .cols.lead { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
   .cols > div { min-width: 0; }
-  .one { max-width: 940px; margin-inline: auto; }   /* a page in one column (Today), centred, as wide as .cols' first */
   .cols > .stay { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; }
   section.next { padding: 22px 24px 20px; }
 
