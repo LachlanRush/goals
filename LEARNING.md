@@ -15,7 +15,7 @@ Work through the levels from top to bottom. Each level's decisions come from res
 | 5. **Stages** | 3–6 stages to the deadline, each ending in a checkpoint test | Mastery learning |
 | 6. **Blocks** | 2–4 weeks each; only the current one is planned in detail | Rolling-wave planning; proximal goals |
 | 7. **Weeks** | One learning goal plus a countable process goal | Proximal goals; learning vs performance goals |
-| 8. **Days** | Sessions on set days, each starting with review | Implementation intentions; spacing |
+| 8. **Days** | Sessions at a set time, each starting with review | Implementation intentions; spacing |
 
 Levels 1–6 are set when the goal is added. Levels 6–8 roll forward as you go: each week takes its learning goal from
 the current block, and each block is planned when the one before it ends.
@@ -83,8 +83,8 @@ this one ends, using its test results.
 
 ## 8. Days
 
-**Contains:** sessions on set days at a set time ("after work, Mon–Fri"). Deciding when makes it far more likely to
-happen. Short sessions on most days beat one long one. Each session starts with 2–3 recall questions on earlier
+**Contains:** sessions, each given a time the night before or that morning, on the day plan. Deciding when makes it far
+more likely to happen. The plan's usual days are only which days it's offered first, and where tests fall. Short sessions on most days beat one long one. Each session starts with 2–3 recall questions on earlier
 material and open weak points, then the week's learning goal.
 
 ## Checkpoint tests

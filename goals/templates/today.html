@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import week_count, done_form %}
+{% block head %}<script src="/static/dayplan.js?v={{ DAYPLAN }}" defer></script>{% endblock %}
 {% block body %}
 <header class="day">
   <h1>{{ DAY_NAMES[today.weekday()] }} <span class="muted">{{ today.day }} {{ today.strftime('%b') }}</span></h1>
@@ -11,17 +12,12 @@
 </header>
 
 {% set todo = day.todo %}
-{% if not day.planned and not todo %}
-  <section class="next">
-    <p class="label">Next</p>
-    <h2>Plan this week</h2>
-    <p class="muted">Pick this week's goals and which days they go on. Today's list comes from that.</p>
-    <a class="btn primary" href="/week">Plan the week →</a>
-  </section>
-{% elif todo %}
+<div class="planned">
+<div id="now">
+{% if todo %}
   {% set it = todo[0] %}
   <section class="next">
-    <p class="label">Next</p>
+    <p class="label">Next{% if it.start is not none %} · {{ it.start|clock }}{% endif %}</p>
     <h2>{{ it.title }}</h2>
     {% if it.test_id %}<p>Closed book: no notes, no looking things up. Feedback straight after.</p>
     {% elif it.focus %}<p>{{ it.focus }}</p>{% endif %}
@@ -37,10 +33,10 @@
     <h2>All done for today</h2>
     <p class="muted">{{ day.done|length }} thing{{ 's' if day.done|length != 1 }} ticked off.</p>
   </section>
-{% else %}
+{% elif goals %}
   <section class="next quiet">
-    <h2>Nothing planned today</h2>
-    <p class="muted">A free day. You can still log something below.</p>
+    <h2>Nothing on today yet</h2>
+    <p class="muted">Put a goal on the day plan and it shows up here.</p>
   </section>
 {% endif %}
 
@@ -52,6 +48,7 @@
         <li>
           <details>
             <summary>
+              {% if it.start is not none %}<span class="time">{{ it.start|clock }}</span>{% endif %}
               <span class="title">{{ it.title }}</span>
               <span class="muted small">{{ week_count(it) }}</span>
             </summary>
@@ -67,23 +64,11 @@
     </ul>
   </section>
 {% endif %}
+</div>
 
-{% if not day.planned and todo and goals %}
-  <section class="next quiet">
-    <h2>Plan this week</h2>
-    <p class="muted">Your other goals aren't on any days yet.</p>
-    <a class="btn" href="/week">Plan the week →</a>
-  </section>
-{% endif %}
+{% if goals %}{% include "_dayplan.html" %}{% endif %}
 
-{% if plan_next %}
-  <section class="next quiet">
-    <h2>Next week</h2>
-    <p class="muted">Not planned yet. Look back at this week, then set the next one.</p>
-    <a class="btn" href="/week?start={{ plan_next.isoformat() }}">Plan next week →</a>
-  </section>
-{% endif %}
-
+<div class="rest">
 {% if day.done %}
   <section>
     <details>
@@ -125,4 +110,6 @@
     <p class="muted">No goals yet. <a href="/goals">Add your first goal →</a></p>
   </section>
 {% endif %}
+</div>
+</div>
 {% endblock %}

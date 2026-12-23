@@ -3,9 +3,9 @@ import json
 from datetime import date, timedelta
 
 import pytest
-from test_web import client, now   # noqa: F401  (fixtures)
+from test_web import client, now, slot   # noqa: F401  (fixtures)
 
-from goals import check, claude, coach, core, db, jobs, ladder, llm, news, sprint, tutor
+from goals import check, claude, coach, core, dayplan, db, jobs, ladder, llm, news, sprint, tutor
 
 TUE = date(2026, 12, 22)
 PLAN = """## Adjective endings (2 days)
@@ -121,7 +121,7 @@ def test_schedule_replans_what_is_missed(german, now):   # noqa: F811
 def test_today_and_page(client, german, now):   # noqa: F811
     c, gid = german
     page = client.get("/").text
-    assert "Plan this week" not in page                              # a sprint needs no week plan
+    assert "Plan the week" not in page
     for t in ("flashcards", "grammar tables", "paragraph", "Tagesschau"):
         assert f"German: {t}" in page
     client.get("/")
@@ -146,15 +146,34 @@ def test_today_and_page(client, german, now):   # noqa: F811
     assert {r["task"] for r in c.execute("SELECT task FROM items WHERE date = '2026-12-26'")} == {"cards", "page", "write"}
 
 
-def test_planning_the_week_leaves_a_sprint_alone(client, german):   # noqa: F811
+def test_goals_beside_a_sprint(client, german):   # noqa: F811
     c, gid = german
     client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3", "days": ["tue"]})
     page = client.get("/").text
-    assert "German: paragraph" in page and "Plan this week" in page
+    assert "German: paragraph" in page and "Plan the week" not in page
     assert f"in_{gid}" not in client.get("/week").text
-    client.post("/week", data={"start": "2026-12-21", "in_2": "1", "amount_2": "3", "days_2": ["tue"], f"in_{gid}": "1"})
-    page = client.get("/").text
-    assert "Gym" in page and "German: paragraph" in page
+    client.post("/week", data={"start": "2026-12-21", "in_2": "1", "amount_2": "2", f"in_{gid}": "1"})
+    assert core.week_amount(c, gid, TUE - timedelta(days=1)) is None
+    page = slot(client, TUE, 2).text
+    assert "0 of 2 this week" in page and "German: paragraph" in page
+
+
+def test_sprint_tasks_on_the_plan(client, german, now):   # noqa: F811
+    c, gid = german
+    slot(client, TUE, gid, "place", "news", 17 * 60)
+    page = slot(client, TUE, gid, "place", "write", 10 * 60).text
+    order = [i["task"] for i in core.day(c, TUE)["todo"]]
+    assert order == ["write", "news", "cards", "page"] and "Next · 10 am" in page   # timed ones first, in order
+    wed, light = TUE + timedelta(days=1), date(2026, 12, 24)
+    assert [t["task"] for t in dayplan.view(c, wed, TUE)["tray"]] == ["cards", "page", "write", "news"]
+    assert [t["task"] for t in dayplan.view(c, light, TUE)["tray"]] == ["cards", "news"]
+    slot(client, wed, gid, "place", "write", 9 * 60)
+    assert item(c, "write", wed) is None                              # only made on its day
+    now["d"] = wed
+    client.get("/")
+    assert core.day(c, wed)["todo"][0]["task"] == "write"
+    client.post(f"/items/{item(c, 'write', wed)['id']}/later")
+    assert dayplan.view(c, wed, wed)["blocks"] == [] and item(c, "write", wed)["state"] == "moved"
 
 
 def test_paragraph(client, german, model):   # noqa: F811

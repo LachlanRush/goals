@@ -48,8 +48,8 @@ def due_reviews(c: sqlite3.Connection, goal_id: int, today: date) -> list[str]:
 
 
 def minutes_for(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> int:
-    wa = core.week_amount(c, it["goal_id"], D.week_start(today))
-    return core.per_item(core.goal(c, it["goal_id"]), *wa) if wa else 30
+    amount = core.week_amount(c, it["goal_id"], D.week_start(today))
+    return core.per_item(core.goal(c, it["goal_id"]), amount) if amount else 30
 
 
 def messages(c: sqlite3.Connection, item_id: int) -> list[sqlite3.Row]:

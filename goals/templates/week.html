@@ -10,7 +10,7 @@
   </p>
 </header>
 
-<div class="{{ 'cols even' if planned or ease }}">
+<div class="cols even">
 <div>
 {% for e in ease %}
   <section class="next">
@@ -27,7 +27,7 @@
   </section>
 {% endfor %}
 
-{% if planned %}
+{% if start <= this_week %}
   <section>
     <p class="label">Progress</p>
     <ul class="list">
@@ -48,15 +48,16 @@
 
 </div>
 <div class="side">
+{% if start >= this_week %}
 <section>
-  <details data-wide {% if not planned or start > this_week %}open{% endif %}>
-    <summary class="label">{{ 'Change the plan' if planned else 'Plan this week' if start == this_week else 'Plan the week' }}</summary>
+  <details data-wide {% if start > this_week %}open{% endif %}>
+    <summary class="label">{{ 'Change the amounts' if start == this_week else 'Amounts' }}</summary>
     {% if not proposed %}
       <p class="muted">No goals yet. <a href="/goals">Add one →</a></p>
     {% else %}
     <form method="post" action="/week" class="stack plan">
       <input type="hidden" name="start" value="{{ start.isoformat() }}">
-      <p class="muted small">Few goals, each on set days. Specific days make it far more likely to happen.</p>
+      <p class="muted small">How much of each goal {{ 'this' if start == this_week else 'that' }} week. It stays like this from then on, until you change it. Which day is up to the day plan on Today.</p>
       {% for p in proposed %}
         {% set g = p.goal %}
         <fieldset>
@@ -71,18 +72,14 @@
               <input name="amount_{{ g.id }}" value="{{ mins_input(p.amount) }}" size="6"> <span class="muted small">(e.g. 5h, 90, 1:30)</span>
             {% endif %}
           </label>
-          <div class="days">
-            {% for k in DAYS %}
-              <label><input type="checkbox" name="days_{{ g.id }}" value="{{ k }}" {% if k in p.days %}checked{% endif %}><span>{{ k[:2]|capitalize }}</span></label>
-            {% endfor %}
-          </div>
         </fieldset>
       {% endfor %}
-      <button class="btn primary">{{ 'Save the plan' if planned else 'Approve the week' }}</button>
+      <button class="btn primary">Save</button>
     </form>
     {% endif %}
   </details>
 </section>
+{% endif %}
 
 {% if entries %}
   <section>

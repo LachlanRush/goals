@@ -1,7 +1,9 @@
 package lachlan.securewebapp
 
+import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -10,6 +12,7 @@ import android.security.KeyChain
 import android.text.Html
 import android.webkit.ClientCertRequest
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -31,9 +34,6 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("tls", MODE_PRIVATE) }
     private val io = Executors.newSingleThreadExecutor()
     private val start = Uri.parse(BuildConfig.START_URL)
-    private val hosts: Set<String> by lazy {
-        (listOf(start.host.orEmpty()) + BuildConfig.EXTRA_HOSTS.split(',')).map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
-    }
 
     // Requests waiting while the certificate picker is open (a page opens several connections at once).
     private val waiting = mutableListOf<ClientCertRequest>()
@@ -58,7 +58,34 @@ class MainActivity : Activity() {
         web.webViewClient = Client()
         web.webChromeClient = Chrome()
         web.setDownloadListener { url, _, _, _, _ -> openOutside(Uri.parse(url)) }
-        if (saved == null || web.restoreState(saved) == null) web.loadUrl(BuildConfig.START_URL)
+        web.addJavascriptInterface(Bridge(), "GoalsApp")
+        Reminders.keepInSync(this)
+        if (saved == null || web.restoreState(saved) == null) web.loadUrl(asked(intent) ?: BuildConfig.START_URL)
+    }
+
+    // ---- reminders (Reminders.kt) ----
+
+    /** A tapped reminder, with the app already open. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        asked(intent)?.let { web.loadUrl(it) }
+    }
+
+    /** The page a reminder opens: a path on this app's own site, nothing else. */
+    private fun asked(intent: Intent): String? = intent.getStringExtra(PATH)?.takeIf { it.startsWith("/") }
+        ?.let { BuildConfig.START_URL.trimEnd('/') + it }?.takeIf { inApp(Uri.parse(it)) }
+
+    /** What the pages can call: nothing goes in or out, they only say when to fetch the reminders again. */
+    private inner class Bridge {
+        @JavascriptInterface
+        fun sync() = Reminders.sync(this@MainActivity)
+
+        /** The day plan changed: the moment to ask to show notifications. */
+        @JavascriptInterface
+        fun planned() {
+            sync()
+            runOnUiThread { if (!Reminders.allowed(this@MainActivity)) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFY) }
+        }
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -119,7 +146,7 @@ class MainActivity : Activity() {
 
     // ---- pages ----
 
-    private fun inApp(uri: Uri) = uri.scheme == "https" && uri.host?.lowercase() in hosts
+    private fun inApp(uri: Uri) = ours(uri)
 
     private fun openOutside(uri: Uri) {
         try { startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) {}
@@ -198,5 +225,17 @@ class MainActivity : Activity() {
     companion object {
         private const val ALIAS = "alias"
         private const val FILES = 1
+        private const val NOTIFY = 2
+        const val PATH = "path"
+
+        private val hosts: Set<String> by lazy {
+            (listOf(Uri.parse(BuildConfig.START_URL).host.orEmpty()) + BuildConfig.EXTRA_HOSTS.split(','))
+                .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        }
+
+        fun ours(uri: Uri) = uri.scheme == "https" && uri.host?.lowercase() in hosts
+
+        /** The saved certificate's alias. */
+        fun certificate(c: Context): String? = c.getSharedPreferences("tls", MODE_PRIVATE).getString(ALIAS, null)
     }
 }

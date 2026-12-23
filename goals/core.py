@@ -1,11 +1,10 @@
-"""What the app does, apart from showing it: goals, planning a week, a day's items, logging, moving missed items on.
+"""What the app does, apart from showing it: goals, a week's amounts, a day's items, logging.
 
 Rules (DESIGN.md, "Goal-setting rules"):
-- A week's goals each get an amount and days. Approving the week creates an item on each of those days.
+- A week gives each goal an amount, carried on from the week before by itself. Which day it's done, and when, is picked
+  a day at a time (dayplan.py), and gives that day an item.
 - Progress is the sum of a goal's entries in the week.
-- A missed item moves to the next day of the same week that doesn't have that goal yet, and only while the goal still
-  needs it. Nothing doubles up and nothing crosses into the next week.
-- Once a goal's week is met, its other open items for the rest of the week are dropped.
+- An item not done by the end of its day is dropped: the goal can be picked again while its week isn't met.
 """
 from __future__ import annotations
 
@@ -33,7 +32,7 @@ def add_goal(c: sqlite3.Connection, *, name: str, kind: str, unit: str, weekly_a
     cur = c.execute("INSERT INTO goals (name, kind, unit, weekly_amount, default_days, session_minutes, position) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (name.strip(), kind, unit, weekly_amount, D.join_days(default_days.split(",")),
-                     session_minutes if unit == "minutes" else None, pos))
+                     session_minutes, pos))
     return cur.lastrowid
 
 
@@ -42,7 +41,7 @@ def update_goal(c: sqlite3.Connection, goal_id: int, *, name: str, kind: str, un
     c.execute("UPDATE goals SET name = ?, kind = ?, unit = ?, weekly_amount = ?, default_days = ?, "
               "session_minutes = ?, active = ? WHERE id = ?",
               (name.strip(), kind, unit, weekly_amount, D.join_days(default_days.split(",")),
-               session_minutes if unit == "minutes" else None, int(active), goal_id))
+               session_minutes, int(active), goal_id))
 
 
 def move_goal(c: sqlite3.Connection, goal_id: int, step: int) -> None:
@@ -56,14 +55,15 @@ def move_goal(c: sqlite3.Connection, goal_id: int, step: int) -> None:
             c.execute("UPDATE goals SET position = ? WHERE id = ?", (pos, gid))
 
 
-def per_item(g: sqlite3.Row, amount: int, n_days: int) -> int:
-    """What one item is worth: 1 time, or a session's minutes (the goal's own, else the week's split over its days,
-    rounded to 5)."""
+def per_item(g: sqlite3.Row, amount: int) -> int:
+    """What doing it once is worth: 1 time, or a session's minutes (the goal's own, else the week's split over its
+    usual days, rounded to 5, else up to 30)."""
     if g["unit"] == "times":
         return 1
     if g["session_minutes"]:
         return g["session_minutes"]
-    return max(5, round(amount / max(n_days, 1) / 5) * 5)
+    n = len(D.parse_days(g["default_days"]))
+    return max(5, round(amount / n / 5) * 5 if n else min(amount, 30))
 
 
 def amount_text(unit: str, n: int) -> str:
@@ -82,75 +82,48 @@ def mins_input(n: int) -> str:
 # --- weeks -------------------------------------------------------------------------------------------------------
 
 
-def week(c: sqlite3.Connection, start: date) -> sqlite3.Row | None:
-    return c.execute("SELECT * FROM weeks WHERE week_start = ?", (start.isoformat(),)).fetchone()
-
-
 def week_goals(c: sqlite3.Connection, start: date) -> list[sqlite3.Row]:
-    return c.execute("SELECT wg.*, g.name, g.kind, g.unit, g.session_minutes FROM week_goals wg "
-                     "JOIN goals g ON g.id = wg.goal_id WHERE wg.week_start = ? ORDER BY g.position",
+    return c.execute("SELECT wg.*, g.name, g.kind, g.unit, g.session_minutes, g.default_days FROM week_goals wg "
+                     "JOIN goals g ON g.id = wg.goal_id WHERE wg.week_start = ? AND wg.amount > 0 ORDER BY g.position",
                      (start.isoformat(),)).fetchall()
 
 
+def amount_for(c: sqlite3.Connection, g: sqlite3.Row, start: date) -> int:
+    """A goal's amount in a week, set or not yet: the week's own, else the last week's that has one, else the goal's.
+    0: left out."""
+    r = c.execute("SELECT amount FROM week_goals WHERE goal_id = ? AND week_start <= ? ORDER BY week_start DESC LIMIT 1",
+                  (g["id"], start.isoformat())).fetchone()
+    return r["amount"] if r else g["weekly_amount"]
+
+
+def _set_week(c: sqlite3.Connection, start: date, goal_id: int, amount: int) -> None:
+    c.execute("INSERT INTO week_goals (week_start, goal_id, amount, days) VALUES (?, ?, ?, '') "
+              "ON CONFLICT(week_start, goal_id) DO UPDATE SET amount = excluded.amount", (start.isoformat(), goal_id, amount))
+
+
+def ensure_week(c: sqlite3.Connection, start: date) -> None:
+    """Every goal in use has its amount this week, with nothing to approve. A sprint has none: it has its own days."""
+    have = {r[0] for r in c.execute("SELECT goal_id FROM week_goals WHERE week_start = ?", (start.isoformat(),))}
+    for g in goals(c):
+        if g["kind"] != "sprint" and g["id"] not in have:
+            _set_week(c, start, g["id"], amount_for(c, g, start))
+
+
 def proposed_week(c: sqlite3.Connection, start: date) -> list[dict]:
-    """The planning form: this week's goals if it was planned (or the weekly review proposed them), else last week's,
-    else each goal's defaults."""
-    src_start = start if week_goals(c, start) else start - timedelta(days=7)
-    src = {r["goal_id"]: r for r in week_goals(c, src_start)}
+    """The Week tab's form."""
     out = []
     for g in goals(c):
-        if g["kind"] == "sprint":   # has its own days
-            continue
-        r = src.get(g["id"])
-        new = src_start != start and g["created_at"][:10] >= src_start.isoformat()   # added since last week: in
-        out.append({"goal": g, "include": bool(r) or not src or new,
-                    "amount": r["amount"] if r else g["weekly_amount"],
-                    "days": D.parse_days(r["days"] if r else g["default_days"])})
+        if g["kind"] != "sprint":
+            n = amount_for(c, g, start)
+            out.append({"goal": g, "include": n > 0, "amount": n or g["weekly_amount"]})
     return out
 
 
-def approve_week(c: sqlite3.Connection, start: date, rows: list[dict], today: date) -> None:
-    """rows: {goal_id, amount, days: [...]}, the goals in the week. Creates the items from today on."""
-    s = start.isoformat()
-    c.execute("BEGIN")
-    try:
-        c.execute("DELETE FROM week_goals WHERE week_start = ?", (s,))
-        for r in rows:
-            c.execute("INSERT INTO week_goals (week_start, goal_id, amount, days) VALUES (?, ?, ?, ?)",
-                      (s, r["goal_id"], r["amount"], D.join_days(r["days"])))
-        c.execute("INSERT INTO weeks (week_start, approved_at) VALUES (?, datetime('now')) "
-                  "ON CONFLICT(week_start) DO UPDATE SET approved_at = excluded.approved_at", (s,))
-        sync_items(c, start, today)
-        c.execute("COMMIT")
-    except Exception:
-        c.execute("ROLLBACK")
-        raise
-
-
-def sync_items(c: sqlite3.Connection, start: date, today: date) -> None:
-    """Make today's and later days' items match the week's plan. Past days and anything done are left alone."""
-    first = max(start, today)
-    dates = [d for d in D.week_dates(start) if d >= first]
-    if not dates:
-        return
-    wanted = {}   # (date, goal_id) -> title
-    for wg in week_goals(c, start):
-        for d in dates:
-            if D.day_key(d) in D.parse_days(wg["days"]):
-                wanted[(d.isoformat(), wg["goal_id"])] = wg["name"]
-    have = c.execute("SELECT * FROM items WHERE date >= ? AND date <= ? AND task IS NULL",
-                     (first.isoformat(), dates[-1].isoformat())).fetchall()
-    have_keys = set()
-    for it in have:
-        k = (it["date"], it["goal_id"])
-        have_keys.add(k)
-        if it["state"] == "todo" and k not in wanted:
-            c.execute("DELETE FROM items WHERE id = ?", (it["id"],))
-        elif it["state"] == "dropped" and k in wanted:
-            c.execute("UPDATE items SET state = 'todo' WHERE id = ?", (it["id"],))
-    for (d, gid), title in wanted.items():
-        if (d, gid) not in have_keys:
-            c.execute("INSERT INTO items (date, goal_id, title) VALUES (?, ?, ?)", (d, gid, title))
+def save_week(c: sqlite3.Connection, start: date, amounts: dict[int, int]) -> None:
+    """{goal: amount} for the week, and for the ones after it until changed. A goal not in it is left out."""
+    for g in goals(c):
+        if g["kind"] != "sprint":
+            _set_week(c, start, g["id"], amounts.get(g["id"], 0))
 
 
 # --- progress ----------------------------------------------------------------------------------------------------
@@ -162,16 +135,16 @@ def progress(c: sqlite3.Connection, goal_id: int, start: date) -> int:
                      (goal_id, start.isoformat(), end.isoformat())).fetchone()[0]
 
 
-def week_amount(c: sqlite3.Connection, goal_id: int, start: date) -> tuple[int, int] | None:
-    """(amount, number of days) the goal has this week, or None if it isn't in the week."""
-    r = c.execute("SELECT amount, days FROM week_goals WHERE week_start = ? AND goal_id = ?",
+def week_amount(c: sqlite3.Connection, goal_id: int, start: date) -> int | None:
+    """The goal's amount this week, or None if it isn't in the week."""
+    r = c.execute("SELECT amount FROM week_goals WHERE week_start = ? AND goal_id = ?",
                   (start.isoformat(), goal_id)).fetchone()
-    return (r["amount"], len(D.parse_days(r["days"]))) if r else None
+    return r["amount"] or None if r else None
 
 
 def met(c: sqlite3.Connection, goal_id: int, start: date) -> bool:
-    wa = week_amount(c, goal_id, start)
-    return bool(wa) and progress(c, goal_id, start) >= wa[0]
+    amount = week_amount(c, goal_id, start)
+    return bool(amount) and progress(c, goal_id, start) >= amount
 
 
 def _drop_rest_if_met(c: sqlite3.Connection, goal_id: int, d: date) -> None:
@@ -189,57 +162,19 @@ def item(c: sqlite3.Connection, item_id: int) -> sqlite3.Row | None:
                      "JOIN goals g ON g.id = i.goal_id WHERE i.id = ?", (item_id,)).fetchone()
 
 
-def _next_free_day(c: sqlite3.Connection, goal_id: int, after: date, include: bool) -> date | None:
-    """The first day from `after` (or the day after it) to the end of its week with no item for this goal."""
-    end = D.week_start(after) + timedelta(days=6)
-    d = after if include else after + timedelta(days=1)
-    while d <= end:
-        if not c.execute("SELECT 1 FROM items WHERE goal_id = ? AND date = ?", (goal_id, d.isoformat())).fetchone():
-            return d
-        d += timedelta(days=1)
-    return None
-
-
-def _move(c: sqlite3.Connection, it: sqlite3.Row, to: date | None) -> None:
-    if to is None:
-        c.execute("UPDATE items SET state = 'dropped' WHERE id = ?", (it["id"],))
-        return
-    cur = c.execute("INSERT INTO items (date, goal_id, title, detail) VALUES (?, ?, ?, ?)",
-                    (to.isoformat(), it["goal_id"], it["title"], it["detail"]))
-    c.execute("UPDATE items SET state = 'moved', moved_to = ? WHERE id = ?", (cur.lastrowid, it["id"]))
-
-
-def _still_needed(c: sqlite3.Connection, goal_id: int, today: date, besides: int) -> bool:
-    """Does the goal need more than its open items from today on (not counting item `besides`) will give it?"""
-    start = D.week_start(today)
-    wa = week_amount(c, goal_id, start)
-    if not wa:
-        return False
-    g = goal(c, goal_id)
-    open_items = c.execute("SELECT COUNT(*) FROM items WHERE goal_id = ? AND state = 'todo' AND date >= ? AND date <= ? "
-                           "AND id != ?", (goal_id, today.isoformat(), (start + timedelta(days=6)).isoformat(),
-                                           besides)).fetchone()[0]
-    return progress(c, goal_id, start) + open_items * per_item(g, wa[0], wa[1]) < wa[0]
-
-
 def roll_over(c: sqlite3.Connection, today: date) -> None:
-    """Items left open on earlier days: on to the next free day this week while the goal still needs them, else
-    dropped. Safe to run on every page load."""
-    start = D.week_start(today)
-    for it in c.execute("SELECT * FROM items WHERE state = 'todo' AND date < ? AND test_id IS NULL ORDER BY date",
-                        (today.isoformat(),)).fetchall():   # tests stay due until taken (ladder.ensure_tests)
-        if date.fromisoformat(it["date"]) < start or not _still_needed(c, it["goal_id"], today, it["id"]):
-            _move(c, it, None)
-        else:
-            _move(c, it, _next_free_day(c, it["goal_id"], today, include=True))
+    """Items left open on earlier days are dropped. Safe to run on every page load."""
+    c.execute("UPDATE items SET state = 'dropped' WHERE state = 'todo' AND date < ? AND test_id IS NULL",
+              (today.isoformat(),))   # tests stay due until taken (ladder.ensure_tests)
 
 
-def not_today(c: sqlite3.Connection, item_id: int, today: date) -> None:
+def not_today(c: sqlite3.Connection, item_id: int) -> None:
+    """Off today's list and plan. The goal can be picked again; a sprint plans the days left again (sprint.schedule)."""
     it = item(c, item_id)
-    if it and it["state"] == "todo" and it["task"]:   # the sprint plans the days left again (sprint.schedule)
-        _move(c, it, None)
-    elif it and it["state"] == "todo":
-        _move(c, it, _next_free_day(c, it["goal_id"], today, include=False))
+    if it and it["state"] == "todo" and not it["test_id"]:
+        c.execute("UPDATE items SET state = 'moved' WHERE id = ?", (item_id,))
+        c.execute("DELETE FROM slots WHERE date = ? AND goal_id = ? AND task = ?",
+                  (it["date"], it["goal_id"], it["task"] or ""))
 
 
 def complete(c: sqlite3.Connection, item_id: int, today: date, amount: int | None = None, source: str = "manual",
@@ -248,9 +183,8 @@ def complete(c: sqlite3.Connection, item_id: int, today: date, amount: int | Non
     if not it or it["state"] != "todo":
         return
     if amount is None:
-        start = D.week_start(today)
-        wa = week_amount(c, it["goal_id"], start) or (goal(c, it["goal_id"])["weekly_amount"], 1)
-        amount = per_item(goal(c, it["goal_id"]), *wa)
+        g = goal(c, it["goal_id"])
+        amount = per_item(g, week_amount(c, g["id"], D.week_start(today)) or g["weekly_amount"])
     c.execute("INSERT INTO entries (goal_id, date, amount, source, item_id, note) VALUES (?, ?, ?, ?, ?, ?)",
               (it["goal_id"], today.isoformat(), amount, source, item_id, note))
     c.execute("UPDATE items SET state = 'done', done_at = datetime('now') WHERE id = ?", (item_id,))
@@ -268,16 +202,10 @@ def undo(c: sqlite3.Connection, item_id: int, today: date) -> None:
 
 
 def _undrop(c: sqlite3.Connection, goal_id: int, today: date) -> None:
-    """The goal's week isn't met any more: bring back the open items that meeting it dropped."""
-    start = D.week_start(today)
-    if not met(c, goal_id, start):
-        wg = week_amount(c, goal_id, start)
-        days = D.parse_days(c.execute("SELECT days FROM week_goals WHERE week_start = ? AND goal_id = ?",
-                                      (start.isoformat(), goal_id)).fetchone()["days"]) if wg else []
-        for it in c.execute("SELECT * FROM items WHERE goal_id = ? AND state = 'dropped' AND date >= ? AND date <= ?",
-                            (goal_id, today.isoformat(), (start + timedelta(days=6)).isoformat())).fetchall():
-            if D.day_key(date.fromisoformat(it["date"])) in days or it["date"] == today.isoformat():
-                c.execute("UPDATE items SET state = 'todo' WHERE id = ?", (it["id"],))
+    """The goal's week isn't met any more: bring back what meeting it took off today."""
+    if not met(c, goal_id, D.week_start(today)):
+        c.execute("UPDATE items SET state = 'todo' WHERE goal_id = ? AND state = 'dropped' AND date = ?",
+                  (goal_id, today.isoformat()))
 
 
 def log_extra(c: sqlite3.Connection, goal_id: int, amount: int, today: date, note: str = "") -> None:
@@ -301,18 +229,6 @@ def delete_entry(c: sqlite3.Connection, entry_id: int, today: date) -> None:
 # --- the day -----------------------------------------------------------------------------------------------------
 
 
-def carry_week(c: sqlite3.Connection, today: date) -> None:
-    """A new week that hasn't been planned takes last week's plan as it was. Changing it is on the Week tab."""
-    start = D.week_start(today)
-    w, last = week(c, start), week(c, start - timedelta(days=7))
-    if (w and w["approved_at"]) or not (last and last["approved_at"]):
-        return
-    ids = {g["id"] for g in goals(c)}
-    rows = [{"goal_id": r["goal_id"], "amount": r["amount"], "days": D.parse_days(r["days"])}
-            for r in week_goals(c, start - timedelta(days=7)) if r["goal_id"] in ids]
-    approve_week(c, start, rows, today)
-
-
 def ease_suggestions(c: sqlite3.Connection, today: date) -> list[dict]:
     """Goals under 75% of their target in each of the last two full weeks: suggest the target they're actually
     meeting (LEARNING.md "Re-planning": a goal that keeps being missed loses commitment)."""
@@ -326,49 +242,50 @@ def ease_suggestions(c: sqlite3.Connection, today: date) -> list[dict]:
         for back in (7, 14):
             s = start - timedelta(days=back)
             wa = week_amount(c, g["id"], s)
-            if not wa or progress(c, g["id"], s) >= 0.75 * wa[0]:
+            if not wa or progress(c, g["id"], s) >= 0.75 * wa:
                 break
             done.append(progress(c, g["id"], s))
         else:
             avg = sum(done) / 2
             new = max(1, round(avg)) if g["unit"] == "times" else max(15, round(avg / 15) * 15)
-            if new < cur[0]:
-                out.append({"goal": g, "amount": cur[0], "done": done, "suggest": new})
+            if new < cur:
+                out.append({"goal": g, "amount": cur, "done": done, "suggest": new})
     return out
 
 
 def set_amount(c: sqlite3.Connection, goal_id: int, amount: int, today: date) -> None:
-    """A new weekly target from this week on (this week's plan and the goal's default)."""
-    c.execute("UPDATE week_goals SET amount = ? WHERE goal_id = ? AND week_start >= ?",
-              (amount, goal_id, D.week_start(today).isoformat()))
+    """A new weekly target from this week on. A goal left out of the week is in it again."""
+    start = D.week_start(today)
+    _set_week(c, start, goal_id, amount)
+    c.execute("UPDATE week_goals SET amount = ? WHERE goal_id = ? AND week_start > ?", (amount, goal_id, start.isoformat()))
     c.execute("UPDATE goals SET weekly_amount = ? WHERE id = ?", (amount, goal_id))
 
 
 def day(c: sqlite3.Connection, today: date) -> dict:
-    """Today's page: open items in goal order (the first is "next"), what's done, and each goal's week so far."""
-    from . import ladder, sprint   # these build on this module
-    carry_week(c, today)
+    """Today's page: open items in the order they're planned (the first is "next"), then those without a time in goal
+    order; what's done; and each goal's week so far."""
+    from . import dayplan, ladder, sprint   # these build on this module
+    start = D.week_start(today)
+    ensure_week(c, start)
     roll_over(c, today)
     sprint.ensure_items(c, today)
+    dayplan.make_items(c, today)
     ladder.ensure_tests(c, today)
-    start = D.week_start(today)
+    times = {(b["goal_id"], b["task"]): b["start"] for b in dayplan.blocks(c, today, today)}
     rows = c.execute("SELECT i.*, g.name, g.kind, g.unit, g.session_minutes, g.position FROM items i "
                      "JOIN goals g ON g.id = i.goal_id WHERE i.date = ? AND i.state IN ('todo', 'done') "
                      "ORDER BY g.position, i.id", (today.isoformat(),)).fetchall()
     weekly = {}
     for wg in week_goals(c, start):
         weekly[wg["goal_id"]] = {"amount": wg["amount"], "done": progress(c, wg["goal_id"], start),
-                                 "per_item": per_item(wg, wg["amount"], len(D.parse_days(wg["days"])))}
-    items = [dict(r) | {"week": weekly.get(r["goal_id"]),
+                                 "per_item": per_item(wg, wg["amount"])}
+    items = [dict(r) | {"week": weekly.get(r["goal_id"]), "start": times.get((r["goal_id"], r["task"] or "")),
                         "focus": ladder.week_focus(c, r["goal_id"], today) if r["kind"] == "learning" else ""}
              for r in rows]
     return {
-        "todo": [i for i in items if i["state"] == "todo"],
+        "todo": sorted((i for i in items if i["state"] == "todo"), key=lambda i: (i["start"] is None, i["start"] or 0)),
         "done": [i for i in items if i["state"] == "done"],
         "weekly": weekly,
-        # nothing to plan with only sprints, which have their own days
-        "planned": bool((w := week(c, start)) and w["approved_at"]) or
-                   (bool(gs := goals(c)) and all(g["kind"] == "sprint" for g in gs)),
     }
 
 

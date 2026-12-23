@@ -14,8 +14,8 @@ CREATE TABLE IF NOT EXISTS goals (
   kind TEXT NOT NULL,                  -- target | learning | sprint
   unit TEXT NOT NULL,                  -- times | minutes
   weekly_amount INTEGER NOT NULL,      -- times, or minutes, per week
-  default_days TEXT NOT NULL DEFAULT '',   -- 'mon,wed,fri': where planning puts it unless changed
-  session_minutes INTEGER,             -- minutes goals: what one item is worth by default
+  default_days TEXT NOT NULL DEFAULT '',   -- 'mon,wed,fri': offered first on those days
+  session_minutes INTEGER,             -- how long doing it once takes: its block's length, and for minutes goals what it logs
   position REAL NOT NULL,
   active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -35,17 +35,24 @@ CREATE TABLE IF NOT EXISTS weak_points (
   last_seen TEXT NOT NULL DEFAULT (datetime('now')),
   resolved_at TEXT
 );
-CREATE TABLE IF NOT EXISTS weeks (
-  week_start TEXT PRIMARY KEY,         -- the Monday
-  review TEXT,                         -- the weekly review (Claude, later)
-  approved_at TEXT                     -- set when the week's plan is approved; its items exist from then
+CREATE TABLE IF NOT EXISTS weeks (     -- unused since weeks need no approving (dayplan.py); kept for old data
+  week_start TEXT PRIMARY KEY,
+  review TEXT,
+  approved_at TEXT
 );
 CREATE TABLE IF NOT EXISTS week_goals (
   week_start TEXT NOT NULL,
   goal_id INTEGER NOT NULL REFERENCES goals(id),
-  amount INTEGER NOT NULL,
-  days TEXT NOT NULL,
+  amount INTEGER NOT NULL,             -- 0: left out of the week
+  days TEXT NOT NULL,                  -- unused since days are picked one at a time (slots)
   PRIMARY KEY (week_start, goal_id)
+);
+CREATE TABLE IF NOT EXISTS slots (     -- the day plan: when something is meant to be done (dayplan.py)
+  date TEXT NOT NULL,
+  goal_id INTEGER NOT NULL REFERENCES goals(id),
+  task TEXT NOT NULL DEFAULT '',       -- a sprint's: cards | page | write | news; '' for the goal itself, or its test
+  start_min INTEGER NOT NULL,          -- minutes after midnight; how long it takes comes from the goal
+  PRIMARY KEY (date, goal_id, task)
 );
 CREATE TABLE IF NOT EXISTS items (     -- a day's list
   id INTEGER PRIMARY KEY,
@@ -53,7 +60,7 @@ CREATE TABLE IF NOT EXISTS items (     -- a day's list
   goal_id INTEGER NOT NULL REFERENCES goals(id),
   title TEXT NOT NULL,
   detail TEXT NOT NULL DEFAULT '',
-  state TEXT NOT NULL DEFAULT 'todo',  -- todo | done | moved | dropped
+  state TEXT NOT NULL DEFAULT 'todo',  -- todo | done | moved (off the day by hand) | dropped (not done, or not needed)
   moved_to INTEGER REFERENCES items(id),
   done_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))

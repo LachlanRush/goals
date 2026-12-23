@@ -7,23 +7,42 @@ teaching (German, career prep). Designed 2026-12-19. How a learning goal is set 
 
 - **One page a day.** The next item is shown big, the rest of today is a short list under it, done items fold away.
   A strip of seven dots shows the week. No other dashboards in the first version.
-- **Goals are set weekly, done daily.** Each week has a handful of countable goals ("Gym ×3", "German 5 hrs",
-  "2 writing pieces"), each placed on days. Each day's list comes from that.
+- **Amounts are weekly, days are planned one at a time.** Each week has a handful of countable goals ("Gym ×3", "German
+  5 hrs", "2 writing pieces"). The day plan, the night before or that morning, says which of them today has, and when.
 - **Goals are things you add in the app, not things built into it.** German, career, gym and music are data.
   Tracking time automatically (phone and PC) is a later addition (see "Later").
 
 ## Goal-setting rules the app follows
 
 - **Countable goals.** Every weekly goal is a count or minutes: "3 gym sessions", not "get fit".
-- **Goals get days.** Planning the week puts each goal on days ("Gym: Mon, Wed, Fri"). Planning *when* makes
-  follow-through far more likely than a bare weekly count.
+- **Goals get a time, a day ahead.** Planning *when* makes follow-through far more likely than a bare weekly count
+  (implementation intentions, LEARNING.md). It's done for one day at a time because what a day allows is only known the
+  night before. In an online work experiment daily goals got more done than one weekly goal, as people set higher ones,
+  but a forced daily minimum made people quit ([Koch & Nafziger](https://cepr.org/publications/DP13806)), so nothing has
+  to be placed. The other way: students with monthly plans kept studying better than those with detailed daily ones
+  (Kirschenbaum 1981, read only in summaries), so the plan is rough and quick to change, and the amounts stay weekly.
 - **Few things.** At most about 5 items a day and a handful of goals a week.
 - **Progress shows.** Ticking an item logs it, and each item shows the week's count ("Gym 1 of 3").
-- **Missing a day doesn't pile up.** A missed item moves to the next sensible day and isn't doubled up. The week's
-  total is what counts, and there are no streaks that reset to zero.
+- **Missing a day doesn't pile up.** What wasn't done is unplaced again, to be put on another day or not. The week's
+  total is what counts, and there are no streaks that reset to zero. A goal running out of days is shown in orange.
 - **Targets that keep being missed get eased.** A goal under 75% of its target in each of the last two weeks gets
   a suggestion on the Week tab: the amount actually being done. You accept it or keep the old one.
-- **A new week carries over.** An unplanned week starts as a copy of last week's; changing it is on the Week tab.
+- **A new week carries over.** It has last week's amounts, with nothing to approve; changing them is on the Week tab.
+
+## The day plan
+
+Beside today's list (under it on a phone), `dayplan.py` and `static/dayplan.js`:
+
+- The hours from 8 am to 8 pm, with what isn't placed above them: goals whose week isn't met, a sprint's tasks, tests.
+  Drag one to a time (hold first, by touch), or tap it for the next free gap. Today's list follows that order.
+- A block is as long as the goal says one takes ("How long one takes"; an hour until it's set). It can be moved or taken
+  off, not resized. One put on another moves what's after it down; if that would pass 8 pm, it isn't placed.
+- It's only a plan: progress is what's ticked off, whenever that was, and a time gone by is no fault. Things can be done
+  without a time too.
+- Any day to the end of next week can be planned. In the evening it opens on tomorrow.
+- **Reminders** are the phone app's own alarms (`android/…/Reminders.kt`), so nothing goes through a push service: one
+  when each block starts, and one at 8 pm if the next day is empty (can be turned off). The app fetches
+  `/reminders.json` when Today opens or the plan changes, and about every 15 minutes for plans made on the PC.
 
 ## Goals
 
@@ -47,7 +66,7 @@ Setting one up (on the goal's page):
 
 Then, with no more setup:
 
-- **Today** shows the week's learning goal on the goal's item. Its **session** is a chat with the local model,
+- **Today**, once it's placed there, shows the week's learning goal on the goal's item. Its **session** is a chat with the local model,
   run by the session rules in `tutor.py` (from LEARNING.md): review first, attempt before explanation, one
   question at a time, hint then answer, mix confusables, a recap at the end. Finishing logs the minutes; the
   local model then notes what the session covered and updates the weak points.
@@ -91,8 +110,8 @@ it makes in that language, found by testing it. Pictures of book pages are in `p
 ## Data (SQLite)
 
 All in `db.py`, with what each column is for. Progress comes from `entries` only (automatic tracking later just
-adds rows with another `source`). Goals, weeks (`weeks`, `week_goals`) and the day's list (`items`) are the
-checklist; `learning`, `skills`, `stages`, `blocks`, `block_weeks` and `tests` are a learning goal's ladder;
+adds rows with another `source`). Goals, each week's amounts (`week_goals`), the day plan (`slots`) and the day's list
+(`items`) are the checklist; `learning`, `skills`, `stages`, `blocks`, `block_weeks` and `tests` are a learning goal's ladder;
 `sprints` and `sprint_texts` are a sprint's plan and texts, and an item's `task` and `work` its daily task;
 `chats` is the setup with Claude, `session_messages` and `notes` the sessions, `weak_points` what keeps going
 wrong.

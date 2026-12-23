@@ -14,7 +14,8 @@ GUIDE = (Path(__file__).parent.parent / "LEARNING.md").read_text()
 
 ABOUT = ("You plan learning goals in a personal goals app. Follow this guide exactly; it's what the app is built on:"
          f"\n\n<guide>\n{GUIDE}\n</guide>\n\n"
-         "How the app uses the plan: each week the goal gets its weekly minutes, as sessions on its days. A local model "
+         "How the app uses the plan: each week the goal gets its weekly minutes. The learner places the sessions a day at a time; "
+         "the plan's days are the usual ones, and the last of them has the tests. A local model "
          "runs each session from the plan, the week's learning goal and the weak points, by the guide's rules. "
          "Checkpoint tests are taken in the app: written answers, typed on a phone, closed-book. A local model marks "
          "block tests against your model answers and marking guides; you mark the diagnostic and stage tests. Write "

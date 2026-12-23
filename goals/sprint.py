@@ -155,11 +155,21 @@ def _due_text(c: sqlite3.Connection, goal_id: int, today: date) -> sqlite3.Row |
                      "ORDER BY source = 'session', id LIMIT 1", (goal_id, ago)).fetchone()
 
 
+def tasks_on(c: sqlite3.Connection, S: dict, d: date) -> list[str]:
+    """Which tasks a day has, today or later. What's in them is only worked out on the day."""
+    if not S["start_date"] <= d.isoformat() < S["test_date"]:
+        return []
+    topic = schedule(c, S, d)[0]["topic"]
+    return [task for task, on in (("cards", S["cards"]), ("page", topic and group(S, topic)["pages"]),
+                                  ("write", topic and S["language"]), ("news", S["news"] and d.weekday() < 5)) if on]
+
+
 def ensure_items(c: sqlite3.Connection, today: date) -> None:
     """Today's tasks for each running sprint, each made once a day."""
     for g in core.goals(c):
         S = get(c, g["id"]) if g["kind"] == "sprint" else None
-        if not S or not S["start_date"] <= today.isoformat() < S["test_date"]:
+        tasks = tasks_on(c, S, today) if S else []
+        if not tasks:
             continue
         have = {r[0] for r in c.execute("SELECT task FROM items WHERE goal_id = ? AND date = ? AND task IS NOT NULL",
                                         (g["id"], today.isoformat()))}
@@ -171,18 +181,19 @@ def ensure_items(c: sqlite3.Connection, today: date) -> None:
                       (today.isoformat(), g["id"], f"{g['name']}: {NAMES[task]}", detail, task, topic or "",
                        json.dumps(w, ensure_ascii=False) if w else ""))
 
-        if S["cards"] and "cards" not in have:
-            item("cards", S["cards"])
-        if topic and "page" not in have:
-            pages = _pick_pages(c, S, topic, sum(1 for p in plan if p["topic"] == topic))
-            if pages:
-                item("page", "; ".join(p["title"] + (f" ({p['ref']})" if p["ref"] else "") for p in pages),
-                     {"pages": pages})
-        if topic and S["language"] and "write" not in have:
-            t = _due_text(c, g["id"], today)
-            item("write", "Rewrite an old text" if t else topic, {"text": t["id"]} if t else None)
-        if S["news"] and today.weekday() < 5 and "news" not in have:
-            item("news", "Watch it and answer three questions")
+        for task in tasks:
+            if task in have:
+                continue
+            if task == "cards":
+                item(task, S["cards"])
+            elif task == "page":
+                pages = _pick_pages(c, S, topic, sum(1 for p in plan if p["topic"] == topic))
+                item(task, "; ".join(p["title"] + (f" ({p['ref']})" if p["ref"] else "") for p in pages), {"pages": pages})
+            elif task == "write":
+                t = _due_text(c, g["id"], today)
+                item(task, "Rewrite an old text" if t else topic, {"text": t["id"]} if t else None)
+            elif task == "news":
+                item(task, "Watch it and answer three questions")
 
 
 # --- how far a task has got --------------------------------------------------------------------------------------------

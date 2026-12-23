@@ -12,15 +12,18 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Stre
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import check, coach, core, db, jobs, ladder, llm, sprint, tutor
+from . import check, coach, core, dayplan, db, jobs, ladder, llm, sprint, tutor
 from . import days as D
 
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals.update(amount_text=core.amount_text, mins_input=lambda n: core.mins_input(n), DAYS=D.DAYS,
                              DAY_NAMES=D.DAY_NAMES, date=date, KINDS=ladder.KINDS,
-                             STYLE=int((HERE / "static/style.css").stat().st_mtime))   # in its URL, so an old cached one isn't used
+                             # in their URLs, so an old cached one isn't used
+                             STYLE=int((HERE / "static/style.css").stat().st_mtime),
+                             DAYPLAN=int((HERE / "static/dayplan.js").stat().st_mtime))
 
+EVENING = 18 * 60   # from then, once today is done, the plan opens on tomorrow
 ERROR = "\x00"   # starts a streamed reply that failed; the rest is the reason
 
 
@@ -32,6 +35,13 @@ def found(x):
     if x is None:
         raise HTTPException(404)
     return x
+
+
+def iso(text: str) -> date:
+    try:
+        return date.fromisoformat(text.strip())
+    except ValueError:
+        raise HTTPException(400, f"Couldn't read {text!r} as a date (like 2027-01-10)")
 
 
 def minutes(text: str) -> int:
@@ -58,7 +68,14 @@ def nice_date(s: str | None) -> str:
     return f"{D.DAY_NAMES[d.weekday()][:3]} {d.day} {d.strftime('%b')}"
 
 
+def clock(m: int) -> str:
+    """Minutes after midnight -> '9 am', '5:30 pm'."""
+    h, rest = divmod(m, 60)
+    return f"{(h - 1) % 12 + 1}{f':{rest:02d}' if rest else ''} {'am' if h % 24 < 12 else 'pm'}"
+
+
 templates.env.filters["nice_date"] = nice_date
+templates.env.filters["clock"] = clock
 templates.env.filters["fromjson"] = json.loads
 templates.env.globals["changed"] = check.changed
 
@@ -72,18 +89,59 @@ def create_app() -> FastAPI:
 
     # --- today -------------------------------------------------------------------------------------------------
 
-    @app.get("/", response_class=HTMLResponse)
-    def today(request: Request):
-        c = db.connect()
-        d = D.today()
+    def today_page(request: Request, c, plan: date | None = None, note: str = "", problem: bool = False) -> HTMLResponse:
+        """`plan`: the day the plan beside the list shows. In the evening that's tomorrow, unless asked for."""
+        d, now = D.today(), D.minute()
         day = core.day(c, d)
         jobs.kick(c)
         jobs.warm(c, d)
-        nxt = D.week_start(d) + timedelta(days=7)
-        w = core.week(c, nxt)
-        plan_next = nxt if d.weekday() >= 5 and not (w and w["approved_at"]) and core.goals(c) else None
-        return page(request, "today.html", today=d, day=day, strip=core.week_strip(c, d),
-                    goals=core.goals(c), plan_next=plan_next, nav="today")
+        if plan is None and (now >= dayplan.CLOSE or now >= EVENING and not day["todo"]):
+            plan = d + timedelta(days=1)
+        plan = min(max(plan or d, d), dayplan.last_day(d))
+        return page(request, "today.html", today=d, day=day, strip=core.week_strip(c, d), goals=core.goals(c),
+                    plan=dayplan.view(c, plan, d), note=note, problem=problem, evening=dayplan.evening_on(c),
+                    plan_days=[d + timedelta(days=i) for i in range((dayplan.last_day(d) - d).days + 1)],
+                    OPEN=dayplan.OPEN, CLOSE=dayplan.CLOSE, nav="today")
+
+    @app.get("/", response_class=HTMLResponse)
+    def today(request: Request, plan: str = ""):
+        return today_page(request, db.connect(), iso(plan) if plan else None)
+
+    @app.post("/slots", response_class=HTMLResponse)
+    def slots(request: Request, day: str = Form(...), goal_id: int = Form(...), task: str = Form(""),
+              do: str = Form(...), start: int = Form(0)):
+        """A change to the day plan. Answers with the whole page; dayplan.js takes the list and the plan from it."""
+        c, d, today = db.connect(), iso(day), D.today()
+        if not today <= d <= dayplan.last_day(today):
+            raise HTTPException(400, "That day can't be planned.")
+        note, problem = None, False
+        core.day(c, today)
+        try:
+            if do == "place":
+                dayplan.place(c, d, goal_id, task, start, today)
+            elif do == "next":
+                note = dayplan.place_next(c, d, goal_id, task, today, D.minute())
+            elif do in ("earlier", "later"):
+                dayplan.nudge(c, d, goal_id, task, 1 if do == "later" else -1, today)
+            elif do == "remove":
+                dayplan.unplace(c, d, goal_id, task, today)
+            else:
+                raise HTTPException(400, f"Can't {do!r}")
+        except dayplan.NoRoom as e:
+            note, problem = str(e), True
+        return today_page(request, c, d, note or "", problem)
+
+    @app.get("/reminders.json")
+    def reminders():
+        """For the phone app, which sets its own alarms from it."""
+        c, d = db.connect(), D.today()
+        core.day(c, d)
+        return dayplan.reminders(c, d)
+
+    @app.post("/reminders/evening")
+    def evening(on: str = Form("")):
+        db.kv_set(db.connect(), "evening_reminder", None if on else "off")
+        return back()
 
     @app.post("/items/{item_id}/done")
     def done(item_id: int, amount: str = Form(""), note: str = Form(""), to: str = Form("/")):
@@ -99,7 +157,7 @@ def create_app() -> FastAPI:
 
     @app.post("/items/{item_id}/later")
     def later(item_id: int):
-        core.not_today(db.connect(), item_id, D.today())
+        core.not_today(db.connect(), item_id)
         return back()
 
     @app.post("/log")
@@ -125,12 +183,11 @@ def create_app() -> FastAPI:
             return back("/")
         d = D.today()
         start = D.week_start(d)
-        wa = core.week_amount(c, it["goal_id"], start)
         planned = tutor.minutes_for(c, it, d)
         spent = tutor.elapsed(c, item_id)
         return page(request, "item.html", it=it, said=tutor.messages(c, item_id), focus=ladder.week_focus(c, it["goal_id"], d),
                     L=ladder.learning(c, it["goal_id"]), weak=core.weak_points(c, it["goal_id"]),
-                    done=core.progress(c, it["goal_id"], start), target=wa[0] if wa else None, planned=planned,
+                    done=core.progress(c, it["goal_id"], start), target=core.week_amount(c, it["goal_id"], start), planned=planned,
                     suggest=max(5, round(spent / 5) * 5) if spent else planned,
                     note=c.execute("SELECT text FROM notes WHERE item_id = ?", (item_id,)).fetchone(),
                     job=jobs.state(c, f"item:{item_id}"), nav="today")
@@ -278,15 +335,15 @@ def create_app() -> FastAPI:
         c = db.connect()
         d = D.today()
         s = D.week_start(date.fromisoformat(start)) if start else D.week_start(d)
-        w = core.week(c, s)
+        core.ensure_week(c, D.week_start(d))
         rows = []
         for g in core.goals(c):
-            wa = core.week_amount(c, g["id"], s)   # none for a sprint, which has no weekly target
-            rows.append({"goal": g, "done": core.progress(c, g["id"], s), "amount": wa[0] if wa else None})
+            rows.append({"goal": g, "done": core.progress(c, g["id"], s),
+                         "amount": core.week_amount(c, g["id"], s)})   # none for a sprint, which has no weekly target
         ease = [e for e in core.ease_suggestions(c, d) if s == D.week_start(d) and
                 not db.kv_get(c, f"ease_kept:{e['goal']['id']}:{s.isoformat()}")]
         return page(request, "week.html", start=s, end=s + timedelta(days=6), today=d,
-                    proposed=core.proposed_week(c, s), planned=bool(w and w["approved_at"]), progress=rows,
+                    proposed=core.proposed_week(c, s), progress=rows,
                     entries=core.entries(c, s), prev=s - timedelta(days=7), next=s + timedelta(days=7),
                     this_week=D.week_start(d), ease=ease, nav="week")
 
@@ -295,15 +352,14 @@ def create_app() -> FastAPI:
         form = await request.form()
         s = D.week_start(date.fromisoformat(str(form["start"])))
         c = db.connect()
-        rows = []
+        amounts = {}
         for g in core.goals(c):
             k = str(g["id"])
             if g["kind"] != "sprint" and form.get(f"in_{k}"):
                 amt = str(form.get(f"amount_{k}") or g["weekly_amount"])
-                rows.append({"goal_id": g["id"], "amount": int(amt) if g["unit"] == "times" else minutes(amt),
-                             "days": [str(x) for x in form.getlist(f"days_{k}")]})
-        core.approve_week(c, s, rows, D.today())
-        return back("/" if s == D.week_start(D.today()) else f"/week?start={s.isoformat()}")
+                amounts[g["id"]] = int(amt) if g["unit"] == "times" else minutes(amt)
+        core.save_week(c, s, amounts)
+        return back(f"/week?start={s.isoformat()}")
 
     @app.post("/goals/{goal_id}/ease")
     def ease(goal_id: int, amount: int = Form(...)):
@@ -338,7 +394,7 @@ def create_app() -> FastAPI:
         return {"name": name, "kind": kind, "unit": unit,
                 "weekly_amount": int(weekly_amount) if unit == "times" else minutes(weekly_amount),
                 "default_days": ",".join(days),
-                "session_minutes": minutes(session_minutes) if unit == "minutes" and session_minutes.strip() else None}
+                "session_minutes": minutes(session_minutes) or None if session_minutes.strip() else None}
 
     @app.post("/goals")
     def add_goal(name: str = Form(...), kind: str = Form("target"), unit: str = Form("times"),
@@ -392,15 +448,11 @@ def create_app() -> FastAPI:
                   weekly_amount: str = Form(...), days: list[str] = Form([]), session_minutes: str = Form(""),
                   active: str = Form("")):
         c = db.connect()
-        core.update_goal(c, goal_id, **goal_fields(name, kind, unit, weekly_amount, days, session_minutes),
-                         active=bool(active))
+        old, new = found(core.goal(c, goal_id)), goal_fields(name, kind, unit, weekly_amount, days, session_minutes)
+        core.update_goal(c, goal_id, **new, active=bool(active))
+        if (old["weekly_amount"], old["unit"]) != (new["weekly_amount"], new["unit"]):
+            core.set_amount(c, goal_id, new["weekly_amount"], D.today())
         return back(f"/goals/{goal_id}")
-
-    def iso(text: str) -> date:
-        try:
-            return date.fromisoformat(text.strip())
-        except ValueError:
-            raise HTTPException(400, f"Couldn't read {text!r} as a date (like 2027-01-10)")
 
     @app.post("/sprints")
     def add_sprint(name: str = Form(...), test_date: str = Form(...), language: str = Form("")):

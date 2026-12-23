@@ -136,18 +136,10 @@ def test_day(c: sqlite3.Connection, goal_id: int, end: date) -> date:
 
 
 def approve(c: sqlite3.Connection, goal_id: int, today: date) -> None:
-    """The plan goes live: the goal gets its weekly time and days, and joins this week's plan if the week is
-    planned."""
+    """The plan goes live: the goal gets its weekly time, from this week on."""
     c.execute("UPDATE learning SET state = 'active', approved_at = datetime('now') WHERE goal_id = ?", (goal_id,))
-    g = core.goal(c, goal_id)
     c.execute("UPDATE goals SET active = 1 WHERE id = ?", (goal_id,))
-    start = D.week_start(today)
-    w = core.week(c, start)
-    if w and w["approved_at"]:
-        rows = [{"goal_id": r["goal_id"], "amount": r["amount"], "days": D.parse_days(r["days"])}
-                for r in core.week_goals(c, start) if r["goal_id"] != goal_id]
-        rows.append({"goal_id": goal_id, "amount": g["weekly_amount"], "days": D.parse_days(g["default_days"])})
-        core.approve_week(c, start, rows, today)
+    core.set_amount(c, goal_id, core.goal(c, goal_id)["weekly_amount"], today)
 
 
 # --- tests -----------------------------------------------------------------------------------------------------------

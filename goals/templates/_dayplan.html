@@ -1,0 +1,50 @@
+{# The day plan: what isn't placed yet above, the hours below. dayplan.js drags, and swaps this in after each change. #}
+<section id="plan" class="dayplan" data-day="{{ plan.date.isoformat() }}" data-open="{{ OPEN }}" data-close="{{ CLOSE }}"{% if plan.date == today %} data-today{% endif %}>
+  <h2 class="label">Day plan</h2>
+  <nav class="plan-days" aria-label="Day to plan">
+    {% for d in plan_days %}
+      <a href="/?plan={{ d.isoformat() }}#plan" {% if d == plan.date %}aria-current="date"{% endif %}>
+        {{- 'Today' if loop.index0 == 0 else 'Tomorrow' if loop.index0 == 1 else DAY_NAMES[d.weekday()][:3] ~ ' ' ~ d.day -}}
+      </a>
+    {% endfor %}
+  </nav>
+
+  <div class="tray">
+    {% for t in plan.tray %}
+      <button type="button" class="chip{{ ' tight' if t.tight }}" data-goal="{{ t.goal_id }}" data-task="{{ t.task }}" data-room="{{ t.room }}">
+        <span class="name">{{ t.title }}</span>
+        <span class="small">{{ amount_text('minutes', t.minutes) }}{% if t.week %} · {{ t.week }}{% endif %}</span>
+      </button>
+    {% else %}
+      <p class="muted small">{{ 'Everything has a time.' if plan.blocks else 'Nothing left to plan for this day.' }}</p>
+    {% endfor %}
+  </div>
+  <p class="muted small hint">{% if plan.tray %}Hold and drag one to a time, or tap it for the next free gap.{% elif plan.blocks %}Tap a block to move it or take it off.{% endif %}</p>
+  <p class="says{{ ' problem' if problem }}" role="status">{{ note }}</p>
+
+  <div class="hours" tabindex="-1">
+    <div class="grid" style="--len: {{ CLOSE - OPEN }}">
+      {% for m in range(OPEN, CLOSE + 1, 60) %}<span class="hour" style="--at: {{ m - OPEN }}">{{ m|clock }}</span>{% endfor %}
+      {% for b in plan.blocks %}
+        <button type="button" class="block{{ ' done' if b.done }}" style="--at: {{ b.start - OPEN }}; --room: {{ b.room }}"
+                data-goal="{{ b.goal_id }}" data-task="{{ b.task }}" data-room="{{ b.room }}" data-start="{{ b.start }}" {% if b.done %}disabled{% endif %}
+                aria-label="{{ b.title }}, {{ b.start|clock }}, {{ amount_text('minutes', b.minutes) }}{{ ', done' if b.done }}">
+          <span class="name">{{ '✓ ' if b.done }}{{ b.title }}</span>
+          <span class="when">{{ b.start|clock }} · {{ amount_text('minutes', b.minutes) }}</span>
+        </button>
+      {% endfor %}
+      <span class="line" hidden></span>
+    </div>
+  </div>
+
+  <div class="tools" hidden>
+    <strong class="name"></strong>
+    <button type="button" class="btn" data-do="earlier">Earlier</button>
+    <button type="button" class="btn" data-do="later">Later</button>
+    <button type="button" class="btn" data-do="remove">Take off</button>
+  </div>
+
+  <form method="post" action="/reminders/evening" class="evening">
+    <label class="check small"><input type="checkbox" name="on" value="1" {% if evening %}checked{% endif %} onchange="this.form.submit()"> Remind me at 8 pm if the next day is empty (phone app)</label>
+  </form>
+</section>

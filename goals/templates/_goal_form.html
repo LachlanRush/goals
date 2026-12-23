@@ -14,11 +14,11 @@
   <label>A week <span class="muted small">(times, or for minutes: 5h, 90, 1:30)</span>
     <input name="weekly_amount" required value="{{ (g.weekly_amount if g.unit == 'times' else mins_input(g.weekly_amount)) if g else '' }}">
   </label>
-  <label>One session <span class="muted small">(minutes goals, optional: else the week split over its days)</span>
+  <label>How long one takes <span class="muted small">(minutes; its length on the day plan)</span>
     <input name="session_minutes" value="{{ g.session_minutes if g and g.session_minutes else '' }}" inputmode="numeric">
   </label>
   <fieldset>
-    <legend>Usual days</legend>
+    <legend>Usual days <span class="muted small">(optional: offered first on those days)</span></legend>
     <div class="days">
       {% for k in DAYS %}
         <label><input type="checkbox" name="days" value="{{ k }}" {% if g and k in g.default_days.split(',') %}checked{% endif %}><span>{{ k[:2]|capitalize }}</span></label>

@@ -15,10 +15,15 @@ ALL = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 @pytest.fixture
 def now(monkeypatch):
-    """The app's today, movable."""
-    box = {"d": MON}
+    """The app's today and the time (minutes after midnight), movable."""
+    box = {"d": MON, "m": 9 * 60}
     monkeypatch.setattr(D, "today", lambda now=None: box["d"])
+    monkeypatch.setattr(D, "minute", lambda now=None: box["m"])
     return box
+
+
+def slot(client, day, goal, do="next", task="", start=0):
+    return client.post("/slots", data={"day": day.isoformat(), "goal_id": goal, "task": task, "do": do, "start": start})
 
 
 @pytest.fixture
@@ -99,9 +104,9 @@ def test_targets_and_week(client):
     r = client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3",
                                     "days": ALL})
     assert r.status_code == 200 and "Gym" in r.text
-    assert "Plan this week" in client.get("/").text
-    r = client.post("/week", data={"start": MON.isoformat(), "in_1": "1", "amount_1": "3", "days_1": ALL})
-    assert "0 of 3 this week" in r.text
+    page = client.get("/").text
+    assert "Nothing on today yet" in page and "0 of 3 · 7 days left" in page and "Plan the week" not in page
+    assert "0 of 3 this week" in slot(client, MON, 1).text
     c = db.connect()
     item = c.execute("SELECT id FROM items WHERE goal_id = 1 AND date = ?", (MON.isoformat(),)).fetchone()[0]
     assert "1 done today" in client.post(f"/items/{item}/done", data={}).text
@@ -112,7 +117,7 @@ def test_ease_on_week_page(client, now):
     client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "4", "days": ALL})
     for wk in (0, 7, 14):
         now["d"] = MON + timedelta(days=wk)
-        client.post("/week", data={"start": now["d"].isoformat(), "in_1": "1", "amount_1": "4", "days_1": ALL})
+        client.get("/")
     page = client.get("/week").text
     assert "Ease off?" in page and "Make it 1× a week" in page
     client.post("/goals/1/keep")
@@ -148,10 +153,9 @@ def test_learning_goal_from_setup_to_second_block(client, fake, now):
     g = core.goal(c, 1)
     assert g["active"] == 1 and g["weekly_amount"] == 300 and g["default_days"] == "mon,tue,wed,thu,fri"
 
-    # the week: German on its days, with this week's learning goal
-    client.post("/week", data={"start": MON.isoformat(), "in_1": "1", "amount_1": "5h",
-                               "days_1": ["mon", "tue", "wed", "thu", "fri"]})
-    today = client.get("/").text
+    # placed on the day: German, with this week's learning goal
+    assert core.week_amount(c, 1, MON) == 300
+    today = slot(client, MON, 1).text
     assert "German" in today and "Dative after prepositions" in today
 
     # a session: the tutor starts, the learner answers, the reply streams back
@@ -206,7 +210,7 @@ def test_failed_job_shows_and_retries(client, fake, monkeypatch):
 def test_session_reply_failure(client, fake, monkeypatch):
     c = db.connect()
     gid = core.add_goal(c, name="German", kind="learning", unit="minutes", weekly_amount=300, default_days="mon")
-    core.approve_week(c, MON, [{"goal_id": gid, "amount": 300, "days": ["mon"]}], MON)
+    slot(client, MON, gid)
     item = c.execute("SELECT id FROM items").fetchone()[0]
 
     def down(messages, max_tokens=1200):
