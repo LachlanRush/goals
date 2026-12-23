@@ -17,6 +17,8 @@
   <section class="next quiet"><p class="muted">This goal's plan isn't set up yet. <a href="/goals/{{ it.goal_id }}">Set it up →</a></p></section>
 {% endif %}
 
+<div class="cols">
+<div>
 <section>
   <div class="chat" id="chat" data-item="{{ it.id }}" data-start="{{ 1 if it.state == 'todo' and (not said or said[-1].role == 'user') else 0 }}">
     {% for m in said %}
@@ -31,9 +33,11 @@
   {% endif %}
 </section>
 
+</div>
+<div class="side stay">
 {% if it.state == 'todo' %}
   <section>
-    <details>
+    <details data-wide>
       <summary class="label">Finish the session</summary>
       <form method="post" action="/items/{{ it.id }}/done" class="stack">
         <input type="hidden" name="to" value="/items/{{ it.id }}">
@@ -53,9 +57,11 @@
 {% endif %}
 
 <section>
-  <details>
+  <details data-wide>
     <summary class="label">Weak points ({{ weak|length }})</summary>
     {{ weak_list(weak, '/items/%d' % it.id) }}
   </details>
 </section>
+</div>
+</div>
 {% endblock %}

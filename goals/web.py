@@ -18,7 +18,8 @@ from . import days as D
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals.update(amount_text=core.amount_text, mins_input=lambda n: core.mins_input(n), DAYS=D.DAYS,
-                             DAY_NAMES=D.DAY_NAMES, date=date, KINDS=ladder.KINDS)
+                             DAY_NAMES=D.DAY_NAMES, date=date, KINDS=ladder.KINDS,
+                             STYLE=int((HERE / "static/style.css").stat().st_mtime))   # in its URL, so an old cached one isn't used
 
 ERROR = "\x00"   # starts a streamed reply that failed; the rest is the reason
 

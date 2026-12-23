@@ -1,5 +1,5 @@
 {# Adding a target goal, or a goal's settings. A learning goal's kind is set when it's added (with Claude). #}
-<form method="post" action="{{ '/goals/%d' % g.id if g else '/goals' }}" class="stack">
+<form method="post" action="{{ '/goals/%d' % g.id if g else '/goals' }}" class="stack{{ ' fields' if g and g.kind != 'learning' }}">
   <input type="hidden" name="kind" value="{{ g.kind if g else 'target' }}">
   <label>Name <input name="name" required value="{{ g.name if g }}" placeholder="Gym, Run, Music…"></label>
   {% if g and g.kind == 'learning' %}

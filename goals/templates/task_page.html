@@ -6,6 +6,7 @@
 
 {% if it.state == 'todo' %}
   <form method="post" action="/items/{{ it.id }}/task/done" class="stack">
+    <div class="stack pages">
     {% for p in w.pages %}
       {% set n = loop.index0 %}
       <section class="next">
@@ -23,6 +24,7 @@
         </details>
       </section>
     {% endfor %}
+    </div>
     <label>Anything else you got wrong <span class="muted small">(optional, one a line)</span><textarea name="text" rows="2"></textarea></label>
     <button class="btn primary">Finish</button>
   </form>

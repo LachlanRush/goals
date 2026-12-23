@@ -13,6 +13,8 @@
 
 {{ job_status(job, 'Claude is working on the final test…', to) }}
 
+<div class="cols">
+<div>
 {% if not S.plan %}
   <section class="next"><h2>Add what to revise</h2><p>Open Settings below and fill in the plan: groups of related material, each with its days.</p></section>
 {% endif %}
@@ -65,6 +67,8 @@
   </section>
 {% endif %}
 
+</div>
+<div class="side">
 <section>
   <p class="label">Weak points</p>
   {{ weak_list(weak, to) }}
@@ -110,4 +114,6 @@
     </form>
   </details>
 </section>
+</div>
+</div>
 {% endblock %}

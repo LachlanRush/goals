@@ -3,17 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f7f8fb">
+<meta name="theme-color" content="#10141c">
 <title>{% block title %}Goals{% endblock %}</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v={{ STYLE }}">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <script src="/static/md.js" defer></script>
 {% block head %}{% endblock %}
 </head>
 <body>
-<main class="{% block width %}{% endblock %}">
+<main>
 {% block body %}{% endblock %}
 </main>
+<script>if (matchMedia("(min-width: 900px)").matches) for (const d of document.querySelectorAll("details[data-wide]")) d.open = true;</script>
 <nav class="tabs">
   <a href="/" {% if nav == 'today' %}aria-current="page"{% endif %}>Today</a>
   <a href="/week" {% if nav == 'week' %}aria-current="page"{% endif %}>Week</a>

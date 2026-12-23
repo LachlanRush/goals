@@ -11,6 +11,8 @@
 </header>
 
 {% if g.kind == 'learning' %}
+<div class="cols">
+<div>
   {% set st = L.state %}
 
   {% if st != 'active' %}
@@ -85,7 +87,7 @@
     </section>
 
     <section>
-      <details {% if st == 'review' %}open{% endif %}>
+      <details data-wide {% if st == 'review' %}open{% endif %}>
         <summary class="label">Goal and starting point</summary>
         <dl class="facts">
           <dt>Aim</dt><dd>{{ L.aim }}</dd>
@@ -98,7 +100,7 @@
     </section>
 
     <section>
-      <details {% if st == 'review' %}open{% endif %}>
+      <details data-wide {% if st == 'review' %}open{% endif %}>
         <summary class="label">Method</summary>
         <div class="md card">{{ L.method }}</div>
       </details>
@@ -116,6 +118,8 @@
     </section>
   {% endif %}
 
+</div>
+<div class="side">
   {% if st == 'active' %}
     <section>
       <p class="label">Weak points</p>
@@ -185,4 +189,8 @@
     {% include "_goal_form.html" %}
   </details>
 </section>
+{% if g.kind == 'learning' %}
+</div>
+</div>
+{% endif %}
 {% endblock %}

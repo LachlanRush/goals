@@ -1,22 +1,24 @@
-/* The look of idle-code: white and light greys, Inter with Source Serif headings, its blue; green and orange for right and
-   to fix. Always light. */
+/* The look of idle-code in the dark: its blue-greys turned down to navy, Inter with Source Serif headings, and green where it
+   has blue. Orange for what to fix. Always dark. */
 :root {
-  --bg: #f7f8fb;
-  --card: #ffffff;
-  --ink: #1d2433;
-  --muted: #667085;
-  --line: #e4e8f0;
-  --accent: #2f7ae5;
-  --accent-ink: #ffffff;
-  --soft: #eaf2fe;
-  --ok: #2e8b57;
-  --ok-soft: #e8f7ee;
-  --warn: #d2691e;
-  --warn-soft: #fff3e8;
+  --bg: #10141c;
+  --card: #181e29;
+  --field: #1f2735;
+  --ink: #e6eaf2;
+  --muted: #98a3b8;
+  --line: #2b3445;
+  --accent: #46c98b;
+  --accent-ink: #0b1a13;
+  --soft: #18322b;
+  --ok: var(--accent);
+  --ok-soft: var(--soft);
+  --warn: #f2a65a;
+  --warn-soft: #35291d;
   --radius: 14px;
-  --shadow: 0 1px 2px rgb(29 36 51 / .04), 0 6px 20px rgb(29 36 51 / .05);
+  --shadow: 0 1px 2px rgb(0 0 0 / .2), 0 6px 20px rgb(0 0 0 / .18);
   --serif: "Source Serif 4", "Iowan Old Style", Charter, Georgia, serif;
-  color-scheme: light;
+  --page: 1600px;
+  color-scheme: dark;
 }
 /* Both SIL Open Font Licence. */
 @font-face { font-family: "Inter"; font-weight: 300 700; font-display: swap; src: url(fonts/inter.woff2) format("woff2"); }
@@ -31,7 +33,7 @@ body {
   font: 16.5px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 main {
-  max-width: 760px;
+  max-width: var(--page);
   margin: 0 auto;
   padding: 20px 16px calc(84px + env(safe-area-inset-bottom));
 }
@@ -39,7 +41,8 @@ a { color: var(--accent); }
 h1, h2 { margin: 0; line-height: 1.2; font-family: var(--serif); letter-spacing: -.01em; }
 h1 { font-size: 1.9rem; font-weight: 600; }
 h2 { font-size: 1.4rem; font-weight: 600; }
-p { margin: .4em 0; }
+p { margin: .4em 0; max-width: 75ch; }
+.quiet p { margin-inline: auto; }
 .muted { color: var(--muted); font-weight: 400; }
 .small { font-size: .85rem; }
 
@@ -116,7 +119,7 @@ form.grow input[name="text"] { flex: 1; }
 .stack { display: grid; gap: 12px; }
 .stack label { display: grid; gap: 4px; }
 input, select, textarea {
-  font: inherit; color: inherit; background: var(--card);
+  font: inherit; color: inherit; background: var(--field);
   border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; min-width: 0;
 }
 input[size] { width: auto; }
@@ -142,7 +145,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 18
 
 .btn {
   display: inline-block; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
-  padding: 9px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  padding: 9px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); color: var(--ink);
 }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); padding: 11px 20px; }
 button.link { font: inherit; background: none; border: 0; padding: 4px; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
@@ -200,8 +203,8 @@ nav.tabs a[aria-current="page"] { color: var(--accent); }
 .msg p { margin: .35em 0; }
 .msg ul, .msg ol, .md ul, .md ol { margin: .35em 0; padding-left: 1.3em; }
 .md:not([data-done]) { white-space: pre-wrap; }
-code { font-size: .9em; background: var(--soft); border-radius: 4px; padding: 0 .25em; }
-pre { overflow-x: auto; background: var(--soft); border-radius: 8px; padding: 8px 10px; }
+code { font-size: .9em; background: var(--field); border-radius: 4px; padding: 0 .25em; }
+pre { overflow-x: auto; background: var(--field); border-radius: 8px; padding: 8px 10px; }
 pre code { background: none; padding: 0; }
 form.say { display: flex; gap: 8px; align-items: flex-end; position: sticky; bottom: calc(60px + env(safe-area-inset-bottom)); background: var(--bg); padding: 6px 0; }
 form.say textarea { flex: 1; }
@@ -216,7 +219,7 @@ form.say textarea { flex: 1; }
 .answers .score { font-weight: 700; margin-right: 6px; }
 .answers li.full .score { color: var(--accent); }
 .answers li.none .score { color: var(--warn); }
-.answers .yours { background: var(--soft); border-radius: 8px; padding: 6px 10px; white-space: pre-wrap; }
+.answers .yours { max-width: none; background: var(--field); border-radius: 8px; padding: 6px 10px; white-space: pre-wrap; }
 section.next .label.warn { color: var(--warn); }
 
 /* a sprint's tasks */
@@ -230,7 +233,7 @@ section.next .label.warn { color: var(--warn); }
 .sentence .clean { font-weight: 550; }
 .sentence mark { background: var(--ok-soft); color: var(--ok); border-radius: 5px; padding: 1px 4px; }
 .sentence .why { font-size: .9rem; color: var(--muted); }
-video, img.book { width: 100%; border-radius: 10px; margin: 8px 0; background: var(--soft); }
+video, img.book { width: 100%; border-radius: 10px; margin: 8px 0; background: var(--field); }
 .mono { font: .8rem/1.5 ui-monospace, monospace; }
 .next form.stack { margin-top: 12px; }
 form.grow input[name="name"] { flex: 1; }
@@ -238,7 +241,6 @@ form.grow input[name="name"] { flex: 1; }
 .q label.check input { flex: none; }
 
 /* the news quiz: video on the left and staying put, questions on the right; one under the other on a phone */
-main.wide { max-width: 1180px; }
 .watch { display: grid; gap: 20px; }
 .watch > section { margin: 0; align-self: start; }
 .quiz { display: grid; gap: 18px; min-width: 0; }
@@ -250,28 +252,54 @@ main.wide { max-width: 1180px; }
 .quiz .n { font-size: .8rem; font-weight: 600; color: var(--accent); display: block; margin-bottom: 2px; }
 .quiz .ask { font-size: 1.08rem; font-weight: 600; margin: 0; }
 .quiz .check { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; cursor: pointer; }
-.quiz .check:hover { background: var(--bg); }
+.quiz .check:hover { background: var(--field); }
 .quiz .check:has(input:checked) { background: var(--soft); border-color: var(--accent); }
-.quiz .q textarea { background: var(--bg); }
 .badge { display: inline-block; font-size: .85rem; font-weight: 600; border-radius: 99px; padding: 3px 12px; white-space: nowrap; }
 .badge.yes { color: var(--ok); background: var(--ok-soft); }
 .badge.no { color: var(--warn); background: var(--warn-soft); }
 .result header { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
 .result p { margin: 0; }
-.option { border-radius: 10px; padding: 9px 14px; border: 1px solid var(--line); }
+.option { max-width: none; border-radius: 10px; padding: 9px 14px; border: 1px solid var(--line); }
 .option.right { background: var(--ok-soft); border-color: transparent; }
 .option.wrong { background: var(--warn-soft); border-color: transparent; }
 .result .part { font-size: .8rem; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
 .result .german { background: var(--bg); border-radius: 10px; padding: 6px 14px; }
-.result .hint { background: var(--warn-soft); border-radius: 10px; padding: 10px 14px; }
+.result .hint { max-width: none; background: var(--warn-soft); border-radius: 10px; padding: 10px 14px; }
 .quote { color: var(--muted); border-left: 3px solid var(--line); padding-left: 12px; font-size: .92rem; }
+
+/* A desktop: the whole width. Two columns, what to do now beside the rest; a phone has them one under the other. */
 @media (min-width: 900px) {
+  main { padding: 84px 32px 48px; }
+  .cols { display: grid; gap: 28px; align-items: start; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+  .cols.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .cols.lead { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
+  .cols > div { min-width: 0; }
+  .cols > .stay { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; }
+  section.next { padding: 22px 24px 20px; }
+
+  /* the second column's sections are panels, so the lists in them need no box of their own */
+  .side > section:not(.next) { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; }
+  .side > section:not(.next) .label { margin: 0; }
+  .side > section:not(.next) .label + *, .side > section:not(.next) details > .label + * { margin-top: 10px; }
+  .side .list { background: none; border: 0; }
+  .side .list > .row { padding: 9px 0; }
+  .side .list:last-child { margin-bottom: -6px; }
+  .plan fieldset { background: var(--bg); }
+
   .watch { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
   .watch > section { position: sticky; top: 76px; }
+  .stack > .btn { justify-self: start; }
+  .pages, .test, .results, .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px; align-items: start; }
+  .pages > section { margin: 0; }
+  .test { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .test > :not(.q), .fields > .btn, .results > :last-child { grid-column: 1 / -1; }
+
   /* the tabs go to the top, like idle-code's */
-  nav.tabs { inset: 0 0 auto 0; border-top: 0; border-bottom: 1px solid var(--line); gap: 4px; padding: 8px; }
+  nav.tabs {
+    inset: 0 0 auto 0; border-top: 0; border-bottom: 1px solid var(--line); gap: 4px; justify-content: flex-start;
+    padding: 8px max(32px, (100% - var(--page)) / 2 + 32px);
+  }
   nav.tabs a { flex: none; padding: 6px 16px; border-radius: 8px; font-size: .95rem; }
   nav.tabs a[aria-current="page"] { background: var(--soft); }
-  main { padding-top: 84px; padding-bottom: 48px; }
   form.say { bottom: 0; }
 }

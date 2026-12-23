@@ -11,6 +11,8 @@
 </header>
 
 {% set todo = day.todo %}
+<div class="cols">
+<div>
 {% if not day.planned and not todo %}
   <section class="next">
     <p class="label">Next</p>
@@ -84,9 +86,11 @@
   </section>
 {% endif %}
 
+</div>
+<div class="side">
 {% if day.done %}
   <section>
-    <details>
+    <details data-wide>
       <summary class="label">✓ {{ day.done|length }} done today</summary>
       <ul class="list">
         {% for it in day.done %}
@@ -104,7 +108,7 @@
 
 {% if goals %}
   <section>
-    <details>
+    <details data-wide>
       <summary class="label">Log something else</summary>
       <form method="post" action="/log" class="stack">
         <label>Goal
@@ -125,4 +129,6 @@
     <p class="muted">No goals yet. <a href="/goals">Add your first goal →</a></p>
   </section>
 {% endif %}
+</div>
+</div>
 {% endblock %}

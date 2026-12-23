@@ -3,6 +3,8 @@
 {% block body %}
 <header class="day"><h1>Goals</h1></header>
 
+<div class="{{ 'cols' if goals }}">
+<div>
 {% if goals %}
 <section>
   <ul class="list">
@@ -26,8 +28,10 @@
 </section>
 {% endif %}
 
+</div>
+<div class="side">
 <section>
-  <details {% if not goals %}open{% endif %}>
+  <details data-wide {% if not goals %}open{% endif %}>
     <summary class="label">Add a target</summary>
     <p class="muted small">Something you count each week: gym 3 times, music 2 hours.</p>
     {% with g=None %}{% include "_goal_form.html" %}{% endwith %}
@@ -58,4 +62,6 @@
     </form>
   </details>
 </section>
+</div>
+</div>
 {% endblock %}

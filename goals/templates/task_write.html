@@ -10,7 +10,7 @@
 
 {% macro side_question() %}
   <section>
-    <details {% if w.asked %}open{% endif %}>
+    <details data-wide {% if w.asked %}open{% endif %}>
       <summary class="label">Ask something</summary>
       {% if w.asked %}<p class="small muted">{{ w.asked.q }}</p><div class="md card">{{ w.asked.a }}</div>{% endif %}
       <form method="post" action="/items/{{ it.id }}/task/ask" class="inline grow"><input name="text" required aria-label="Question" placeholder="How do I…?"><button class="btn">Ask</button></form>
@@ -36,6 +36,8 @@
 
 {% elif it.state == 'todo' and w.step == 'lines' %}
   {% set line = w.lines[w.i] %}
+<div class="cols">
+<div>
   {% if w.i %}
     {% set last = w.lines[w.i - 1] %}
     <section>
@@ -55,10 +57,16 @@
     </form>
     <form method="post" action="/items/{{ it.id }}/task/show" class="inline" data-wait="…"><input type="hidden" name="i" value="{{ w.i }}"><button class="link">Show the answer</button></form>
   </section>
+</div>
+<div class="side">
   {{ side_question() }}
+</div>
+</div>
 
 {% elif it.state == 'todo' and w.step == 'memory' %}
   {% set last = w.lines[-1] %}
+<div class="cols">
+<div>
   <section>
     <p class="{{ 'ok' if last.right else 'fixed' }}">{{ last.de }}</p>
     {% if last.why %}<p class="small muted">{{ last.why }}</p>{% endif %}
@@ -73,15 +81,25 @@
     </form>
     <details><summary class="small muted">Stuck? Show the English</summary><ol>{% for x in w.lines %}<li>{{ x.en }}</li>{% endfor %}</ol></details>
   </section>
+</div>
+<div class="side">
   {{ side_question() }}
+</div>
+</div>
 
 {% elif w.final %}
+<div class="cols">
+<div>
   <section>
     <p class="label">{{ w.final|selectattr('right')|list|length }} of {{ w.final|length }} right</p>
     <div class="card">{{ checked(w.final) }}</div>
     {% if w.missing %}<p class="small muted">Left out:</p><ul>{% for s in w.missing %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
   </section>
+</div>
+<div class="side">
   {{ task_done(job, note) }}
+</div>
+</div>
 {% else %}
   {{ task_done(job, note, False) }}
 {% endif %}

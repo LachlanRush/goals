@@ -47,6 +47,8 @@
 
 {% else %}
   {% set pct = (t.score * 100)|round|int %}
+<div class="cols lead">
+<div class="stay">
   <section class="next">
     <p class="label {{ 'warn' if t.kind in ('block', 'stage') and not t.passed }}">{{ 'Result' if t.kind in ('diagnostic', 'sprint') else 'Passed' if t.passed else 'Not yet: ' ~ (PASS * 100)|int ~ '% passes' }}</p>
     <h2>{{ pct }}%</h2>
@@ -62,6 +64,8 @@
     {% endif %}
   </section>
 
+</div>
+<div>
   <section>
     <p class="label">Each question</p>
     <ol class="list answers">
@@ -77,5 +81,7 @@
       {% endfor %}
     </ol>
   </section>
+</div>
+</div>
 {% endif %}
 {% endblock %}
