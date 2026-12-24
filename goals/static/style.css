@@ -318,12 +318,14 @@ form.grow input[name="name"] { flex: 1; }
   position: absolute; left: 56px; right: 0; top: calc(var(--at) / var(--len) * 100% + 1px); height: calc(var(--room) / var(--len) * 100% - 2px); overflow: hidden;
 }
 .block {
-  display: flex; align-items: flex-start; gap: 10px; padding: 0 5px 0 10px; font-size: .88rem; line-height: 22px;
+  display: flex; align-items: center; gap: 10px; padding: 0 8px 0 12px; font-size: .88rem; line-height: 22px;
   background: var(--soft); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-left: 4px solid var(--accent); border-radius: 7px;
 }
 
-.block > form.do { height: 22px; align-items: center; }
-.block > .begin { line-height: 20px; margin-top: 1px; }
+.block > * { position: relative; z-index: 2; }   /* over the line for now */
+.block .grab { flex-wrap: nowrap; }
+.block input { width: 16px; height: 16px; }
+.block > .begin { line-height: 20px; }
 .block.done { opacity: .5; cursor: default; border-left-color: var(--line); }
 .block.on { outline: 2px solid var(--accent); outline-offset: -1px; }
 .chip:has(.grab:focus-visible), .block:has(.grab:focus-visible) { outline: 2px solid var(--ink); outline-offset: 1px; }

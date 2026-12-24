@@ -69,7 +69,7 @@ def mins_input(n: int) -> str:
 
 
 def mins_short(n: int) -> str:
-    """For the week's narrow columns: 75 -> '1h15', 60 -> '1h', 45 -> '45m'."""
+    """On tokens: 75 -> '1h15', 60 -> '1h', 45 -> '45m'."""
     return mins_input(n) if n >= 60 else f"{n}m"
 
 

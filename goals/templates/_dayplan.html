@@ -24,7 +24,7 @@
         {{ box(t) }}
         <button type="button" class="grab" {% if t.done %}disabled{% endif %} aria-label="{{ t.title }}: put it in the next free gap">
           <span class="name">{{ t.title }}</span>
-          <span class="when">{{ amount_text('minutes', t.minutes) }}</span>
+          <span class="when">{{ mins_short(t.minutes) }}</span>
         </button>
         {{ start(t) }}
       </div>
@@ -42,7 +42,7 @@
           {{ box(b) }}
           <button type="button" class="grab" {% if b.done %}disabled{% endif %} aria-label="{{ b.title }}, {{ b.start|clock }}, {{ amount_text('minutes', b.minutes) }}">
             <span class="name">{{ b.title }}</span>
-            <span class="when">{{ b.start|clock }} · {{ amount_text('minutes', b.minutes) }}</span>
+            <span class="when">{{ b.start|clock }} · {{ mins_short(b.minutes) }}</span>
           </button>
           {{ start(b) }}
         </div>

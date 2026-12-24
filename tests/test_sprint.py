@@ -123,7 +123,7 @@ def test_today_and_page(client, german, now):   # noqa: F811
     c, gid = german
     page = client.get("/").text
     assert "Plan the week" not in page
-    assert page.count('class="chip"') == 1 and "1 h 15 min" in page     # the day's tasks are one thing to do
+    assert page.count('class="chip"') == 1 and "1h15" in page     # the day's tasks are one thing to do
     page = client.get(f"/run/{gid}").text
     assert page.index("Flashcards") < page.index("Tables") < page.index("Paragraph") < page.index("Tagesschau")
     client.get("/")
@@ -165,12 +165,12 @@ def test_goals_beside_a_sprint(client, german):   # noqa: F811
 def test_run(client, german, now):   # noqa: F811
     c, gid = german
     page = slot(client, TUE, gid, "place", "run", 10 * 60).text
-    assert page.count('class="block"') == 1 and "10 am · 1 h 15 min" in page and 'class="chip' not in page
+    assert page.count('class="block"') == 1 and "10 am · 1h15" in page and 'class="chip' not in page
     first = item(c, "cards")["id"]
     assert str(client.get(f"/run/{gid}").url).endswith(f"/items/{first}")
     r = client.post(f"/items/{first}/done", data={"amount": "10", "to": f"/run/{gid}"})
     assert str(r.url).endswith(f"/items/{item(c, 'page')['id']}")      # on to the next one
-    assert "1 h 5 min" in client.get("/").text and "Carry on" in client.get("/").text
+    assert "1h05" in client.get("/").text and "Carry on" in client.get("/").text
     client.post(f"/items/{item(c, 'page')['id']}/later")               # skipped: not in the run any more
     assert [s["task"] for s in sprint.run(c, gid, TUE)] == ["cards", "write", "news"]
     sprint._finish(c, item(c, "news"), TUE)
@@ -275,7 +275,7 @@ def test_final_test_and_carrying_on(client, german, now):   # noqa: F811
     assert t["kind"] == "sprint" and t["date"] == "2026-12-28"
     now["d"] = date(2026, 12, 28)
     page = client.get("/").text
-    assert "German: final test" in page and "1 h 15 min" not in page
+    assert "German: final test" in page and "1h15" not in page
     client.post(f"/tests/{t['id']}/start")
     page = client.post(f"/tests/{t['id']}/submit", data={"a0": "x"}).text
     assert "100%" in page and "Ready for B1." in page and "What's next" in html.unescape(page)
