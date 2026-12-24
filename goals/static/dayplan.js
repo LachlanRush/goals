@@ -7,7 +7,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const find = key => key && plan().querySelector(`.block[data-goal="${key.goal}"][data-task="${key.task}"]`);
   const key = el => ({ goal: el.dataset.goal, task: el.dataset.task });
   const clock = m => `${(Math.floor(m / 60) + 11) % 12 + 1}${m % 60 ? ":" + String(m % 60).padStart(2, "0") : ""} ${m < 720 ? "am" : "pm"}`;
-  const px = () => parseFloat(getComputedStyle(plan()).getPropertyValue("--m"));
+  const px = () => plan().querySelector(".grid").offsetHeight / (plan().dataset.close - plan().dataset.open);   // a minute
   const say = (text, problem) => {
     const p = plan().querySelector(".says");
     p.textContent = text;

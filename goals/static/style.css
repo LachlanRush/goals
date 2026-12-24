@@ -288,8 +288,9 @@ form.grow input[name="name"] { flex: 1; }
 /* today, which is the day plan: what has no time yet, and the hours. Its length is the hours', and the page scrolls. */
 .time { font-size: .85rem; color: var(--accent); font-weight: 600; min-width: 4.6em; }
 .time.muted { color: var(--muted); font-weight: 400; }
-.dayplan { --m: .8px; margin: 0; }
-.hours { margin-top: 18px; }
+/* The hours fill what's left of the screen; --m is the least a minute takes. */
+.dayplan { --m: .75px; margin: 0; display: flex; flex-direction: column; min-height: calc(100dvh - 128px); }
+.hours { margin-top: 18px; flex: 1; display: grid; }
 .dayplan .head { margin-bottom: 14px; }
 .plan-days a { padding: 5px 14px; font-size: .9rem; }
 .chip, .block { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -312,11 +313,11 @@ form.grow input[name="name"] { flex: 1; }
 .says.problem { color: var(--warn); }
 .says:empty { display: none; }
 
-.grid { position: relative; height: calc(var(--len) * var(--m)); margin: 10px 0; }
-.hour { position: absolute; top: calc(var(--at) * var(--m)); left: 0; right: 0; font-size: .75rem; line-height: 0; color: var(--muted); }
+.grid { position: relative; min-height: calc(var(--len) * var(--m)); margin: 10px 0; }
+.hour { position: absolute; top: calc(var(--at) / var(--len) * 100%); left: 0; right: 0; font-size: .75rem; line-height: 0; color: var(--muted); }
 .hour::after { content: ""; position: absolute; left: 50px; right: 0; border-top: 1px solid var(--line); }
 .block, .drop {
-  position: absolute; left: 56px; right: 0; top: calc(var(--at) * var(--m) + 1px); height: calc(var(--room) * var(--m) - 2px); overflow: hidden;
+  position: absolute; left: 56px; right: 0; top: calc(var(--at) / var(--len) * 100% + 1px); height: calc(var(--room) / var(--len) * 100% - 2px); overflow: hidden;
 }
 .block {
   display: flex; align-items: flex-start; gap: 10px; padding: 0 5px 0 10px; font-size: .88rem; line-height: 22px;
@@ -329,7 +330,7 @@ form.grow input[name="name"] { flex: 1; }
 .block.on { outline: 2px solid var(--accent); outline-offset: -1px; }
 .chip:has(.grab:focus-visible), .block:has(.grab:focus-visible) { outline: 2px solid var(--ink); outline-offset: 1px; }
 .drop { z-index: 2; border: 2px dashed var(--accent); border-radius: 7px; background: color-mix(in srgb, var(--accent) 18%, transparent); font-size: .8rem; font-weight: 600; padding: 0 8px; pointer-events: none; }
-.line { position: absolute; z-index: 1; left: 48px; right: 0; top: calc(var(--at) * var(--m)); border-top: 2px solid var(--warn); pointer-events: none; }
+.line { position: absolute; z-index: 1; left: 48px; right: 0; top: calc(var(--at) / var(--len) * 100%); border-top: 2px solid var(--warn); pointer-events: none; }
 .lifted { opacity: .35; }
 .ghost { position: fixed; top: 0; left: 0; z-index: 10; pointer-events: none; margin: 0; opacity: .92; box-shadow: var(--shadow); width: max-content; max-width: 240px; }
 .tray.over { outline: 2px dashed var(--line); outline-offset: 4px; border-radius: 6px; min-height: 48px; }
@@ -400,7 +401,7 @@ form.grow input[name="name"] { flex: 1; }
   .sheet > section:not(.next) > details > summary.label { min-height: 56px; }
 
   /* today: goals to place above the hours; a tapped block's buttons just above the tabs */
-  .dayplan { --m: .85px; }
+  .dayplan { --m: .85px; min-height: calc(100dvh - 100px - env(safe-area-inset-bottom)); }
   .dayplan .head { flex-wrap: nowrap; }
   .dayplan h1 { font-size: 1.45rem; white-space: nowrap; }
   .plan-days a { padding: 6px 11px; }
