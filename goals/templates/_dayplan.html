@@ -1,37 +1,53 @@
-{# The day plan: what isn't placed yet above, the hours below. dayplan.js drags, and swaps this in after each change. #}
-<section id="plan" class="dayplan" data-day="{{ plan.date.isoformat() }}" data-open="{{ OPEN }}" data-close="{{ CLOSE }}"{% if plan.date == today %} data-today{% endif %}>
-  <h2 class="label">Day plan</h2>
-  <nav class="plan-days" aria-label="Day to plan" style="--first: {{ plan_days[0].weekday() + 1 }}">
-    {% for d in plan_days %}
-      <a href="/?plan={{ d.isoformat() }}#plan" {% if d == plan.date %}aria-current="date"{% endif %}>
-        {{- 'Today' if loop.index0 == 0 else 'Tomorrow' if loop.index0 == 1 else DAY_NAMES[d.weekday()][:3] ~ ' ' ~ d.day -}}
-      </a>
-    {% endfor %}
-  </nav>
+{# Today is the day plan: a token for each thing to do, and the hours to drag them onto. A tick is all a token needs.
+   dayplan.js drags, and swaps this in after each change. #}
+{% set here = plan.date == today %}
+{% macro box(t) %}
+  {% if here and t.kind != 'test' %}
+    <form method="post" action="/tick" class="do"><input type="hidden" name="goal_id" value="{{ t.goal_id }}">
+      <label><input type="checkbox" name="on" value="1" aria-label="{{ t.title }} done" {% if t.done %}checked{% endif %} {% if t.fixed %}disabled{% endif %} onchange="this.form.submit()"></label></form>
+  {% endif %}
+{% endmacro %}
+{% macro start(t) %}
+  {% if here and t.kind != 'target' %}<a class="do begin" href="/run/{{ t.goal_id }}">{{ 'Look back' if t.done else 'Carry on' if t.begun else 'Start' }}</a>{% endif %}
+{% endmacro %}
+<section id="plan" class="dayplan" data-day="{{ plan.date.isoformat() }}" data-open="{{ OPEN }}" data-close="{{ CLOSE }}"{% if here %} data-today{% endif %}>
+  <header class="head">
+    <h1>{{ DAY_NAMES[plan.date.weekday()] }} <span class="muted">{{ plan.date.day }} {{ plan.date.strftime('%b') }}</span></h1>
+    <nav class="switch plan-days" aria-label="Day">
+      {% for d in plan_days %}<a href="/?plan={{ d.isoformat() }}" {% if d == plan.date %}aria-current="date"{% endif %}>{{ 'Today' if d == today else 'Tomorrow' }}</a>{% endfor %}
+    </nav>
+  </header>
 
   <div class="tray">
     {% for t in plan.tray %}
-      <button type="button" class="chip{{ ' tight' if t.tight }}" data-goal="{{ t.goal_id }}" data-task="{{ t.task }}" data-room="{{ t.room }}">
-        <span class="name">{{ t.title }}</span>
-        <span class="small">{{ amount_text('minutes', t.minutes) }}{% if t.week %} · {{ t.week }}{% endif %}</span>
-      </button>
-    {% else %}
-      <p class="muted small">{{ 'Everything has a time.' if plan.blocks else 'Nothing left to plan for this day.' }}</p>
+      <div class="chip{{ ' done' if t.done }}" data-goal="{{ t.goal_id }}" data-task="{{ t.task }}" data-room="{{ t.room }}">
+        {{ box(t) }}
+        <button type="button" class="grab" {% if t.done %}disabled{% endif %} aria-label="{{ t.title }}: put it in the next free gap">
+          <span class="name">{{ t.title }}</span>
+          <span class="when">{{ amount_text('minutes', t.minutes) }}</span>
+          {% if t.week %}<span class="when{{ ' tight' if t.tight }}">{{ t.week }}</span>{% endif %}
+        </button>
+        {{ start(t) }}
+      </div>
     {% endfor %}
+    <button type="button" class="plus" popovertarget="log" aria-label="Log something else">+</button>
   </div>
-  <p class="muted small hint">{% if plan.tray %}<span class="phone">Hold and drag</span><span class="desk">Drag</span> one to a time, or tap it for the next free gap.{% elif plan.blocks %}Tap a block to move it or take it off.{% endif %}</p>
   <p class="says{{ ' problem' if problem }}" role="status">{{ note }}</p>
 
-  <div class="hours" tabindex="-1">
+  <div class="hours">
     <div class="grid" style="--len: {{ CLOSE - OPEN }}">
       {% for m in range(OPEN, CLOSE + 1, 60) %}<span class="hour" style="--at: {{ m - OPEN }}">{{ m|clock }}</span>{% endfor %}
-      {% for b in plan.blocks %}
-        <button type="button" class="block{{ ' done' if b.done }}" style="--at: {{ b.start - OPEN }}; --room: {{ b.room }}"
-                data-goal="{{ b.goal_id }}" data-task="{{ b.task }}" data-room="{{ b.room }}" data-start="{{ b.start }}" {% if b.done %}disabled{% endif %}
-                aria-label="{{ b.title }}, {{ b.start|clock }}, {{ amount_text('minutes', b.minutes) }}{{ ', done' if b.done }}">
-          <span class="name">{{ '✓ ' if b.done }}{{ b.title }}</span>
-          <span class="when">{{ b.start|clock }} · {{ amount_text('minutes', b.minutes) }}</span>
-        </button>
+      {% for b in plan.blocks if b.start >= OPEN %}
+        <div class="block{{ ' done' if b.done }}" style="--at: {{ b.start - OPEN }}; --room: {{ b.room }}"
+             data-goal="{{ b.goal_id }}" data-task="{{ b.task }}" data-room="{{ b.room }}" data-start="{{ b.start }}">
+          {{ box(b) }}
+          <button type="button" class="grab" {% if b.done %}disabled{% endif %} aria-label="{{ b.title }}, {{ b.start|clock }}, {{ amount_text('minutes', b.minutes) }}">
+            <span class="name">{{ b.title }}</span>
+            <span class="when">{{ b.start|clock }} · {{ amount_text('minutes', b.minutes) }}</span>
+            {% if b.week %}<span class="when{{ ' tight' if b.tight }}">{{ b.week }}</span>{% endif %}
+          </button>
+          {{ start(b) }}
+        </div>
       {% endfor %}
       <span class="line" hidden></span>
     </div>
@@ -43,9 +59,4 @@
     <button type="button" class="btn" data-do="later">Later</button>
     <button type="button" class="btn" data-do="remove">Take off</button>
   </div>
-
-  <form method="post" action="/reminders/evening" class="evening">
-    <input type="hidden" name="to" value="/?plan={{ plan.date.isoformat() }}">
-    <label class="check small"><input type="checkbox" name="on" value="1" {% if evening %}checked{% endif %} onchange="this.form.submit()"> <span>Remind me at 8 pm if the next day is empty<span class="desk"> (phone app)</span></span></label>
-  </form>
 </section>

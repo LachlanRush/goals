@@ -123,8 +123,9 @@ def test_today_and_page(client, german, now):   # noqa: F811
     c, gid = german
     page = client.get("/").text
     assert "Plan the week" not in page
-    for t in ("flashcards", "grammar tables", "paragraph", "Tagesschau"):
-        assert f"German: {t}" in page
+    assert page.count('class="chip"') == 1 and "1 h 15 min" in page     # the day's tasks are one thing to do
+    page = client.get(f"/run/{gid}").text
+    assert page.index("Flashcards") < page.index("Tables") < page.index("Paragraph") < page.index("Tagesschau")
     client.get("/")
     assert c.execute("SELECT COUNT(*) FROM items").fetchone()[0] == 4
     it = item(c, "page")
@@ -151,30 +152,39 @@ def test_goals_beside_a_sprint(client, german):   # noqa: F811
     c, gid = german
     client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3", "days": ["tue"]})
     page = client.get("/").text
-    assert "German: paragraph" in page and "Plan the week" not in page
+    assert "German" in page and "Gym" in page and "Plan the week" not in page
     assert f"in_{gid}" not in client.get("/week").text
     client.post("/week", data={"start": "2026-12-21", "in_2": "1", "amount_2": "2", f"in_{gid}": "1"})
     assert core.week_amount(c, gid, TUE - timedelta(days=1)) is None
     page = slot(client, TUE, 2).text
-    assert "0 of 2 this week" in page and "German: paragraph" in page
+    assert "0 of 2" in page and "German" in page
 
 
-def test_sprint_tasks_on_the_plan(client, german, now):   # noqa: F811
+def test_run(client, german, now):   # noqa: F811
     c, gid = german
-    slot(client, TUE, gid, "place", "news", 17 * 60)
-    page = slot(client, TUE, gid, "place", "write", 10 * 60).text
-    order = [i["task"] for i in core.day(c, TUE)["todo"]]
-    assert order == ["write", "news", "cards", "page"] and "Next · 10 am" in page   # timed ones first, in order
+    page = slot(client, TUE, gid, "place", "run", 10 * 60).text
+    assert page.count('class="block"') == 1 and "10 am · 1 h 15 min" in page and 'class="chip' not in page
+    first = item(c, "cards")["id"]
+    assert str(client.get(f"/run/{gid}").url).endswith(f"/items/{first}")
+    r = client.post(f"/items/{first}/done", data={"amount": "10", "to": f"/run/{gid}"})
+    assert str(r.url).endswith(f"/items/{item(c, 'page')['id']}")      # on to the next one
+    assert "1 h 5 min" in client.get("/").text and "Carry on" in client.get("/").text
+    client.post(f"/items/{item(c, 'page')['id']}/later")               # skipped: not in the run any more
+    assert [s["task"] for s in sprint.run(c, gid, TUE)] == ["cards", "write", "news"]
+    sprint._finish(c, item(c, "news"), TUE)
+    client.post("/tick", data={"goal_id": gid, "on": "1"})
+    assert all(s["done"] for s in sprint.run(c, gid, TUE))
+    client.post("/tick", data={"goal_id": gid})
+    assert [s["task"] for s in sprint.run(c, gid, TUE) if s["done"]] == ["news"]   # work done in the app stays done
     wed, light = TUE + timedelta(days=1), date(2026, 12, 24)
-    assert [t["task"] for t in dayplan.view(c, wed, TUE)["tray"]] == ["cards", "page", "write", "news"]
-    assert [t["task"] for t in dayplan.view(c, light, TUE)["tray"]] == ["cards", "news"]
-    slot(client, wed, gid, "place", "write", 9 * 60)
+    (t,) = dayplan.view(c, wed, TUE)["tray"]
+    assert (t["task"], t["minutes"]) == ("run", 75)
+    assert dayplan.view(c, light, TUE)["tray"][0]["minutes"] == 25     # a light day: cards and news
+    slot(client, wed, gid, "place", "run", 9 * 60)
     assert item(c, "write", wed) is None                              # only made on its day
     now["d"] = wed
     client.get("/")
-    assert core.day(c, wed)["todo"][0]["task"] == "write"
-    client.post(f"/items/{item(c, 'write', wed)['id']}/later")
-    assert dayplan.view(c, wed, wed)["blocks"] == [] and item(c, "write", wed)["state"] == "moved"
+    assert dayplan.view(c, wed, wed)["blocks"][0]["start"] == 540
 
 
 def test_paragraph(client, german, model):   # noqa: F811
@@ -263,7 +273,7 @@ def test_final_test_and_carrying_on(client, german, now):   # noqa: F811
     assert t["kind"] == "sprint" and t["date"] == "2026-12-28"
     now["d"] = date(2026, 12, 28)
     page = client.get("/").text
-    assert "German: final test" in page and "German: paragraph" not in page
+    assert "German: final test" in page and "1 h 15 min" not in page
     client.post(f"/tests/{t['id']}/start")
     page = client.post(f"/tests/{t['id']}/submit", data={"a0": "x"}).text
     assert "100%" in page and "Ready for B1." in page and "What's next" in html.unescape(page)

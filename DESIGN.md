@@ -5,8 +5,8 @@ teaching (German, career prep). Designed 2026-12-19. How a learning goal is set 
 
 ## What it is
 
-- **One page a day.** The next item is shown big, the rest of today is a short list under it, done items fold away.
-  A strip of seven dots shows the week. No other dashboards in the first version.
+- **One page a day, about today.** A token for each thing to do, with how long it takes and a box to tick, above the hours.
+  No past days and no later ones but tomorrow. Nothing on it that wasn't asked for: no hints, no extra settings.
 - **Amounts are weekly, days are planned one at a time.** Each week has a handful of countable goals ("Gym ×3", "German
   5 hrs", "2 writing pieces"). The day plan, the night before or that morning, says which of them today has, and when.
 - **Goals are things you add in the app, not things built into it.** German, career, gym and music are data.
@@ -31,25 +31,27 @@ teaching (German, career prep). Designed 2026-12-19. How a learning goal is set 
 
 ## The day plan
 
-Beside today's list (on a phone, instead of it: Today has a switch), `dayplan.py` and `static/dayplan.js`:
+The Today page (`dayplan.py`, `static/dayplan.js`):
 
-- The hours from 8 am to 8 pm, with what isn't placed above them: goals whose week isn't met, a sprint's tasks, tests.
-  Drag one to a time (hold first, by touch), or tap it for the next free gap. Today's list follows that order.
+- **Tokens**: goals whose week isn't met, a sprint's run and tests. Each has a name, how long it takes, "0 of 3" if it's
+  done several times a week (yellow when every day left is needed) and a tick box; what's done in the app also has Start.
+  The + logs something else. Ticking is all that's needed; a time is optional.
+- **The hours**, 8 am to 8 pm. Drag a token to a time (hold first, by touch), or tap it for the next free gap. Today's start
+  at the current hour, or earlier if something there is still to do.
 - A block is as long as the goal says one takes ("How long one takes"; an hour until it's set). It can be moved or taken
   off, not resized. One put on another moves what's after it down; if that would pass 8 pm, it isn't placed.
-- It's only a plan: progress is what's ticked off, whenever that was, and a time gone by is no fault. Things can be done
-  without a time too.
-- Any day to the end of next week can be planned. In the evening it opens on tomorrow.
+- It's only a plan: progress is what's ticked off, whenever that was, and a time gone by is no fault.
+- Today and tomorrow can be planned.
 - **Reminders** are the phone app's own alarms (`android/…/Reminders.kt`), so nothing goes through a push service: one
-  when each block starts, and one at 8 pm if the next day is empty (can be turned off). The app fetches
-  `/reminders.json` when Today opens or the plan changes, and about every 15 minutes for plans made on the PC.
+  when each block starts. The app fetches `/reminders.json` when Today opens or the plan changes, and about every 15
+  minutes for plans made on the PC.
 
 ## Phone and desktop
 
 The same pages, laid out differently on purpose (the two blocks at the end of `static/style.css`, split at 900px):
 
-- **A phone** shows one thing at a time: the list or the day plan, which fills the screen so only its hours scroll. Tabs are at
-  the bottom. What's only sometimes needed (log something else, add a goal, finish a session) is a sheet from the bottom:
+- **A phone** has one column and shows one thing at a time. Tabs are at the bottom. What's only sometimes needed (log
+  something else, add a goal, finish a session) is a sheet from the bottom:
   `.sheet`, a native popover. Sessions, tasks and tests (`focus` on the body) hide the tabs and keep the way back at the top.
 - **A desktop** uses the width: two columns, tabs at the top. A sheet that's also `.side` is simply the second column there.
 - `.phone` and `.desk` mark what only one of them shows.
@@ -97,6 +99,7 @@ For going back over known material by a fixed date. No setup chat, no blocks, no
 groups of related material, weakest first, each with its number of days, typed on the goal page. `sprint.py` works
 out each day from it and what's been done:
 
+- A day is one run: Today has it once, and its tasks follow each other (`/run/{goal}` opens the next). Each can be skipped.
 - A missed day isn't carried over; the days left are planned again. If they run out, groups get fewer days and
   the last ones drop off. Spare days before the test mix all the groups. Light days have only the short daily tasks.
 - **Tables**: write a grammar table on paper from memory, check it against the page's picture, tick what was wrong.

@@ -5,7 +5,7 @@
 {% block page %}focus{% endblock %}
 {% block body %}
 {% set e = w.episode %}
-{{ task_head(it, 'In Einfacher Sprache, ' ~ (e.date|nice_date) if e else '') }}
+{{ task_head(it, name, steps, 'In Einfacher Sprache, ' ~ (e.date|nice_date) if e else '') }}
 {% if it.state == 'todo' %}{{ task_error(w) }}{% endif %}
 
 {% if it.state == 'todo' and w.none %}
@@ -76,8 +76,8 @@
     <section class="result" lang="de"><details><summary class="label">Der ganze Text</summary>{% for s in w.stories %}<p class="small">{{ s }}</p>{% endfor %}</details></section>
   </div>
   <br>
-  {{ task_done(job, note) }}
+  {{ task_done(job, note, after) }}
 {% else %}
-  {{ task_done(job, note, False) }}
+  {{ task_done(job, note, after, False) }}
 {% endif %}
 {% endblock %}

@@ -1,112 +1,9 @@
 {% extends "base.html" %}
-{% from "_macros.html" import week_count, done_form, sheet_head %}
+{% from "_macros.html" import sheet_head %}
 {% block head %}<script src="/static/dayplan.js?v={{ DAYPLAN }}" defer></script>{% endblock %}
-{% block page %}{{ 'planning' if planning }}{% endblock %}
 {% block body %}
-<header class="day head today">
-  <h1>{{ DAY_NAMES[today.weekday()] }} <span class="muted">{{ today.day }} {{ today.strftime('%b') }}</span></h1>
-  <ol class="strip" aria-label="This week">
-    {% for s in strip %}
-      <li class="dot {{ s.state }}" title="{{ s.key|capitalize }}: {{ s.done }} of {{ s.total }} done"><span>{{ s.key[0]|upper }}</span></li>
-    {% endfor %}
-  </ol>
-  {% if goals %}<button type="button" class="btn" popovertarget="log">+ Log</button>{% endif %}
-</header>
 {% if goals %}
-<nav class="switch phone" aria-label="Show">
-  <a href="/" data-view="list" {% if not planning %}aria-current="true"{% endif %}>To do</a>
-  <a href="/?plan={{ plan.date.isoformat() }}" data-view="plan" {% if planning %}aria-current="true"{% endif %}>Day plan</a>
-</nav>
-{% endif %}
-
-{% set todo = day.todo %}
-{% set timed = todo|rejectattr('start', 'none')|list %}
-{% macro to_plan() %}<a class="btn phone" href="/?plan={{ plan.date.isoformat() }}" data-view="plan">{{ 'Plan today' if plan.date == today else 'Plan tomorrow' if (plan.date - today).days == 1 else 'Day plan' }} →</a>{% endmacro %}
-<div class="planned">
-<div id="now">
-{% if todo %}
-  {% set it = todo[0] %}
-  <section class="next">
-    <p class="label">Next{% if it.start is not none %} · {{ it.start|clock }}{% endif %}</p>
-    <h2>{{ it.title }}</h2>
-    {% if it.test_id %}<p>Closed book: no notes, no looking things up. Feedback straight after.</p>
-    {% elif it.focus %}<p>{{ it.focus }}</p>{% endif %}
-    {% if it.detail %}<p>{{ it.detail }}</p>{% endif %}
-    <p class="muted">{{ week_count(it) }}</p>
-    <div class="actions">
-      {{ done_form(it, big=True) }}
-      {% if not it.test_id %}<form method="post" action="/items/{{ it.id }}/later" class="inline"><button class="link">Not today</button></form>{% endif %}
-    </div>
-  </section>
-{% elif day.done %}
-  <section class="next quiet">
-    <h2>All done for today</h2>
-    <p class="muted">{{ day.done|length }} thing{{ 's' if day.done|length != 1 }} ticked off.</p>
-    {{ to_plan() }}
-  </section>
-{% elif goals %}
-  <section class="next quiet">
-    <h2>Nothing on today yet</h2>
-    <p class="muted">Put a goal on the day plan and it shows up here.</p>
-    {{ to_plan() }}
-  </section>
-{% endif %}
-
-{% if todo|length > 1 %}
-  <section>
-    <p class="label">Later today</p>
-    <ul class="list">
-      {% for it in todo[1:] %}
-        <li>
-          <details>
-            <summary>
-              {% if it.start is not none %}<span class="time">{{ it.start|clock }}</span>{% elif timed %}<span class="time muted">Any time</span>{% endif %}
-              <span class="what"><span class="title">{{ it.title }}</span>{% if it.week %}<span class="muted small">{{ week_count(it) }}</span>{% endif %}</span>
-            </summary>
-            {% if it.focus and not it.test_id %}<p>{{ it.focus }}</p>{% endif %}
-            {% if it.detail %}<p>{{ it.detail }}</p>{% endif %}
-            <div class="actions">
-              {{ done_form(it) }}
-              {% if not it.test_id %}<form method="post" action="/items/{{ it.id }}/later" class="inline"><button class="link">Not today</button></form>{% endif %}
-            </div>
-          </details>
-        </li>
-      {% endfor %}
-    </ul>
-  </section>
-{% endif %}
-</div>
-
-{% if goals %}{% include "_dayplan.html" %}{% endif %}
-
-<div class="rest">
-{% if day.done %}
-  <section>
-    <details>
-      <summary class="label">✓ {{ day.done|length }} done today</summary>
-      <ul class="list">
-        {% for it in day.done %}
-          <li class="row done">
-            <span class="title">{{ it.title }}</span>
-            {% if it.test_id %}<a class="small" href="/tests/{{ it.test_id }}">Results</a>
-            {% elif it.kind == 'learning' or (it.task and it.task != 'cards') %}<a class="small" href="/items/{{ it.id }}">{{ 'Session' if it.kind == 'learning' else 'Look back' }}</a>
-            {% else %}<form method="post" action="/items/{{ it.id }}/undo" class="inline"><button class="link">Undo</button></form>{% endif %}
-          </li>
-        {% endfor %}
-      </ul>
-    </details>
-  </section>
-{% endif %}
-
-{% if not goals %}
-  <section class="quiet">
-    <p class="muted">No goals yet. <a href="/goals">Add your first goal →</a></p>
-  </section>
-{% endif %}
-</div>
-</div>
-
-{% if goals %}
+{% include "_dayplan.html" %}
 <div class="sheet" id="log" popover>
   {{ sheet_head('log', 'Log something else') }}
   <form method="post" action="/log" class="stack">
@@ -122,5 +19,8 @@
     <button class="btn primary">Log it</button>
   </form>
 </div>
+{% else %}
+  <h1>{{ DAY_NAMES[today.weekday()] }} <span class="muted">{{ today.day }} {{ today.strftime('%b') }}</span></h1>
+  <p class="muted">No goals yet. <a href="/goals">Add your first goal →</a></p>
 {% endif %}
 {% endblock %}

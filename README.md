@@ -19,10 +19,8 @@ Tailscale address. `goals.lachlanrush.com` reaches it through the Cloudflare Tun
 - **Goals** (Goals tab): a *target* (Gym 3×, Music 2 h) or a *learning* goal (German), counted in times or minutes,
   with how long one takes and, if you like, its usual days.
 - **The week** (Week tab): how much of each goal. It carries on from week to week until changed.
-- **The day plan** (on Today): put goals at a time between 8 am and 8 pm, for today or a later day. The phone app reminds
-  you when each one starts.
-- **Today**: the next item big, the rest of today under it, in the plan's order. Done logs an entry. What isn't done that
-  day can be placed again. When a goal's week is met, it drops off.
+- **Today**: what there is to do, each with how long it takes and a box to tick. Drag them onto the day, today's or
+  tomorrow's, if you want a time for them; the phone app then reminds you. When a goal's week is met, it drops off.
 - **Sprints**: a few weeks of set daily tasks up to a final test (grammar tables, a paragraph line by line, a news quiz),
   for revising something by a date.
 - **Learning area**: tapping a learning item opens its session page, with the plan and weak points. The local model

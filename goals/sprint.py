@@ -1,5 +1,6 @@
 """A sprint (DESIGN.md "Sprints"): a few weeks of set daily tasks up to a test. The plan is groups of related material,
-weakest first, each with a number of days. A study day has up to four tasks, each an item on Today:
+weakest first, each with a number of days. A study day has up to four tasks. Each is an item, but Today and the day plan
+show them as one run, done one after the other:
 
 - cards: flashcards done elsewhere, ticked off here
 - page:  grammar tables written from memory on paper, then checked against the book page
@@ -22,6 +23,8 @@ from . import days as D
 
 MINUTES = {"cards": 10, "page": 15, "write": 35, "news": 15}
 NAMES = {"cards": "flashcards", "page": "grammar tables", "write": "paragraph", "news": "Tagesschau"}
+STEPS = {"cards": "Flashcards", "page": "Tables", "write": "Paragraph", "news": "Tagesschau"}   # in a run's order
+RUN = "run"              # the day's tasks together, as the day plan's `task`
 MIXED = "Mixed review"   # study days left over once every group has had its days
 REWRITE_EVERY = 6        # days between rewrites of an old text
 
@@ -162,6 +165,14 @@ def tasks_on(c: sqlite3.Connection, S: dict, d: date) -> list[str]:
     topic = schedule(c, S, d)[0]["topic"]
     return [task for task, on in (("cards", S["cards"]), ("page", topic and group(S, topic)["pages"]),
                                   ("write", topic and S["language"]), ("news", S["news"] and d.weekday() < 5)) if on]
+
+
+def run(c: sqlite3.Connection, goal_id: int, d: date) -> list[dict]:
+    """The day's tasks in order: [{id, task, name, detail, minutes, done}]. Ones put off aren't in it."""
+    rows = c.execute("SELECT * FROM items WHERE goal_id = ? AND date = ? AND task IS NOT NULL AND state IN ('todo', 'done')",
+                     (goal_id, d.isoformat())).fetchall()
+    return [{"id": r["id"], "task": r["task"], "name": STEPS[r["task"]], "detail": r["detail"], "minutes": MINUTES[r["task"]],
+             "done": r["state"] == "done"} for r in sorted(rows, key=lambda r: list(STEPS).index(r["task"]))]
 
 
 def ensure_items(c: sqlite3.Connection, today: date) -> None:

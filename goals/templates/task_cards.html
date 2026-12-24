@@ -1,7 +1,15 @@
 {% extends "base.html" %}
-{% from "_macros.html" import task_head, done_form %}
+{% from "_macros.html" import task_head, task_done %}
 {% block page %}focus{% endblock %}
 {% block body %}
-{{ task_head(it, it.detail) }}
-{% if it.state == 'todo' %}<section class="next">{{ done_form(it, big=True) }}</section>{% else %}<p><a href="/">Back to today</a></p>{% endif %}
+{{ task_head(it, name, steps, it.detail) }}
+{% if it.state == 'todo' %}
+  <section class="next">
+    <form method="post" action="/items/{{ it.id }}/done" class="inline">
+      <input type="hidden" name="to" value="{{ '/run/' ~ it.goal_id if after else '/' }}">
+      <input type="hidden" name="amount" value="{{ minutes }}">
+      <button class="btn primary">Done</button>
+    </form>
+  </section>
+{% else %}{{ task_done({}, None, after, False) }}{% endif %}
 {% endblock %}

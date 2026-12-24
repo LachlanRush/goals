@@ -105,22 +105,12 @@ def test_targets_and_week(client):
                                     "days": ALL})
     assert r.status_code == 200 and "Gym" in r.text
     page = client.get("/").text
-    assert "Nothing on today yet" in page and "0 of 3 · 7 days left" in page and "Plan the week" not in page
-    assert "0 of 3 this week" in slot(client, MON, 1).text
+    assert "0 of 3" in page and "Plan the week" not in page
+    assert 'class="block"' in slot(client, MON, 1).text
     c = db.connect()
     item = c.execute("SELECT id FROM items WHERE goal_id = 1 AND date = ?", (MON.isoformat(),)).fetchone()[0]
-    assert "1 done today" in client.post(f"/items/{item}/done", data={}).text
+    assert "checked" in client.post(f"/items/{item}/done", data={}).text
     assert "1 of 3" in client.get("/week").text
-
-
-def test_phone_shows_the_list_or_the_plan(client):
-    client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3", "days": ALL})
-    planning = '<body class="planning">'
-    assert planning not in client.get("/").text
-    assert planning in client.get(f"/?plan={MON.isoformat()}").text
-    # the evening reminder's switch goes back to the plan it's on
-    r = client.post("/reminders/evening", data={"on": "", "to": f"/?plan={MON.isoformat()}"})
-    assert planning in r.text and db.kv_get(db.connect(), "evening_reminder") == "off"
 
 
 def test_reordering_goals_stays_in_reordering(client):
@@ -181,8 +171,7 @@ def test_learning_goal_from_setup_to_second_block(client, fake, now):
 
     # placed on the day: German, with this week's learning goal
     assert core.week_amount(c, 1, MON) == 300
-    today = slot(client, MON, 1).text
-    assert "German" in today and "Dative after prepositions" in today
+    assert 'href="/run/1"' in slot(client, MON, 1).text
 
     # a session: the tutor starts, the learner answers, the reply streams back
     item = c.execute("SELECT id FROM items WHERE date = ?", (MON.isoformat(),)).fetchone()[0]
@@ -205,11 +194,11 @@ def test_learning_goal_from_setup_to_second_block(client, fake, now):
     assert t["date"] == "2026-12-25"
     now["d"] = date(2026, 12, 25)
     today = client.get("/").text
-    assert "German: block test" in today and f"/tests/{t['id']}" in today and "Not today" not in today
+    assert "German: block test" in today and str(client.get("/run/1").url).endswith(f"/tests/{t['id']}")
     client.post(f"/tests/{t['id']}/start")
     r = client.post(f"/tests/{t['id']}/submit", data={"a0": "x", "a1": "y"})
     assert "100%" in r.text and "Passed" in r.text and "On to word order." in r.text
-    assert "All done for today" in client.get("/").text        # the test counted as the day's session
+    assert "checked disabled" in client.get("/").text        # the test counted as the day's session
 
     # the next block, planned by Claude and applied
     b = ladder.current_block(c, 1)

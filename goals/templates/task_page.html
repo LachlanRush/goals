@@ -3,7 +3,7 @@
 {% block title %}{{ it.title }} · Goals{% endblock %}
 {% block page %}focus{% endblock %}
 {% block body %}
-{{ task_head(it, 'On paper, from memory. Then check it against the page in another colour, and redo only what was wrong.') }}
+{{ task_head(it, name, steps, 'On paper, from memory. Then check it against the page in another colour, and redo only what was wrong.') }}
 
 {% if it.state == 'todo' %}
   <form method="post" action="/items/{{ it.id }}/task/done" class="stack">
@@ -36,6 +36,6 @@
       <ul class="list">{% for m in w.missed %}<li class="row"><span class="title">{{ m.part }}</span><span class="muted small">{{ m.page }}</span></li>{% endfor %}</ul>
     </section>
   {% endif %}
-  {{ task_done({}, None, False) }}
+  {{ task_done({}, None, after, False) }}
 {% endif %}
 {% endblock %}

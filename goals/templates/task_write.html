@@ -6,7 +6,7 @@
 {% block body %}
 {% set L = S.language|capitalize %}
 {% set code = {'german': 'de', 'french': 'fr', 'spanish': 'es', 'italian': 'it'}.get(S.language, '') %}
-{{ task_head(it, it.detail) }}
+{{ task_head(it, name, steps, it.detail) }}
 {% if it.state == 'todo' %}{{ task_error(w) }}{% endif %}
 
 {% macro side_question() %}
@@ -98,10 +98,10 @@
   </section>
 </div>
 <div class="side">
-  {{ task_done(job, note) }}
+  {{ task_done(job, note, after) }}
 </div>
 </div>
 {% else %}
-  {{ task_done(job, note, False) }}
+  {{ task_done(job, note, after, False) }}
 {% endif %}
 {% endblock %}

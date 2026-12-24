@@ -1,5 +1,5 @@
-// The day plan: drag goals onto the hours, or tap. Every change goes to the server, whose page has the list and the plan
-// as they are now; both are swapped in, so nothing moves unless it was saved.
+// The day plan: drag goals onto the hours, or tap. Every change goes to the server, whose page has the plan as it is
+// now; that is swapped in, so nothing moves unless it was saved.
 document.addEventListener("DOMContentLoaded", () => {
   const plan = () => document.getElementById("plan");
   if (!plan()) return;
@@ -22,47 +22,21 @@ document.addEventListener("DOMContentLoaded", () => {
     const p = plan(), line = p.querySelector(".line"), t = new Date(), m = t.getHours() * 60 + t.getMinutes();
     line.hidden = !("today" in p.dataset) || m < +p.dataset.open || m > +p.dataset.close;
     line.style.setProperty("--at", m - p.dataset.open);
-    return line.hidden ? null : m;
-  }
-
-  function scrollTo(minute) {
-    plan().querySelector(".hours").scrollTop = Math.max(0, (minute - plan().dataset.open) * px() - 40);
   }
 
   function select(k) {
     const el = find(k), tools = plan().querySelector(".tools");
-    for (const b of plan().querySelectorAll(".block")) b.setAttribute("aria-pressed", b === el);
-    selected = el && !el.disabled ? k : null;
+    for (const b of plan().querySelectorAll(".block")) b.classList.toggle("on", b === el);
+    selected = el && !el.classList.contains("done") ? k : null;
     tools.hidden = !selected;
     if (selected) tools.querySelector(".name").textContent = `${el.querySelector(".name").textContent}, ${clock(+el.dataset.start)}`;
-  }
-
-  // The hours open at what's next: now, or the first block.
-  function open() {
-    const now = nowLine(), first = plan().querySelector(".block:not(.done)");
-    scrollTo(now ?? (first ? +first.dataset.start : +plan().dataset.open));
-    plan().querySelector(".plan-days [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
-  }
-
-  // A phone shows the list or the plan. A desktop has both, whichever this says.
-  function show(view) {
-    const planning = view === "plan";
-    document.body.classList.toggle("planning", planning);
-    for (const a of document.querySelectorAll(".switch a")) {
-      if (a.dataset.view === view) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
-    }
-    history.replaceState(null, "", planning ? "/?plan=" + plan().dataset.day : "/");
-    window.scrollTo(0, 0);
-    if (planning) open();
   }
 
   // --- saving ---
 
   function swap(html) {
-    const page = new DOMParser().parseFromString(html, "text/html"), top = plan().querySelector(".hours").scrollTop;
-    const sameDay = page.getElementById("plan")?.dataset.day === plan().dataset.day;
-    for (const id of ["now", "plan"]) document.getElementById(id).replaceWith(page.getElementById(id));
-    if (sameDay) { nowLine(); plan().querySelector(".hours").scrollTop = top; } else open();
+    plan().replaceWith(new DOMParser().parseFromString(html, "text/html").getElementById("plan"));
+    nowLine();
   }
 
   async function load(url, options) {
@@ -94,10 +68,7 @@ document.addEventListener("DOMContentLoaded", () => {
       select(k);
       plan().querySelector(`[data-do="${what}"]`).focus({ preventScroll: true });
     }
-    if (el) {
-      const box = plan().querySelector(".hours"), a = el.offsetTop, b = a + el.offsetHeight;
-      if (a < box.scrollTop || b > box.scrollTop + box.clientHeight) scrollTo(+el.dataset.start);
-    }
+    el?.scrollIntoView({ block: "nearest" });
   }
 
   function tap(el) {
@@ -107,25 +78,24 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.addEventListener("click", e => {
     if (dragged) { dragged = false; e.preventDefault(); return; }
-    const view = e.target.closest?.("a[data-view]");
-    if (view && !e.ctrlKey && !e.metaKey) { e.preventDefault(); show(view.dataset.view); return; }
+    if (e.target.closest?.("#plan .do")) return;   // the tick box, or Start
     const at = s => e.target.closest?.("#plan " + s);
     const thing = at(".chip, #plan .block"), tool = at("[data-do]"), day = at(".plan-days a");
-    if (thing) tap(thing);
+    if (thing) { if (!thing.matches(".done")) tap(thing); }
     else if (tool && selected) change(selected, tool.dataset.do);
     else if (day && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       const url = day.href;
-      load(url).then(ok => { if (ok) { selected = null; history.replaceState(null, "", url.replace("#plan", "")); } });
+      load(url).then(ok => { if (ok) { selected = null; history.replaceState(null, "", url); } });
     }
   });
 
   // --- dragging: at once with a mouse, after a short hold by touch so the page still scrolls ---
 
   document.addEventListener("pointerdown", e => {
-    const el = e.target.closest?.("#plan .chip, #plan .block:not(:disabled)");
+    const el = e.target.closest?.("#plan :is(.chip, .block):not(.done)");
     dragged = false;
-    if (!el || e.button || busy || drag) return;
+    if (!el || e.target.closest(".do") || e.button || busy || drag) return;
     const r = el.getBoundingClientRect();
     drag = { el, id: e.pointerId, x: e.clientX, y: e.clientY, grab: el.classList.contains("block") ? e.clientY - r.top : 12, on: false };
     if (e.pointerType !== "mouse") drag.timer = setTimeout(lift, HOLD);
@@ -150,21 +120,22 @@ document.addEventListener("DOMContentLoaded", () => {
   // The part of the hours on screen: the tabs cover the bottom of it on a phone.
   function shown() {
     const r = plan().querySelector(".hours").getBoundingClientRect(), tabs = document.querySelector("nav.tabs").getBoundingClientRect();
-    return { left: r.left, right: r.right, top: Math.max(r.top, 0), bottom: Math.min(r.bottom, tabs.top > innerHeight / 2 ? tabs.top : innerHeight) };
+    const end = tabs.top > innerHeight / 2 ? tabs.top : innerHeight;
+    return { left: r.left, right: r.right, top: r.top, bottom: Math.min(r.bottom, end), end };
   }
 
-  // Near the hours' top or bottom, they scroll.
+  // Near the top or bottom of the screen, the page scrolls.
   function edges() {
-    const box = plan().querySelector(".hours"), r = shown(), zone = 44;
-    if (drag.x < r.left || drag.x > r.right || drag.y < r.top - 10 || drag.y > r.bottom + 60) return;
-    const by = drag.y < r.top + zone ? -6 : drag.y > r.bottom - zone ? 6 : 0;
-    if (by) { box.scrollTop += by; follow(); }
+    const r = shown(), zone = 44;
+    if (!drag.moved || drag.x < r.left || drag.x > r.right) return;
+    const by = drag.y < zone ? -6 : drag.y > r.end - zone ? 6 : 0;
+    if (by) { scrollBy(0, by); follow(); }
   }
 
   function follow() {
     const p = plan(), box = shown(), grid = p.querySelector(".grid");
     drag.ghost.style.transform = `translate(${drag.x + 14}px, ${drag.y - 46}px)`;
-    const inside = drag.x >= box.left && drag.x <= box.right && drag.y >= box.top - 10 && drag.y <= box.bottom + 60;
+    const inside = drag.x >= box.left && drag.x <= box.right && drag.y >= box.top - 4 && drag.y <= box.bottom + 40;
     const tray = p.querySelector(".tray"), t = tray.getBoundingClientRect();
     drag.off = drag.el.classList.contains("block") && !inside && drag.y >= t.top - 10 && drag.y <= t.bottom + 10;
     tray.classList.toggle("over", drag.off);
@@ -217,7 +188,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.addEventListener("touchmove", e => { if (drag?.on) e.preventDefault(); }, { passive: false });
   document.addEventListener("contextmenu", e => { if (e.target.closest?.("#plan .chip, #plan .block")) e.preventDefault(); });
 
-  open();
+  nowLine();
   setInterval(nowLine, 30000);
   phone()?.sync();
 });

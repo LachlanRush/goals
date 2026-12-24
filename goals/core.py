@@ -279,7 +279,7 @@ def day(c: sqlite3.Connection, today: date) -> dict:
     for wg in week_goals(c, start):
         weekly[wg["goal_id"]] = {"amount": wg["amount"], "done": progress(c, wg["goal_id"], start),
                                  "per_item": per_item(wg, wg["amount"])}
-    items = [dict(r) | {"week": weekly.get(r["goal_id"]), "start": times.get((r["goal_id"], r["task"] or "")),
+    items = [dict(r) | {"week": weekly.get(r["goal_id"]), "start": times.get((r["goal_id"], sprint.RUN if r["task"] else "")),
                         "focus": ladder.week_focus(c, r["goal_id"], today) if r["kind"] == "learning" else ""}
              for r in rows]
     return {
@@ -287,29 +287,6 @@ def day(c: sqlite3.Connection, today: date) -> dict:
         "done": [i for i in items if i["state"] == "done"],
         "weekly": weekly,
     }
-
-
-def week_strip(c: sqlite3.Connection, today: date) -> list[dict]:
-    """Seven dots: how each day of this week went (all done, some, none, nothing planned, still to come)."""
-    out = []
-    for d in D.week_dates(D.week_start(today)):
-        counts = dict(c.execute("SELECT state, COUNT(*) FROM items WHERE date = ? GROUP BY state",
-                                (d.isoformat(),)).fetchall())
-        done, total = counts.get("done", 0), sum(counts.values())
-        if d > today:
-            state = "future"
-        elif total == 0:
-            state = "empty"
-        elif d == today:
-            state = "today"
-        elif done == total:
-            state = "all"
-        elif done:
-            state = "some"
-        else:
-            state = "none"
-        out.append({"date": d, "key": D.day_key(d), "state": state, "done": done, "total": total})
-    return out
 
 
 def entries(c: sqlite3.Connection, start: date) -> list[sqlite3.Row]:

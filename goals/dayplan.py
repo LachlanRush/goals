@@ -1,8 +1,8 @@
-"""The day plan: when today's and the coming days' goals are meant to be done, as blocks from 08:00 to 20:00.
+"""The day plan: when today's and tomorrow's goals are meant to be done, as blocks from 08:00 to 20:00.
 
 - Planned a day at a time, usually the night before or that morning. Only the week's amounts are set ahead (core.py).
-- A block (`slots`) is only a plan. Progress comes from what's ticked off, whenever that was. One a day per goal, or per
-  task of a sprint. How long it is comes from the goal, not the plan.
+- A block (`slots`) is only a plan. Progress comes from what's ticked off, whenever that was. One a day per goal; a
+  sprint's tasks are one block. How long it is comes from the goal, not the plan.
 - Blocks don't overlap: one put on another moves what's after it down. If that would pass 20:00, it isn't placed.
 - Placing something today puts it on today's list. Something not done by the day's end can be placed again.
 """
@@ -17,9 +17,9 @@ from . import days as D
 
 OPEN, CLOSE = 8 * 60, 20 * 60   # minutes after midnight
 STEP = 5                        # starts are on these
-SHORTEST = 15                   # room a block takes at least, so a 10-minute one can still be tapped
+SHORTEST = 30                   # room a block takes at least, so a 10-minute one can still be read and tapped
+NUDGE = 15                      # what Earlier and Later move it by
 UNKNOWN = 60                    # a goal counted in times, until it says how long one takes
-AHEAD = 13                      # days after this Monday that can be planned: to the end of next week
 
 
 class NoRoom(Exception):
@@ -27,7 +27,7 @@ class NoRoom(Exception):
 
 
 def last_day(today: date) -> date:
-    return D.week_start(today) + timedelta(days=AHEAD)
+    return today + timedelta(days=1)
 
 
 def _due_test(c: sqlite3.Connection, goal_id: int, d: date, today: date) -> sqlite3.Row | None:
@@ -37,7 +37,7 @@ def _due_test(c: sqlite3.Connection, goal_id: int, d: date, today: date) -> sqli
 
 
 def things(c: sqlite3.Connection, d: date, today: date) -> dict[tuple[int, str], dict]:
-    """What could be done on a day, by (goal, task): a sprint's tasks, tests, and goals whose week isn't met."""
+    """What could be done on a day, by (goal, task): a sprint's run, tests, and goals whose week isn't met."""
     start, left = D.week_start(d), 7 - d.weekday()
     items = {(i["goal_id"], i["task"] or ""): i for i in c.execute(
         "SELECT * FROM items WHERE date = ? AND state IN ('todo', 'done') ORDER BY id", (d.isoformat(),))} if d == today else {}
@@ -48,15 +48,22 @@ def things(c: sqlite3.Connection, d: date, today: date) -> dict[tuple[int, str],
         out[g["id"], task] = {
             "goal_id": g["id"], "task": task, "title": it["title"] if it else title, "minutes": minutes, "item": it["id"] if it else None,
             "room": min(CLOSE - OPEN, max(SHORTEST, math.ceil(minutes / STEP) * STEP)),
-            "done": bool(it and it["state"] == "done"), "kind": g["kind"], "week": "", "tight": False, "order": (1, 0)} | more
+            "done": bool(it and it["state"] == "done"), "kind": g["kind"], "week": "", "begun": False, "tight": False,
+            "order": (1, 0)} | more
 
     for g in core.goals(c):
         test = _due_test(c, g["id"], d, today)
         if g["kind"] == "sprint":
             S = sprint.get(c, g["id"])
-            tasks = [t for (gid, t) in items if gid == g["id"] and t] if d == today else sprint.tasks_on(c, S, d) if S else []
-            for t in tasks:
-                add(g, t, f"{g['name']}: {sprint.NAMES[t]}", sprint.MINUTES[t])
+            if d == today:
+                steps = sprint.run(c, g["id"], d)
+            else:
+                steps = [{"name": sprint.STEPS[t], "minutes": sprint.MINUTES[t], "done": False}
+                         for t in (sprint.tasks_on(c, S, d) if S else [])]
+            if steps:
+                rest = [s for s in steps if not s["done"]]
+                add(g, sprint.RUN, g["name"], sum(s["minutes"] for s in rest or steps), done=not rest,
+                    item=(rest or steps)[0].get("id"), begun=len(rest) < len(steps))
         if test:
             add(g, "", f"{g['name']}: {ladder.KINDS[test['kind']].lower()}", test["minutes"], order=(0, 0), kind="test")
         elif g["kind"] != "sprint" or (g["id"], "") in items:
@@ -66,11 +73,10 @@ def things(c: sqlite3.Connection, d: date, today: date) -> dict[tuple[int, str],
                 continue
             each = core.per_item(g, amount)
             to_go = math.ceil((amount - done) / each)
-            show = (lambda n: core.amount_text("minutes", n)) if g["unit"] == "minutes" else str
             add(g, "", g["name"], g["session_minutes"] or (each if g["unit"] == "minutes" else UNKNOWN),
-                week=f"{show(done)} of {show(amount)} · {left} day{'s' if left != 1 else ''} left" if amount else "",
-                tight=to_go >= left and to_go > 0, order=(2 if D.day_key(d) in D.parse_days(g["default_days"]) else 3,
-                                                          left - to_go))
+                week=f"{done} of {amount}" if g["unit"] == "times" and amount and amount > 1 else "",
+                tight=to_go >= left and to_go > 0,
+                order=(2 if D.day_key(d) in D.parse_days(g["default_days"]) else 3, left - to_go))
     return out
 
 
@@ -112,15 +118,26 @@ def blocks(c: sqlite3.Connection, d: date, today: date, all_: dict | None = None
 
 
 def tray(all_: dict, placed: list[dict]) -> list[dict]:
-    """What isn't placed yet: tests, a sprint's tasks, then goals on their usual day, those with least time left first."""
+    """What isn't placed yet: tests, a sprint's run, then goals on their usual day, those with least time left first.
+    Then what's done without having had a time."""
     have = {(b["goal_id"], b["task"]) for b in placed}
-    return sorted((t for k, t in all_.items() if k not in have and not t["done"]), key=lambda t: t["order"])
+    return sorted((t for k, t in all_.items() if k not in have), key=lambda t: (t["done"], t["order"]))
+
+
+def opens(blocks: list[dict], now: int) -> int:
+    """The hour today's plan starts at: this one, or an earlier one with something still to do. What's past isn't shown."""
+    still = [b["start"] for b in blocks if not b["done"]]
+    return max(OPEN, min([now, CLOSE - 60, *still]) // 60 * 60)
 
 
 def view(c: sqlite3.Connection, d: date, today: date) -> dict:
     all_ = things(c, d, today)
     placed = blocks(c, d, today, all_)
-    return {"date": d, "blocks": placed, "tray": tray(all_, placed)}
+    todo = tray(all_, placed)
+    for t in placed + todo:
+        ids = [s["id"] for s in sprint.run(c, t["goal_id"], d)] if t["task"] else [t["item"]]
+        t["fixed"] = d != today or t["kind"] == "test" or (t["done"] and not any(by_hand(c, i) for i in ids))
+    return {"date": d, "blocks": placed, "tray": todo}
 
 
 def _others(c, d, today, goal_id, task) -> tuple[dict, list[dict]]:
@@ -176,12 +193,12 @@ def nudge(c: sqlite3.Connection, d: date, goal_id: int, task: str, step: int, to
     start, end = at[0], at[0] + me["room"]
     if step < 0:
         prev = max((b for b in others if b["start"] < start), key=lambda b: b["start"], default=None)
-        to = start - SHORTEST
+        to = start - NUDGE
         if prev and to < prev["end"]:
             to = prev["end"] if start > prev["end"] else prev["start"]
     else:
         nxt = min((b for b in others if b["start"] > start), key=lambda b: b["start"], default=None)
-        to = start + SHORTEST
+        to = start + NUDGE
         if nxt and to + me["room"] > nxt["start"]:
             if end == nxt["start"]:
                 return place(c, d, nxt["goal_id"], nxt["task"], start, today)
@@ -196,6 +213,32 @@ def unplace(c: sqlite3.Connection, d: date, goal_id: int, task: str, today: date
         c.execute("DELETE FROM items WHERE date = ? AND goal_id = ? AND task IS NULL AND test_id IS NULL AND state = 'todo' "
                   "AND id NOT IN (SELECT item_id FROM session_messages) "
                   "AND id NOT IN (SELECT moved_to FROM items WHERE moved_to IS NOT NULL)", (d.isoformat(), goal_id))
+
+
+def item_for(c: sqlite3.Connection, today: date, goal_id: int) -> int | None:
+    """The goal's item today, put on the list if it isn't there yet. None if there's nothing to do for it."""
+    t = things(c, today, today).get((goal_id, ""))
+    if t and not t["item"]:
+        _open_item(c, today, t)
+        t = things(c, today, today)[goal_id, ""]
+    return t["item"] if t else None
+
+
+def tick(c: sqlite3.Connection, today: date, goal_id: int, on: bool) -> None:
+    """Done, or not after all, from the box on it. For a sprint, that's what's left of its run. Work done in the app stays
+    done: only what was ticked by hand can be unticked."""
+    steps = sprint.run(c, goal_id, today)
+    one = None if steps else item_for(c, today, goal_id)
+    for i, minutes in [(s["id"], s["minutes"]) for s in steps] or ([(one, None)] if one else []):
+        if on and not core.item(c, i)["test_id"]:
+            core.complete(c, i, today, minutes)
+        elif not on and by_hand(c, i):
+            core.undo(c, i, today)
+
+
+def by_hand(c: sqlite3.Connection, item_id: int) -> bool:
+    return bool(c.execute("SELECT 1 FROM entries WHERE item_id = ? AND source = 'manual' AND NOT EXISTS "
+                          "(SELECT 1 FROM session_messages WHERE item_id = entries.item_id)", (item_id,)).fetchone())
 
 
 def _open_item(c: sqlite3.Connection, today: date, b: dict) -> None:
@@ -218,12 +261,8 @@ def make_items(c: sqlite3.Connection, today: date) -> None:
 # --- reminders (the phone app fetches these and sets its own alarms) ---------------------------------------------------
 
 
-def evening_on(c: sqlite3.Connection) -> bool:
-    return db.kv_get(c, "evening_reminder") != "off"
-
-
 def reminders(c: sqlite3.Connection, today: date) -> list[dict]:
-    """What's to come today and tomorrow: each block still to do, and at 8 pm a nudge if the next day is empty."""
+    """What's to come today and tomorrow: each block still to do."""
     out = []
 
     def add(d: date, minute: int, id_: str, title: str, text: str, path: str = "/") -> None:
@@ -232,14 +271,10 @@ def reminders(c: sqlite3.Connection, today: date) -> list[dict]:
             out.append({"id": f"{d.isoformat()}:{id_}", "at": int(at.timestamp() * 1000), "title": title, "text": text,
                         "path": path})
 
-    days = [view(c, today + timedelta(days=i), today) for i in range(3)]
-    for i, v in enumerate(days[:2]):
+    for v in [view(c, today + timedelta(days=i), today) for i in range(2)]:
         for b in v["blocks"]:
             if not b["done"]:
-                opens = b["item"] and (b["kind"] in ("learning", "test") or b["task"] not in ("", "cards"))
+                path = "/" if b["kind"] == "target" else f"/run/{b['goal_id']}"
                 add(v["date"], b["start"], f"{b['goal_id']}:{b['task']}", b["title"],
-                    f"{core.amount_text('minutes', b['minutes'])}, planned for now", f"/items/{b['item']}" if opens else "/")
-        after = days[i + 1]
-        if evening_on(c) and after["tray"] and not after["blocks"]:
-            add(v["date"], CLOSE, "plan", "Plan tomorrow", "Nothing has a time yet.", f"/?plan={after['date'].isoformat()}")
+                    f"{core.amount_text('minutes', b['minutes'])}, planned for now", path)
     return sorted(out, key=lambda r: r["at"])

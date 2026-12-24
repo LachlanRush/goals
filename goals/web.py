@@ -24,7 +24,6 @@ templates.env.globals.update(amount_text=core.amount_text, mins_input=lambda n: 
                              STYLE=int((HERE / "static/style.css").stat().st_mtime),
                              DAYPLAN=int((HERE / "static/dayplan.js").stat().st_mtime))
 
-EVENING = 18 * 60   # from then, once today is done, the plan opens on tomorrow
 ERROR = "\x00"   # starts a streamed reply that failed; the rest is the reason
 
 
@@ -94,25 +93,23 @@ def create_app() -> FastAPI:
     app = FastAPI(title="goals", docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
-    def page(request: Request, name: str, **ctx) -> HTMLResponse:
-        return templates.TemplateResponse(request, name, ctx)
+    def page(request: Request, template: str, **ctx) -> HTMLResponse:
+        return templates.TemplateResponse(request, template, ctx)
 
     # --- today -------------------------------------------------------------------------------------------------
 
     def today_page(request: Request, c, plan: date | None = None, note: str = "", problem: bool = False) -> HTMLResponse:
-        """`plan`: the day the plan beside the list shows. In the evening that's tomorrow, unless asked for. A phone has room
-        for one of the two: the plan when it was asked for."""
-        d, now, planning = D.today(), D.minute(), plan is not None
-        day = core.day(c, d)
+        """The day plan, today's unless asked for."""
+        d, now = D.today(), D.minute()
+        core.day(c, d)
         jobs.kick(c)
         jobs.warm(c, d)
-        if plan is None and (now >= dayplan.CLOSE or now >= EVENING and not day["todo"]):
-            plan = d + timedelta(days=1)
         plan = min(max(plan or d, d), dayplan.last_day(d))
-        return page(request, "today.html", today=d, day=day, strip=core.week_strip(c, d), goals=core.goals(c),
-                    plan=dayplan.view(c, plan, d), note=note, problem=problem, evening=dayplan.evening_on(c),
-                    plan_days=[d + timedelta(days=i) for i in range((dayplan.last_day(d) - d).days + 1)],
-                    OPEN=dayplan.OPEN, CLOSE=dayplan.CLOSE, planning=planning, nav="today")
+        view = dayplan.view(c, plan, d)
+        return page(request, "today.html", today=d, goals=core.goals(c),
+                    plan=view, note=note, problem=problem,
+                    plan_days=[d, dayplan.last_day(d)],
+                    OPEN=dayplan.opens(view["blocks"], now) if plan == d else dayplan.OPEN, CLOSE=dayplan.CLOSE, nav="today")
 
     @app.get("/", response_class=HTMLResponse)
     def today(request: Request, plan: str = ""):
@@ -149,11 +146,6 @@ def create_app() -> FastAPI:
         core.day(c, d)
         return dayplan.reminders(c, d)
 
-    @app.post("/reminders/evening")
-    def evening(on: str = Form(""), to: str = Form("/")):
-        db.kv_set(db.connect(), "evening_reminder", None if on else "off")
-        return back(to)
-
     @app.post("/items/{item_id}/done")
     def done(item_id: int, amount: str = Form(""), note: str = Form(""), to: str = Form("/")):
         c = db.connect()
@@ -167,8 +159,27 @@ def create_app() -> FastAPI:
         return back()
 
     @app.post("/items/{item_id}/later")
-    def later(item_id: int):
+    def later(item_id: int, to: str = Form("/")):
         core.not_today(db.connect(), item_id)
+        return back(to)
+
+    @app.get("/run/{goal_id}")
+    def run(goal_id: int):
+        """Today's work on a goal: a sprint's day wherever it's up to, a session or a test."""
+        c, d = db.connect(), D.today()
+        core.day(c, d)
+        steps = sprint.run(c, goal_id, d)
+        if steps:
+            return back(f"/items/{next((s for s in steps if not s['done']), steps[0])['id']}")
+        item = dayplan.item_for(c, d, goal_id)
+        return back(f"/items/{item}" if item else "/")
+
+    @app.post("/tick")
+    def tick(goal_id: int = Form(...), on: str = Form("")):
+        c, d = db.connect(), D.today()
+        core.day(c, d)
+        dayplan.tick(c, d, goal_id, bool(on))
+        jobs.kick(c)
         return back()
 
     @app.post("/log")
@@ -243,7 +254,9 @@ def create_app() -> FastAPI:
         key = f"item:{it['id']}"
         jobs.kick(c)
         w = sprint.work(core.item(c, it["id"]))
-        return page(request, f"task_{it['task']}.html", it=it, w=w, S=sprint.get(c, it["goal_id"]),
+        steps = sprint.run(c, it["goal_id"], date.fromisoformat(it["date"])) if it["date"] == D.today().isoformat() else []
+        return page(request, f"task_{it['task']}.html", it=it, w=w, steps=steps, name=sprint.STEPS[it["task"]],
+                    after=next((s for s in steps if not s["done"] and s["id"] != it["id"]), None), S=sprint.get(c, it["goal_id"]),
                     job=jobs.state(c, key),
                     note=c.execute("SELECT text FROM notes WHERE item_id = ?", (it["id"],)).fetchone(),
                     minutes=sprint.MINUTES[it["task"]], nav="today")
