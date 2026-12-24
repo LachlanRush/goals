@@ -88,13 +88,6 @@ def save(c: sqlite3.Connection, goal_id: int, today: date, **cols) -> None:
             c.execute("DELETE FROM items WHERE id = ?", (it["id"],))
 
 
-def move_group(c: sqlite3.Connection, goal_id: int, i: int, step: int, today: date) -> None:
-    plan = get(c, goal_id)["plan"]
-    if 0 <= i < len(plan) and 0 <= i + step < len(plan):
-        plan[i], plan[i + step] = plan[i + step], plan[i]
-        save(c, goal_id, today, plan=plan)
-
-
 # --- the days --------------------------------------------------------------------------------------------------------
 
 

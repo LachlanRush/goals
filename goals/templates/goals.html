@@ -2,11 +2,7 @@
 {% from "_macros.html" import sheet_head %}
 {% block title %}Goals{% endblock %}
 {% block body %}
-<header class="day head">
-  <h1>Goals</h1>
-  {% if goals|length > 1 %}<a class="btn phone" href="{{ '/goals' if ordering else '/goals?order=1' }}">{{ 'Done' if ordering else 'Reorder' }}</a>{% endif %}
-  {% if goals %}<button type="button" class="btn phone" popovertarget="add">+ Add</button>{% endif %}
-</header>
+{% if goals %}<header class="day head phone"><button type="button" class="btn" popovertarget="add">+ Add</button></header>{% endif %}
 
 <div class="{{ 'cols' if goals }}">
 <div>
@@ -23,16 +19,10 @@
             {%- elif g.kind == 'sprint' %}Sprint · to {{ ends[g.id]|nice_date }}{{ ' · finished' if not g.active }}
             {%- else %}{{ 'Learning · ' if g.kind == 'learning' }}{{ amount_text(g.unit, g.weekly_amount) if g.unit == 'minutes' else g.weekly_amount ~ '×' }} a week{{ ' · paused' if not g.active }}{% endif %}</span>
         </a>
-        {% if not ordering %}<span class="go phone" aria-hidden="true"></span>{% endif %}
-        <span class="order {{ 'desk' if not ordering }}">
-          {% for step, arrow, name, end in [(-1, '↑', 'up', loop.first), (1, '↓', 'down', loop.last)] %}
-          <form method="post" action="/goals/{{ g.id }}/move" class="inline">{% if ordering %}<input type="hidden" name="to" value="/goals?order=1">{% endif %}<input type="hidden" name="step" value="{{ step }}"><button class="link" aria-label="Move {{ g.name }} {{ name }}" {% if end %}disabled{% endif %}>{{ arrow }}</button></form>
-          {% endfor %}
-        </span>
+        <span class="go phone" aria-hidden="true"></span>
       </li>
     {% endfor %}
   </ul>
-  <p class="muted small">Today's list follows this order, so put what matters most first.</p>
 </section>
 {% endif %}
 
@@ -42,7 +32,6 @@
 <section>
   <details data-wide {% if not goals %}open{% endif %}>
     <summary class="label">Add a target</summary>
-    <p class="muted small">Something you count each week: gym 3 times, music 2 hours.</p>
     {% with g=None %}{% include "_goal_form.html" %}{% endwith %}
   </details>
 </section>
@@ -50,11 +39,10 @@
 <section>
   <details>
     <summary class="label">Add a sprint</summary>
-    <p class="muted small">A few weeks of set daily tasks up to a test, like revising before a course starts.</p>
     <form method="post" action="/sprints" class="stack">
       <label>Name <input name="name" required placeholder="German A2 revision"></label>
       <label>Final test <input type="date" name="test_date" required></label>
-      <label>Language <span class="muted small">(if it's one)</span><input name="language" placeholder="German"></label>
+      <label>Language <input name="language" placeholder="German"></label>
       <button class="btn primary">Add it →</button>
     </form>
   </details>
@@ -63,7 +51,6 @@
 <section>
   <details>
     <summary class="label">Add a learning goal</summary>
-    <p class="muted small">Something to learn, like a language or a career skill. You set it up with Claude: a few questions, a short test to find where you are, then a plan for you to approve. Its weekly time and days come from the plan.</p>
     <form method="post" action="/goals" class="stack">
       <input type="hidden" name="kind" value="learning">
       <label>Name <input name="name" required placeholder="German, Security architecture…"></label>

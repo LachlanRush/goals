@@ -375,13 +375,11 @@ def create_app() -> FastAPI:
     # --- goals -------------------------------------------------------------------------------------------------
 
     @app.get("/goals", response_class=HTMLResponse)
-    def goals_page(request: Request, order: bool = False):
-        """`order`: with the arrows to reorder them on a phone too; a desktop always has them."""
+    def goals_page(request: Request):
         c = db.connect()
         states = {r["goal_id"]: r["state"] for r in c.execute("SELECT goal_id, state FROM learning")}
         ends = {r["goal_id"]: r["test_date"] for r in c.execute("SELECT goal_id, test_date FROM sprints")}
-        return page(request, "goals.html", goals=core.goals(c, active_only=False), states=states, ends=ends,
-                    ordering=order, nav="goals")
+        return page(request, "goals.html", goals=core.goals(c, active_only=False), states=states, ends=ends, nav="goals")
 
     def goal_fields(name, kind, unit, weekly_amount, days, session_minutes) -> dict:
         if kind not in ("target", "learning") or unit not in ("times", "minutes"):
@@ -474,13 +472,6 @@ def create_app() -> FastAPI:
                     cards=cards.strip(), news=int(bool(news)), plan=groups)
         return back(f"/goals/{goal_id}")
 
-    @app.post("/goals/{goal_id}/groups/{i}/move")
-    def move_group(goal_id: int, i: int, step: int = Form(...)):
-        c = db.connect()
-        found(sprint.get(c, goal_id))
-        sprint.move_group(c, goal_id, i, 1 if step > 0 else -1, D.today())
-        return back(f"/goals/{goal_id}")
-
     @app.post("/goals/{goal_id}/texts")
     def add_text(goal_id: int, text: str = Form(...)):
         c = db.connect()
@@ -498,11 +489,6 @@ def create_app() -> FastAPI:
         c = db.connect()
         found(sprint.get(c, goal_id))
         return back(f"/goals/{sprint.carry_on(c, goal_id, name)}")
-
-    @app.post("/goals/{goal_id}/move")
-    def move_goal(goal_id: int, step: int = Form(...), to: str = Form("/goals")):
-        core.move_goal(db.connect(), goal_id, 1 if step > 0 else -1)
-        return back(to)
 
     @app.post("/goals/{goal_id}/chat")
     def chat(goal_id: int, text: str = Form("")):

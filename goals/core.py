@@ -44,17 +44,6 @@ def update_goal(c: sqlite3.Connection, goal_id: int, *, name: str, kind: str, un
                session_minutes, int(active), goal_id))
 
 
-def move_goal(c: sqlite3.Connection, goal_id: int, step: int) -> None:
-    """Swap with the goal above (step -1) or below (+1). Today's list follows this order."""
-    ids = [g["id"] for g in goals(c, active_only=False)]
-    i = ids.index(goal_id)
-    j = i + step
-    if 0 <= j < len(ids):
-        ids[i], ids[j] = ids[j], ids[i]
-        for pos, gid in enumerate(ids, 1):
-            c.execute("UPDATE goals SET position = ? WHERE id = ?", (pos, gid))
-
-
 def per_item(g: sqlite3.Row, amount: int) -> int:
     """What doing it once is worth: 1 time, or a session's minutes (the goal's own, else the week's split over its
     usual days, rounded to 5, else up to 30)."""

@@ -23,11 +23,9 @@
   <section class="next">
     {% if w.text %}
       <h2>One of your old texts</h2>
-      <p>You get it back a sentence at a time in English. Write each one in {{ L }}.</p>
       <form method="post" action="/items/{{ it.id }}/task/start" data-wait="Getting it ready…"><button class="btn primary">Start</button></form>
     {% else %}
       <h2>What do you want to write about?</h2>
-      <p class="muted">Roughly, in English: a message to someone, your weekend, an opinion. You get it back one sentence at a time.</p>
       <form method="post" action="/items/{{ it.id }}/task/start" class="stack" data-wait="Planning your text…">
         <textarea name="text" rows="4" aria-label="Your idea" placeholder="Leave it empty for a topic">{{ w.draft.text if w.draft }}</textarea>
         <button class="btn primary">Start</button>

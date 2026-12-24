@@ -23,7 +23,7 @@
         <li class="row">
           <span class="what">
             <span class="title">{{ w.text }}</span>
-            <span class="muted small" title="Closes after it's right in 3 separate sessions">{{ w.streak }}/3 right{% if w.hits > 1 %} · missed {{ w.hits }}×{% endif %}</span>
+            <span class="muted small">{{ w.streak }}/3 right{% if w.hits > 1 %} · missed {{ w.hits }}×{% endif %}</span>
           </span>
           <form method="post" action="/weak/{{ w.id }}/resolve" class="inline">
             <input type="hidden" name="to" value="{{ to }}"><button class="link">Got it</button>
@@ -32,7 +32,7 @@
       {% endfor %}
     </ul>
   {% else %}
-    <p class="muted small">None open. Sessions and tests add the mistakes that come up; each closes once it's right in 3 separate sessions.</p>
+    <p class="muted small">None open.</p>
   {% endif %}
 {%- endmacro %}
 

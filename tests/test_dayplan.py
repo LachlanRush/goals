@@ -144,11 +144,11 @@ def test_tray_order_and_running_out_of_days(c):
 def test_week(client, c, now):   # noqa: F811
     gid = goal(c)
     on = lambda: [d["date"].day for d in dayplan.week(c, now["d"])["days"] if d["things"]]
-    loose = lambda: len(dayplan.week(c, now["d"])["loose"])
+    loose = lambda: sum(t["times"] for t in dayplan.week(c, now["d"])["loose"])
     move = lambda was="", to="": client.post("/week", data={"goal_id": gid, "was": str(was), "to": str(to)}).status_code
     seen = lambda d: bool(dayplan.view(c, d, now["d"])["tray"] + dayplan.view(c, d, now["d"])["blocks"])
     wed, thu, sun = (MON + timedelta(days=i) for i in (2, 3, 6))
-    assert (on(), loose()) == ([], 3)
+    assert (on(), loose()) == ([], 3) and "×3" in client.get("/week").text
     move(to=TUE), move(to=TUE), move(to=thu)
     assert (on(), loose()) == ([15, 17], 1) and seen(MON)              # one has no day: still offered every day
     move(to=wed)

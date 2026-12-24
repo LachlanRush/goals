@@ -31,7 +31,6 @@
 {% if g.active and (over or tests|selectattr('state', 'equalto', 'marked')|list) %}
   <section class="next">
     <h2>Carry on from here</h2>
-    <p class="muted">A learning goal set up with Claude, starting from what's still going wrong.</p>
     <form method="post" action="/goals/{{ g.id }}/carry-on" class="inline grow"><input name="name" value="{{ g.name }}" required aria-label="Name"><button class="btn primary">Set it up →</button></form>
   </section>
 {% endif %}
@@ -50,22 +49,6 @@
   </section>
 {% endif %}
 
-{% if S.plan %}
-  <section>
-    <p class="label">Groups, weakest first</p>
-    <ul class="list">
-      {% for x in S.plan %}
-        <li class="row">
-          <span class="title">{{ x.name }}</span><span class="muted small">{{ x.days }} day{{ 's' if x.days != 1 }}</span>
-          <span class="order">
-            <form method="post" action="/goals/{{ g.id }}/groups/{{ loop.index0 }}/move" class="inline"><input type="hidden" name="step" value="-1"><button class="link" aria-label="Move up" {% if loop.first %}disabled{% endif %}>↑</button></form>
-            <form method="post" action="/goals/{{ g.id }}/groups/{{ loop.index0 }}/move" class="inline"><input type="hidden" name="step" value="1"><button class="link" aria-label="Move down" {% if loop.last %}disabled{% endif %}>↓</button></form>
-          </span>
-        </li>
-      {% endfor %}
-    </ul>
-  </section>
-{% endif %}
 
 </div>
 <div class="side">
@@ -79,7 +62,6 @@
 <section>
   <details>
     <summary class="label">Old texts to rewrite ({{ texts|length }})</summary>
-    <p class="muted small">Your own corrected texts. About once a week, one replaces the day's paragraph.</p>
     {% if texts %}
       <ul class="list">{% for t in texts %}<li class="row"><span class="title small">{{ (t.lines|fromjson)[0].de }}</span>
         <form method="post" action="/texts/{{ t.id }}/delete" class="inline"><input type="hidden" name="to" value="{{ to }}"><button class="link">Remove</button></form></li>{% endfor %}</ul>
@@ -104,11 +86,11 @@
       <label>Name <input name="name" required value="{{ g.name }}"></label>
       <label>First day <input type="date" name="start_date" required value="{{ S.start_date }}"></label>
       <label>Final test <input type="date" name="test_date" required value="{{ S.test_date }}"></label>
-      <label><span>Light days <span class="muted small">(only flashcards and news; dates like 2026-12-24)</span></span><textarea name="light" rows="2">{{ S.light|join(', ') }}</textarea></label>
-      <label><span>Language <span class="muted small">(adds a paragraph each day; empty for none)</span></span><input name="language" value="{{ S.language|capitalize }}"></label>
-      <label><span>Flashcards <span class="muted small">(what the daily item says; empty for none)</span></span><input name="cards" value="{{ S.cards }}"></label>
+      <label><span>Light days</span><textarea name="light" rows="2" placeholder="2026-12-24, 2026-12-25">{{ S.light|join(', ') }}</textarea></label>
+      <label><span>Language</span><input name="language" value="{{ S.language|capitalize }}"></label>
+      <label><span>Flashcards</span><input name="cards" value="{{ S.cards }}"></label>
       <label class="check"><input type="checkbox" name="news" value="1" {% if S.news %}checked{% endif %}> Tagesschau quiz on weekdays</label>
-      <label><span>Plan <span class="muted small">(## group (days), use: the grammar its paragraphs need, then - table | where | image | parts)</span></span><textarea name="plan" rows="16" class="mono" spellcheck="false">{{ plan_text }}</textarea></label>
+      <label><span>Plan</span><textarea name="plan" rows="16" class="mono" spellcheck="false" placeholder="## group (days)&#10;use: grammar&#10;- table | where | image | parts">{{ plan_text }}</textarea></label>
       <label class="check"><input type="checkbox" name="active" value="1" {% if g.active %}checked{% endif %}> Active</label>
       <button class="btn primary">Save</button>
     </form>

@@ -13,22 +13,24 @@
       </div>
     </fieldset>
   {% endif %}
-  <label><span>A week <span class="muted small">(times, or for minutes: 5h, 90, 1:30)</span></span>
+  <label><span>A week</span>
     <input name="weekly_amount" required value="{{ (g.weekly_amount if g.unit == 'times' else mins_input(g.weekly_amount)) if g else '' }}">
   </label>
-  <label><span>How long one takes <span class="muted small">(minutes, for the day plan)</span></span>
+  <label><span>Minutes each time</span>
     <input name="session_minutes" value="{{ g.session_minutes if g and g.session_minutes else '' }}" inputmode="numeric">
   </label>
+  {% if g and g.kind == 'learning' %}
   <fieldset>
-    <legend>Usual days <span class="muted small">(optional: offered first on those days)</span></legend>
+    <legend>Days</legend>
     <div class="days">
       {% for k in DAYS %}
         <label><input type="checkbox" name="days" value="{{ k }}" {% if g and k in g.default_days.split(',') %}checked{% endif %}><span>{{ k[:2]|capitalize }}</span></label>
       {% endfor %}
     </div>
   </fieldset>
+  {% endif %}
   {% if g %}
-    <label class="check"><input type="checkbox" name="active" value="1" {% if g.active %}checked{% endif %}> <span>Active <span class="muted small">(untick to pause it)</span></span></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {% if g.active %}checked{% endif %}> <span>Active</span></label>
   {% endif %}
   <button class="btn primary">{{ 'Save' if g else 'Add goal' }}</button>
 </form>

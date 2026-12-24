@@ -13,10 +13,10 @@
         {% for g in goals %}<option value="{{ g.id }}">{{ g.name }}{{ ' (minutes)' if g.unit == 'minutes' }}</option>{% endfor %}
       </select>
     </label>
-    <label><span>How much <span class="muted small">(times, or minutes like 45 or 1:30)</span></span>
+    <label><span>How much</span>
       <input name="amount" value="1" inputmode="text">
     </label>
-    <label><span>Note <span class="muted small">(optional)</span></span><input name="note"></label>
+    <label><span>Note</span><input name="note"></label>
     <button class="btn primary">Log it</button>
   </form>
 </div>

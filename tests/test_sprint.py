@@ -290,7 +290,9 @@ def test_final_test_and_carrying_on(client, german, now):   # noqa: F811
 def test_settings(client, german):   # noqa: F811
     c, gid = german
     client.get("/")
-    client.post(f"/goals/{gid}/groups/0/move", data={"step": "1"})
+    swapped = "\n\n".join(reversed(PLAN.split("\n\n")))
+    client.post(f"/goals/{gid}/sprint", data={"name": "German", "start_date": "2026-12-22", "test_date": "2026-12-28",
+                                              "language": "German", "plan": swapped, "active": "1"})
     client.get("/")
     assert item(c, "page")["topic"] == "Word order"                     # today's unstarted tasks follow
     r = client.post(f"/goals/{gid}/sprint", data={"name": "Deutsch", "start_date": "2026-12-22", "test_date": "2027-01-10",

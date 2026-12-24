@@ -113,13 +113,6 @@ def test_targets_and_week(client):
     assert "Gym 1 of 3" in client.get("/").text
 
 
-def test_reordering_goals_stays_in_reordering(client):
-    for name in ("Gym", "Run"):
-        client.post("/goals", data={"name": name, "kind": "target", "unit": "times", "weekly_amount": "3"})
-    r = client.post("/goals/2/move", data={"step": "-1", "to": "/goals?order=1"})
-    assert str(r.url).endswith("/goals?order=1") and r.text.index("Run") < r.text.index("Gym")
-
-
 def test_goal_page_shows_its_week(client):
     client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3"})
     client.post("/log", data={"goal_id": 1, "amount": "2", "note": "Legs"})

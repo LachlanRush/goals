@@ -281,7 +281,7 @@ def stats(c: sqlite3.Connection, today: date) -> list[dict]:
 
 
 def week(c: sqlite3.Connection, today: date) -> dict:
-    """What's left of this week: each day's things, and goals that have no day yet, once for each time. A sprint's days and
+    """What's left of this week: each day's things, and goals that have no day yet, with how many `times`. A sprint's days and
     tests are where their plan has them."""
     start = D.week_start(today)
     end = start + timedelta(days=6)
@@ -293,7 +293,8 @@ def week(c: sqlite3.Connection, today: date) -> dict:
     for g in core.goals(c):
         to_go, on = when.get(g["id"], (0, []))
         minutes = g["session_minutes"] or (core.per_item(g, core.amount_for(c, g, start)) if g["unit"] == "minutes" else UNKNOWN)
-        loose += [{"goal_id": g["id"], "title": g["name"], "minutes": minutes}] * (to_go - len(on))
+        if to_go > len(on):
+            loose.append({"goal_id": g["id"], "title": g["name"], "minutes": minutes, "times": to_go - len(on)})
     return {"days": days, "loose": loose}
 
 

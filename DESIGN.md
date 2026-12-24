@@ -48,7 +48,7 @@ The Today page (`dayplan.py`, `static/dayplan.js`):
 ## The week
 
 The Week page is only for spreading what's left of this week over its days, today to Sunday: no other weeks, amounts or
-history. A goal has a token for each time it's still to be done, to drag onto a day (`week_days`) or back off. A sprint's days
+history. A goal is one token with how many times are left (×3); each drag puts one on a day (`week_days`) or back. A sprint's days
 and tests are where their plan has them. Today then shows a goal on the days it has, and any with a time left that has no
 day, so the page can be ignored. A day that went by without it doesn't count: the token has no day again.
 

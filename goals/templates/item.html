@@ -45,7 +45,6 @@
       <form method="post" action="/items/{{ it.id }}/done" class="stack">
         <input type="hidden" name="to" value="/items/{{ it.id }}">
         <label>Minutes spent <input name="amount" value="{{ suggest }}" inputmode="numeric"></label>
-        <p class="muted small">Ask the tutor to wrap up first for a recap. What came up goes into your weak points once you finish.</p>
         <button class="btn primary">Finish</button>
       </form>
     </details>

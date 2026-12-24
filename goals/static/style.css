@@ -80,8 +80,6 @@ section.next.quiet, section.quiet { text-align: center; }
 .row.off { opacity: .55; }
 a.title, a.what .title { color: inherit; text-decoration: none; font-weight: 550; }
 .waits { color: var(--accent); }
-.order { display: flex; gap: 2px; }
-.order button.link { text-decoration: none; font-size: 1.1rem; padding: 4px 8px; }
 
 details > summary { cursor: pointer; list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
@@ -342,6 +340,7 @@ form.grow input[name="name"] { flex: 1; }
 .day-col h2 { margin: 0; font-size: 1rem; }
 .day-col.over { border-color: var(--accent); background: var(--soft); }
 #week .tray { min-height: 40px; }
+.times { color: var(--accent); font-weight: 600; }
 .chip.set { cursor: default; background: none; }
 .dayplan.busy { opacity: .7; }
 /* A phone: one column, one thing at a time. Tabs at the bottom, sheets for what's only sometimes needed, and room for a
@@ -353,7 +352,6 @@ form.grow input[name="name"] { flex: 1; }
   .btn, input:not([type=checkbox], [type=radio]), select { min-height: 46px; }
   .head .btn, .back .btn { min-height: 42px; padding: 7px 14px; }
   button.link { min-height: 44px; padding: 8px; }
-  .order button.link { min-width: 44px; }
   .what { flex-direction: column; justify-content: center; }
   .what .title + .small { text-align: left; }
   .row { padding: 10px 14px; min-height: 56px; }
@@ -429,7 +427,7 @@ form.grow input[name="name"] { flex: 1; }
   .cols > .stay { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; }
   section.next { padding: 22px 24px 20px; }
   .side > section:not(.next), section:has(> details):not(.next, .result) { padding-inline: 20px; }
-  .order button.link:hover:not(:disabled), a.what:hover .title { color: var(--accent); }
+  a.what:hover .title { color: var(--accent); }
   .list > .row:has(> a.what):hover, .list details > summary:hover { background: color-mix(in srgb, var(--field) 45%, transparent); }
   .btn:hover { filter: brightness(1.12); }
 
