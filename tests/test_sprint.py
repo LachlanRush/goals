@@ -155,7 +155,7 @@ def test_goals_beside_a_sprint(client, german):   # noqa: F811
     assert "German" in page and "Gym" in page and "Plan the week" not in page
     w = dayplan.week(c, TUE)
     assert [(d["date"].day, [(t["title"], t["minutes"]) for t in d["things"]]) for d in w["days"]] == [
-        (22, [("German", 75)]), (23, [("German", 75)]), (24, [("German", 25)]), (25, [("German", 75)]),
+        (21, []), (22, [("German", 75)]), (23, [("German", 75)]), (24, [("German", 25)]), (25, [("German", 75)]),
         (26, [("German", 60)]), (27, [("German", 60)])]                 # where its plan has it; nothing past Sunday
     assert client.post("/week", data={"goal_id": gid, "to": "2026-12-23"}).status_code == 400
     core.complete(c, item(c, "cards")["id"], TUE, 10)

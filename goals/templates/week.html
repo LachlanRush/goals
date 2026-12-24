@@ -1,15 +1,15 @@
-{# What's left of this week: goals to drag onto the days they're expected on. week.js drags, and swaps #week in after each change. #}
+{# This week: goals to drag onto the days they're expected on, or were done on. week.js drags, and swaps #week in after each change. #}
 {% extends "base.html" %}
 {% block title %}Week · Goals{% endblock %}
 {% block head %}<script src="/static/drag.js?v={{ DRAG }}" defer></script>
 <script src="/static/week.js?v={{ DRAG }}" defer></script>{% endblock %}
-{% macro token(t, fixed=False) %}<div class="chip{{ ' set' if fixed }}{{ ' done' if t.done }}" data-goal="{{ t.goal_id }}"><span class="grab"><span class="name">{{ t.title }}</span> <span class="when">{{ amount_text('minutes', t.minutes) }}</span>{% if t.times and t.times > 1 %} <span class="when">{{ t.times }}×</span>{% endif %}</span></div>{% endmacro %}
+{% macro token(t, fixed=False) %}<div class="chip{{ ' set' if fixed }}{{ ' done' if t.done }}" data-goal="{{ t.goal_id }}"><span class="grab"><span class="name">{{ t.title }}</span> <span class="when">{{ mins_short(t.minutes) }}</span></span></div>{% endmacro %}
 {% block body %}
 <div id="week">
-  <div class="tray" data-day="">{% for t in week.loose %}{{ token(t) }}{% endfor %}</div>
+  <div class="tray" data-day="">{% for t in week.loose %}<div class="many">{{ token(t) }}{% if t.times > 1 %}<span class="muted small">{{ t.times }}×</span>{% endif %}</div>{% endfor %}</div>
   <div class="week-days">
     {% for d in week.days %}
-      <section class="day-col" data-day="{{ d.date.isoformat() }}">
+      <section class="day-col{{ ' past' if d.date < today }}" data-day="{{ d.date.isoformat() }}">
         <h2>{{ 'Today' if d.date == today else DAY_NAMES[d.date.weekday()] }}</h2>
         {% for t in d.things %}{{ token(t, t.fixed) }}{% endfor %}
       </section>

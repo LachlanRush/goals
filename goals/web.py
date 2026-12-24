@@ -18,7 +18,7 @@ from . import days as D
 
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=HERE / "templates")
-templates.env.globals.update(amount_text=core.amount_text, mins_input=lambda n: core.mins_input(n), DAYS=D.DAYS,
+templates.env.globals.update(amount_text=core.amount_text, mins_input=core.mins_input, mins_short=core.mins_short, DAYS=D.DAYS,
                              DAY_NAMES=D.DAY_NAMES, date=date, KINDS=ladder.KINDS,
                              # in their URLs, so an old cached one isn't used
                              STYLE=int((HERE / "static/style.css").stat().st_mtime),

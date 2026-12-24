@@ -280,14 +280,33 @@ def stats(c: sqlite3.Connection, today: date) -> list[dict]:
     return out
 
 
+def _by_hand_on(c: sqlite3.Connection, goal_id: int, d: date) -> sqlite3.Row | None:
+    """The last thing logged by hand for a goal on a day."""
+    return c.execute("SELECT id FROM entries WHERE goal_id = ? AND date = ? AND source = 'manual' ORDER BY id DESC LIMIT 1",
+                     (goal_id, d.isoformat())).fetchone()
+
+
+def _logged(c: sqlite3.Connection, d: date) -> list[dict]:
+    """What was done on a day gone by, once for each goal."""
+    out = []
+    for r in c.execute("SELECT g.*, SUM(e.amount) AS done FROM entries e JOIN goals g ON g.id = e.goal_id WHERE e.date = ? "
+                       "GROUP BY g.id ORDER BY g.position", (d.isoformat(),)):
+        minutes = (r["session_minutes"] or UNKNOWN) * r["done"] if r["unit"] == "times" else r["done"]
+        out.append({"goal_id": r["id"], "title": r["name"], "minutes": minutes, "done": True,
+                    "fixed": r["kind"] == "sprint" or not _by_hand_on(c, r["id"], d)})
+    return out
+
+
 def week(c: sqlite3.Connection, today: date) -> dict:
-    """What's left of this week: each day's things, and goals that have no day yet, with how many `times`. A sprint's days and
-    tests are where their plan has them."""
+    """This week: what was done on the days gone by, each other day's things, and goals that have no day yet, with how many
+    `times`. A sprint's days and tests are where their plan has them."""
     start = D.week_start(today)
-    end = start + timedelta(days=6)
     when = {g["id"]: spread(c, g, start, today) for g in core.goals(c) if g["kind"] != "sprint"}
     days, loose = [], []
-    for d in (today + timedelta(days=i) for i in range((end - today).days + 1)):
+    for d in D.week_dates(start):
+        if d < today:
+            days.append({"date": d, "things": _logged(c, d)})
+            continue
         here = [t | {"fixed": bool(t["task"]) or t["kind"] in ("test", "sprint") or t["done"]} for t in things(c, d, today).values()]
         days.append({"date": d, "things": [t for t in here if t["fixed"] or d.isoformat() in when[t["goal_id"]][1]]})
     for g in core.goals(c):
@@ -324,16 +343,23 @@ def refill(c: sqlite3.Connection, goal_id: int, today: date) -> None:
 
 
 def move(c: sqlite3.Connection, goal_id: int, was: date | None, to: date | None, today: date) -> None:
-    """On the Week page, to another day this week or to none. A time it had on the old day goes."""
-    g, end = core.goal(c, goal_id), D.week_start(today) + timedelta(days=6)
-    if not g or g["kind"] == "sprint" or any(d and not today <= d <= end for d in (was, to)):
+    """On the Week page, to another day this week or to none. On a day gone by, that logs it as done then, and taking it off
+    removes that. From today on it's a plan; a time it had on the old day goes."""
+    g, start = core.goal(c, goal_id), D.week_start(today)
+    if not g or g["kind"] == "sprint" or any(d and D.week_start(d) != start for d in (was, to)):
         raise NoRoom("That can't be moved there.")
-    if was == to or (to and to.isoformat() in spread(c, g, D.week_start(today), today)[1]):
+    if was == to or (to and (_by_hand_on(c, goal_id, to) if to < today else to.isoformat() in spread(c, g, start, today)[1])):
         return   # there already
-    if was:
+    if was and was < today:
+        if not (e := _by_hand_on(c, goal_id, was)):
+            raise NoRoom("That can't be moved there.")
+        core.delete_entry(c, e["id"], today)
+    elif was:
         c.execute("DELETE FROM week_days WHERE date = ? AND goal_id = ?", (was.isoformat(), goal_id))
         unplace(c, was, goal_id, "", today)
-    if to:
+    if to and to < today:
+        core.log_extra(c, goal_id, core.per_item(g, core.amount_for(c, g, start)), to)
+    elif to:
         c.execute("INSERT OR IGNORE INTO week_days (date, goal_id) VALUES (?, ?)", (to.isoformat(), goal_id))
 
 

@@ -68,6 +68,11 @@ def mins_input(n: int) -> str:
     return f"{h}h{m:02d}" if h and m else f"{h}h" if h else str(m)
 
 
+def mins_short(n: int) -> str:
+    """For the week's narrow columns: 75 -> '1h15', 60 -> '1h', 45 -> '45m'."""
+    return mins_input(n) if n >= 60 else f"{n}m"
+
+
 # --- weeks -------------------------------------------------------------------------------------------------------
 
 

@@ -17,7 +17,7 @@
           <span class="small {{ 'waits' if setting_up else 'muted' }}">
             {%- if setting_up %}Learning · {{ {'setup': 'setting up', 'diagnostic': 'diagnostic to take', 'planning': 'plan being written', 'review': 'plan to approve'}[st] }}
             {%- elif g.kind == 'sprint' %}Sprint · to {{ ends[g.id]|nice_date }}{{ ' · finished' if not g.active }}
-            {%- else %}{{ 'Learning · ' if g.kind == 'learning' }}{{ amount_text(g.unit, g.weekly_amount) if g.unit == 'minutes' else g.weekly_amount ~ '×' }}{{ ' · paused' if not g.active }}{% endif %}</span>
+            {%- else %}{{ 'Learning · ' if g.kind == 'learning' }}{{ amount_text(g.unit, g.weekly_amount) if g.unit == 'minutes' else g.weekly_amount ~ '×' }} per week{{ ' · paused' if not g.active }}{% endif %}</span>
         </a>
         <span class="go phone" aria-hidden="true"></span>
       </li>

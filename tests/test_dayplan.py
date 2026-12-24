@@ -143,7 +143,7 @@ def test_tray_order_and_running_out_of_days(c):
 
 def test_week(client, c, now):   # noqa: F811
     gid = goal(c)
-    on = lambda: [d["date"].day for d in dayplan.week(c, now["d"])["days"] if d["things"]]
+    on = lambda: [d["date"].day for d in dayplan.week(c, now["d"])["days"] if d["things"] and d["date"] >= now["d"]]
     loose = lambda: sum(t["times"] for t in dayplan.week(c, now["d"])["loose"])
     move = lambda was="", to="": client.post("/week", data={"goal_id": gid, "was": str(was), "to": str(to)}).status_code
     seen = lambda d: bool(dayplan.view(c, d, now["d"])["tray"] + dayplan.view(c, d, now["d"])["blocks"])
@@ -164,7 +164,16 @@ def test_week(client, c, now):   # noqa: F811
     client.post("/tick", data={"goal_id": gid, "on": "1"})
     assert (on(), loose()) == ([17, 20], 1)
     page = client.get("/week").text
-    assert page.count('class="day-col"') == 4 and "Today" in page and "Monday" not in page
+    assert page.count('class="day-col"') == 4 and page.count('class="day-col past"') == 3 and "Monday" in page
+
+    # forgotten on Tuesday: dragged there, it was done then
+    past = lambda: [(d["date"].day, t["title"]) for d in dayplan.week(c, thu)["days"] if d["date"] < thu for t in d["things"]]
+    move(to=TUE), move(to=TUE)
+    assert past() == [(15, "Gym")] and core.progress(c, gid, MON) == 2 and (on(), loose()) == ([17, 20], 0)
+    move(TUE, wed)
+    assert past() == [(16, "Gym")] and core.progress(c, gid, MON) == 2
+    move(wed)
+    assert past() == [] and core.progress(c, gid, MON) == 1 and loose() == 1
 
 
 def test_usual_days_fill_the_week(client, c, now):   # noqa: F811
