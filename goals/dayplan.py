@@ -18,7 +18,6 @@ from . import days as D
 OPEN, CLOSE = 8 * 60, 20 * 60   # minutes after midnight
 STEP = 5                        # starts are on these
 SHORTEST = 30                   # room a block takes at least, so a 10-minute one can still be read and tapped
-NUDGE = 15                      # what Earlier and Later move it by
 UNKNOWN = 60                    # a goal counted in times, until it says how long one takes
 
 
@@ -164,47 +163,6 @@ def place(c: sqlite3.Connection, d: date, goal_id: int, task: str, start: int, t
     _save(c, d, moved)
     if d == today:
         make_items(c, today)
-
-
-def place_next(c: sqlite3.Connection, d: date, goal_id: int, task: str, today: date, now: int) -> str | None:
-    """Put it in the day's next free gap. With none left today it goes on the list without a time, and says so."""
-    me, others = _others(c, d, today, goal_id, task)
-    t = max(OPEN, math.ceil(now / STEP) * STEP) if d == today else OPEN
-    for b in others:
-        if b["start"] - t >= me["room"]:
-            break
-        t = max(t, b["end"])
-    if t + me["room"] <= CLOSE:
-        place(c, d, goal_id, task, t, today)
-        return None
-    if d != today:
-        raise NoRoom("That day is full.")
-    if not me["item"]:
-        _open_item(c, today, me)
-    return "No room left before 8 pm. It's on today's list without a time."
-
-
-def nudge(c: sqlite3.Connection, d: date, goal_id: int, task: str, step: int, today: date) -> None:
-    """A quarter of an hour earlier (step -1) or later (+1), up to the block next to it; then the two swap."""
-    me, others = _others(c, d, today, goal_id, task)
-    at = c.execute("SELECT start_min FROM slots WHERE date = ? AND goal_id = ? AND task = ?",
-                   (d.isoformat(), goal_id, task)).fetchone()
-    if not at:
-        raise NoRoom("It isn't on the plan any more.")
-    start, end = at[0], at[0] + me["room"]
-    if step < 0:
-        prev = max((b for b in others if b["start"] < start), key=lambda b: b["start"], default=None)
-        to = start - NUDGE
-        if prev and to < prev["end"]:
-            to = prev["end"] if start > prev["end"] else prev["start"]
-    else:
-        nxt = min((b for b in others if b["start"] > start), key=lambda b: b["start"], default=None)
-        to = start + NUDGE
-        if nxt and to + me["room"] > nxt["start"]:
-            if end == nxt["start"]:
-                return place(c, d, nxt["goal_id"], nxt["task"], start, today)
-            to = nxt["start"] - me["room"]
-    place(c, d, goal_id, task, to, today)
 
 
 def unplace(c: sqlite3.Connection, d: date, goal_id: int, task: str, today: date) -> None:

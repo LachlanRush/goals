@@ -31,11 +31,6 @@ def items_on(c, d, state="todo"):
                                           (d.isoformat(), state))]
 
 
-def test_minute_runs_past_midnight():
-    assert D.minute(datetime(2026, 12, 15, 9, 30)) == 570
-    assert D.minute(datetime(2026, 12, 15, 1, 0)) == 1500
-
-
 def test_day_starts_at_four():
     assert D.today(datetime(2026, 12, 15, 3, 59)) == date(2026, 12, 14)
     assert D.today(datetime(2026, 12, 15, 4, 0)) == date(2026, 12, 15)

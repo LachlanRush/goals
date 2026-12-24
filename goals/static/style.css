@@ -290,7 +290,7 @@ form.grow input[name="name"] { flex: 1; }
 .dayplan { --m: .75px; margin: 0; display: flex; flex-direction: column; min-height: calc(100dvh - 128px); }
 .hours { margin-top: 18px; flex: 1; display: grid; }
 .chip, .block { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.grab { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; cursor: inherit; }
+.grab { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
 .grab .name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grab .when { color: var(--muted); font-size: .8rem; white-space: nowrap; }
 .dayplan form.do { display: flex; margin: 0; flex: none; }
@@ -323,15 +323,11 @@ form.grow input[name="name"] { flex: 1; }
 .block input { width: 16px; height: 16px; }
 .block > .begin { line-height: 20px; }
 .block.done { opacity: .5; cursor: default; border-left-color: var(--line); }
-.block.on { outline: 2px solid var(--accent); outline-offset: -1px; }
-.chip:has(.grab:focus-visible), .block:has(.grab:focus-visible) { outline: 2px solid var(--ink); outline-offset: 1px; }
 .drop { z-index: 2; border: 2px dashed var(--accent); border-radius: 7px; background: color-mix(in srgb, var(--accent) 18%, transparent); font-size: .8rem; font-weight: 600; padding: 0 8px; pointer-events: none; }
 .line { position: absolute; z-index: 1; left: 48px; right: 0; top: calc(var(--at) / var(--len) * 100%); border-top: 2px solid var(--warn); pointer-events: none; }
 .lifted { opacity: .35; }
 .ghost { position: fixed; top: 0; left: 0; z-index: 10; pointer-events: none; margin: 0; opacity: .92; box-shadow: var(--shadow); width: max-content; max-width: 240px; }
 .tray.over { outline: 2px dashed var(--line); outline-offset: 4px; border-radius: 6px; min-height: 48px; }
-.tools:not([hidden]) { position: fixed; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; background: var(--card); border: 0 solid var(--line); }
-.tools .name { flex: 1 1 100%; }
 /* the week: the same tokens, on days */
 #week .grab { flex-wrap: nowrap; }
 #week .when { margin-left: auto; }
@@ -408,10 +404,6 @@ form.grow input[name="name"] { flex: 1; }
   .day-col { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 62px; padding: 8px 12px; }
   .day-col h2 { width: 100%; }
   .chip .begin { line-height: 30px; padding: 0 14px; }
-  .tools:not([hidden]) {
-    inset: auto 0 calc(62px + env(safe-area-inset-bottom)); padding: 10px 16px; border-top-width: 1px;
-  }
-  .tools .btn { flex: 1; padding: 9px 6px; }
 }
 @keyframes rise { from { transform: translateY(40%); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; transition: none !important; } }
@@ -437,8 +429,6 @@ form.grow input[name="name"] { flex: 1; }
 
   .week-days { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
   .day-col { display: grid; gap: 8px; padding: 10px 8px; align-content: start; min-height: 260px; }
-  .tools:not([hidden]) { left: 50%; bottom: 20px; transform: translateX(-50%); padding: 10px 14px; border-width: 1px; border-radius: var(--radius); box-shadow: var(--shadow); }
-  .tools .name { flex: none; margin-right: 8px; }
 
   .watch { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
   .watch > section { position: sticky; top: 76px; }

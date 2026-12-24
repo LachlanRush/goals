@@ -14,10 +14,10 @@
     {% for t in plan.tray %}
       <div class="chip{{ ' done' if t.done }}" data-goal="{{ t.goal_id }}" data-task="{{ t.task }}" data-room="{{ t.room }}">
         {{ box(t) }}
-        <button type="button" class="grab" {% if t.done %}disabled{% endif %} aria-label="{{ t.title }}: put it in the next free gap">
+        <div class="grab">
           <span class="name">{{ t.title }}</span>
           <span class="when">{{ mins_short(t.minutes) }}</span>
-        </button>
+        </div>
         {{ start(t) }}
       </div>
     {% endfor %}
@@ -32,21 +32,14 @@
         <div class="block{{ ' done' if b.done }}" style="--at: {{ b.start - OPEN }}; --room: {{ b.room }}"
              data-goal="{{ b.goal_id }}" data-task="{{ b.task }}" data-room="{{ b.room }}" data-start="{{ b.start }}">
           {{ box(b) }}
-          <button type="button" class="grab" {% if b.done %}disabled{% endif %} aria-label="{{ b.title }}, {{ b.start|clock }}, {{ amount_text('minutes', b.minutes) }}">
+          <div class="grab">
             <span class="name">{{ b.title }}</span>
             <span class="when">{{ b.start|clock }} · {{ mins_short(b.minutes) }}</span>
-          </button>
+          </div>
           {{ start(b) }}
         </div>
       {% endfor %}
       <span class="line" hidden></span>
     </div>
-  </div>
-
-  <div class="tools" hidden>
-    <strong class="name"></strong>
-    <button type="button" class="btn" data-do="earlier">Earlier</button>
-    <button type="button" class="btn" data-do="later">Later</button>
-    <button type="button" class="btn" data-do="remove">Take off</button>
   </div>
 </section>

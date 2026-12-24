@@ -14,13 +14,6 @@ def today(now: datetime | None = None) -> date:
     return (now - timedelta(hours=DAY_STARTS_HOUR)).date()
 
 
-def minute(now: datetime | None = None) -> int:
-    """Minutes since today's midnight; past 1440 until the day ends at 04:00."""
-    now = now or datetime.now()
-    d = today(now)
-    return round((now - datetime(d.year, d.month, d.day)).total_seconds() // 60)
-
-
 def week_start(d: date) -> date:
     return d - timedelta(days=d.weekday())
 

@@ -123,10 +123,6 @@ def create_app() -> FastAPI:
         try:
             if do == "place":
                 dayplan.place(c, d, goal_id, task, start, d)
-            elif do == "next":
-                note = dayplan.place_next(c, d, goal_id, task, d, D.minute())
-            elif do in ("earlier", "later"):
-                dayplan.nudge(c, d, goal_id, task, 1 if do == "later" else -1, d)
             elif do == "remove":
                 dayplan.unplace(c, d, goal_id, task, d)
             else:

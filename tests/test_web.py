@@ -15,14 +15,13 @@ ALL = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 @pytest.fixture
 def now(monkeypatch):
-    """The app's today and the time (minutes after midnight), movable."""
-    box = {"d": MON, "m": 9 * 60}
+    """The app's today, movable."""
+    box = {"d": MON}
     monkeypatch.setattr(D, "today", lambda now=None: box["d"])
-    monkeypatch.setattr(D, "minute", lambda now=None: box["m"])
     return box
 
 
-def slot(client, day, goal, do="next", task="", start=0):
+def slot(client, day, goal, do="place", task="", start=600):
     return client.post("/slots", data={"day": day.isoformat(), "goal_id": goal, "task": task, "do": do, "start": start})
 
 

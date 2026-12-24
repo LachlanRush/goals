@@ -1,10 +1,10 @@
-// The day plan: drag goals onto the hours, or tap. Every change goes to the server, whose page has the plan as it is
+// The day plan: drag goals onto the hours, or back off them. Every change goes to the server, whose page has the plan as it is
 // now; that is swapped in, so nothing moves unless it was saved.
 document.addEventListener("DOMContentLoaded", () => {
   const plan = () => document.getElementById("plan");
   if (!plan()) return;
   const STEP = 15;   // minutes a drag snaps to
-  const find = key => key && plan().querySelector(`.block[data-goal="${key.goal}"][data-task="${key.task}"]`);
+  const find = key => plan().querySelector(`.block[data-goal="${key.goal}"][data-task="${key.task}"]`);
   const key = el => ({ goal: el.dataset.goal, task: el.dataset.task });
   const clock = m => `${(Math.floor(m / 60) + 11) % 12 + 1}${m % 60 ? ":" + String(m % 60).padStart(2, "0") : ""} ${m < 720 ? "am" : "pm"}`;
   const px = () => plan().querySelector(".grid").offsetHeight / (plan().dataset.close - plan().dataset.open);   // a minute
@@ -14,7 +14,7 @@ document.addEventListener("DOMContentLoaded", () => {
     p.classList.toggle("problem", !!problem);
   };
   const phone = () => window.GoalsApp;   // in the phone app: sets the reminders' alarms
-  let selected = null, busy = false;
+  let busy = false;
 
   // --- the hours ---
 
@@ -22,14 +22,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const p = plan(), line = p.querySelector(".line"), t = new Date(), m = t.getHours() * 60 + t.getMinutes();
     line.hidden = m < +p.dataset.open || m > +p.dataset.close;
     line.style.setProperty("--at", m - p.dataset.open);
-  }
-
-  function select(k) {
-    const el = find(k), tools = plan().querySelector(".tools");
-    for (const b of plan().querySelectorAll(".block")) b.classList.toggle("on", b === el);
-    selected = el && !el.classList.contains("done") ? k : null;
-    tools.hidden = !selected;
-    if (selected) tools.querySelector(".name").textContent = `${el.querySelector(".name").textContent}, ${clock(+el.dataset.start)}`;
   }
 
   // --- saving ---
@@ -63,25 +55,17 @@ document.addEventListener("DOMContentLoaded", () => {
     const body = new URLSearchParams({ day: plan().dataset.day, goal_id: k.goal, task: k.task, do: what, start: start ?? 0 });
     if (!await load("/slots", { method: "POST", body })) return;
     phone()?.planned();
-    const el = find(k);
-    if (what === "earlier" || what === "later") {
-      select(k);
-      plan().querySelector(`[data-do="${what}"]`).focus({ preventScroll: true });
-    }
-    el?.scrollIntoView({ block: "nearest" });
+    find(k)?.scrollIntoView({ block: "nearest" });
   }
 
+  // A click opens what's done in the app, as Start does.
   function tap(el) {
-    if (el.classList.contains("chip")) change(key(el), "next");
-    else select(selected && el === find(selected) ? null : key(el));
+    const link = el.querySelector(".begin");
+    if (link) location.href = link.href;
   }
-
   document.addEventListener("click", e => {
-    if (e.target.closest?.("#plan .do")) return;   // the tick box, or Start
-    const at = s => e.target.closest?.("#plan " + s);
-    const thing = at(".chip, #plan .block"), tool = at("[data-do]");
-    if (thing) { if (!thing.matches(".done")) tap(thing); }
-    else if (tool && selected) change(selected, tool.dataset.do);
+    const el = e.target.closest?.("#plan :is(.chip, .block)");
+    if (el && !e.target.closest(".do")) tap(el);
   });
 
   // --- dragging ---
@@ -96,9 +80,8 @@ document.addEventListener("DOMContentLoaded", () => {
     over(drag) {
       const p = plan(), box = p.querySelector(".hours").getBoundingClientRect(), grid = p.querySelector(".grid");
       const inside = drag.x >= box.left && drag.x <= box.right && drag.y >= box.top - 4 && drag.y <= box.bottom + 40;
-      const tray = p.querySelector(".tray"), t = tray.getBoundingClientRect();
-      drag.off = drag.el.classList.contains("block") && !inside && drag.y >= t.top - 10 && drag.y <= t.bottom + 10;
-      tray.classList.toggle("over", drag.off);
+      drag.off = drag.el.classList.contains("block") && drag.y < box.top - 4;
+      p.querySelector(".tray").classList.toggle("over", drag.off);
       drag.start = null;
       if (!inside) { drag.mark.remove(); return; }
       const from = +p.dataset.open, m = from + (drag.y - drag.grab - grid.getBoundingClientRect().top) / px();

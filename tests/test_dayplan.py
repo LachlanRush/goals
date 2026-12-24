@@ -59,33 +59,6 @@ def test_ends_at_eight(c):
     assert at(c)[0] == ("B", 480, 540)
 
 
-def test_next_gap_and_a_full_day(c):
-    a, b, x = goal(c, "A"), goal(c, "B", 660), goal(c, "X")
-    assert dayplan.place_next(c, MON, a, "", MON, 9 * 60 + 2) is None
-    assert at(c) == [("A", 545, 605)]
-    assert "without a time" in dayplan.place_next(c, MON, b, "", MON, 9 * 60)
-    assert [i["title"] for i in core.day(c, MON)["todo"]] == ["A", "B"]   # on the list all the same
-    put(c, a, 480, TUE)
-    put(c, b, 540, TUE)
-    with pytest.raises(dayplan.NoRoom):
-        dayplan.place_next(c, TUE, x, "", MON, 0)
-
-
-def test_earlier_and_later_step_then_swap(c):
-    a, b = goal(c, "A"), goal(c, "B", 30)
-    put(c, a, 600)
-    put(c, b, 670)
-    nudge = lambda gid, step: dayplan.nudge(c, MON, gid, "", step, MON)
-    nudge(b, -1)
-    assert at(c) == [("A", 600, 660), ("B", 660, 690)]            # up against it
-    nudge(b, -1)
-    assert at(c) == [("B", 600, 630), ("A", 630, 690)]
-    nudge(b, 1)
-    assert at(c) == [("A", 600, 660), ("B", 660, 690)]
-    nudge(b, 1)
-    assert at(c)[1] == ("B", 675, 705)
-
-
 def test_a_longer_goal_moves_the_rest_or_unplaces_it(c):
     a, b = goal(c, "A", 30), goal(c, "B", 60)
     put(c, a, 1080)
@@ -210,9 +183,9 @@ def test_page(client, c, now):   # noqa: F811
     assert 'data-start="1050"' not in slot(client, MON, 2, "remove").text
     slot(client, MON, 2, "place", start=1170)
     assert "No room for it there before 8 pm." in slot(client, MON, 1, "place", start=1185).text
-    assert client.post("/slots", data={"day": "2026-12-13", "goal_id": 1, "do": "next"}).status_code == 400
+    assert client.post("/slots", data={"day": "2026-12-13", "goal_id": 1, "do": "place"}).status_code == 400
     assert f'data-day="{MON}"' in client.get("/").text
-    assert client.post("/slots", data={"day": f"{TUE}", "goal_id": 1, "do": "next"}).status_code == 400
+    assert client.post("/slots", data={"day": f"{TUE}", "goal_id": 1, "do": "place"}).status_code == 400
 
 
 def test_ticking(client, c, now):   # noqa: F811
@@ -222,7 +195,7 @@ def test_ticking(client, c, now):   # noqa: F811
     client.post("/tick", data={"goal_id": gid, "on": "1"})
     assert core.progress(c, gid, MON) == 1
     assert "checked" not in client.post("/tick", data={"goal_id": gid}).text and core.progress(c, gid, MON) == 0
-    assert client.post("/slots", data={"day": f"{TUE + timedelta(days=1)}", "goal_id": gid, "do": "next"}).status_code == 400
+    assert client.post("/slots", data={"day": f"{TUE + timedelta(days=1)}", "goal_id": gid, "do": "place"}).status_code == 400
 
 
 def test_goal_settings(client, c):   # noqa: F811
