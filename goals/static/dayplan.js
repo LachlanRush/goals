@@ -3,7 +3,7 @@
 document.addEventListener("DOMContentLoaded", () => {
   const plan = () => document.getElementById("plan");
   if (!plan()) return;
-  const STEP = 15, HOLD = 300, SLOP = 8;   // minutes a drag snaps to; ms to lift by touch; px that count as moving
+  const STEP = 15;   // minutes a drag snaps to
   const find = key => key && plan().querySelector(`.block[data-goal="${key.goal}"][data-task="${key.task}"]`);
   const key = el => ({ goal: el.dataset.goal, task: el.dataset.task });
   const clock = m => `${(Math.floor(m / 60) + 11) % 12 + 1}${m % 60 ? ":" + String(m % 60).padStart(2, "0") : ""} ${m < 720 ? "am" : "pm"}`;
@@ -14,7 +14,7 @@ document.addEventListener("DOMContentLoaded", () => {
     p.classList.toggle("problem", !!problem);
   };
   const phone = () => window.GoalsApp;   // in the phone app: sets the reminders' alarms
-  let selected = null, busy = false, drag = null, dragged = false;
+  let selected = null, busy = false;
 
   // --- the hours ---
 
@@ -77,7 +77,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   document.addEventListener("click", e => {
-    if (dragged) { dragged = false; e.preventDefault(); return; }
     if (e.target.closest?.("#plan .do")) return;   // the tick box, or Start
     const at = s => e.target.closest?.("#plan " + s);
     const thing = at(".chip, #plan .block"), tool = at("[data-do]"), day = at(".plan-days a");
@@ -90,103 +89,39 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // --- dragging: at once with a mouse, after a short hold by touch so the page still scrolls ---
+  // --- dragging ---
 
-  document.addEventListener("pointerdown", e => {
-    const el = e.target.closest?.("#plan :is(.chip, .block):not(.done)");
-    dragged = false;
-    if (!el || e.target.closest(".do") || e.button || busy || drag) return;
-    const r = el.getBoundingClientRect();
-    drag = { el, id: e.pointerId, x: e.clientX, y: e.clientY, grab: el.classList.contains("block") ? e.clientY - r.top : 12, on: false };
-    if (e.pointerType !== "mouse") drag.timer = setTimeout(lift, HOLD);
+  dragging("#plan :is(.chip, .block):not(.done)", {
+    lift(drag) {
+      drag.grab = drag.el.classList.contains("block") ? drag.y - drag.el.getBoundingClientRect().top : 12;
+      drag.mark = document.createElement("div");
+      drag.mark.className = "drop";
+      drag.mark.style.setProperty("--room", drag.el.dataset.room);
+    },
+    over(drag) {
+      const p = plan(), box = p.querySelector(".hours").getBoundingClientRect(), grid = p.querySelector(".grid");
+      const inside = drag.x >= box.left && drag.x <= box.right && drag.y >= box.top - 4 && drag.y <= box.bottom + 40;
+      const tray = p.querySelector(".tray"), t = tray.getBoundingClientRect();
+      drag.off = drag.el.classList.contains("block") && !inside && drag.y >= t.top - 10 && drag.y <= t.bottom + 10;
+      tray.classList.toggle("over", drag.off);
+      drag.start = null;
+      if (!inside) { drag.mark.remove(); return; }
+      const from = +p.dataset.open, m = from + (drag.y - drag.grab - grid.getBoundingClientRect().top) / px();
+      drag.start = Math.min(Math.max(from, Math.round(m / STEP) * STEP), p.dataset.close - drag.el.dataset.room);
+      drag.mark.style.setProperty("--at", drag.start - from);
+      drag.mark.textContent = clock(drag.start);
+      if (!drag.mark.isConnected) grid.append(drag.mark);
+    },
+    clear(drag) {
+      drag.mark?.remove();
+      plan().querySelector(".tray").classList.remove("over");
+    },
+    drop({ el, start, off }) {
+      if (off) change(key(el), "remove");
+      else if (start !== null && start !== +el.dataset.start) change(key(el), "place", start);
+    },
+    tap, busy: () => busy,
   });
-
-  function lift() {
-    const { el } = drag;
-    drag.on = true;
-    drag.ghost = document.createElement("div");
-    drag.ghost.className = "chip ghost";
-    drag.ghost.textContent = el.querySelector(".name").textContent;
-    drag.mark = document.createElement("div");
-    drag.mark.className = "drop";
-    drag.mark.style.setProperty("--room", el.dataset.room);
-    document.body.append(drag.ghost);
-    el.classList.add("lifted");
-    navigator.vibrate?.(15);
-    follow();
-    drag.scroll = setInterval(edges, 16);
-  }
-
-  // The part of the hours on screen: the tabs cover the bottom of it on a phone.
-  function shown() {
-    const r = plan().querySelector(".hours").getBoundingClientRect(), tabs = document.querySelector("nav.tabs").getBoundingClientRect();
-    const end = tabs.top > innerHeight / 2 ? tabs.top : innerHeight;
-    return { left: r.left, right: r.right, top: r.top, bottom: Math.min(r.bottom, end), end };
-  }
-
-  // Near the top or bottom of the screen, the page scrolls.
-  function edges() {
-    const r = shown(), zone = 44;
-    if (!drag.moved || drag.x < r.left || drag.x > r.right) return;
-    const by = drag.y < zone ? -6 : drag.y > r.end - zone ? 6 : 0;
-    if (by) { scrollBy(0, by); follow(); }
-  }
-
-  function follow() {
-    const p = plan(), box = shown(), grid = p.querySelector(".grid");
-    drag.ghost.style.transform = `translate(${drag.x + 14}px, ${drag.y - 46}px)`;
-    const inside = drag.x >= box.left && drag.x <= box.right && drag.y >= box.top - 4 && drag.y <= box.bottom + 40;
-    const tray = p.querySelector(".tray"), t = tray.getBoundingClientRect();
-    drag.off = drag.el.classList.contains("block") && !inside && drag.y >= t.top - 10 && drag.y <= t.bottom + 10;
-    tray.classList.toggle("over", drag.off);
-    drag.start = null;
-    if (!inside) { drag.mark.remove(); return; }
-    const from = +p.dataset.open, m = from + (drag.y - drag.grab - grid.getBoundingClientRect().top) / px();
-    drag.start = Math.min(Math.max(from, Math.round(m / STEP) * STEP), p.dataset.close - drag.el.dataset.room);
-    drag.mark.style.setProperty("--at", drag.start - from);
-    drag.mark.textContent = clock(drag.start);
-    if (!drag.mark.isConnected) grid.append(drag.mark);
-  }
-
-  function stop() {
-    clearTimeout(drag.timer);
-    clearInterval(drag.scroll);
-    drag.ghost?.remove();
-    drag.mark?.remove();
-    drag.el.classList.remove("lifted");
-    plan().querySelector(".tray").classList.remove("over");
-    drag = null;
-  }
-
-  document.addEventListener("pointermove", e => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const far = Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > (e.pointerType === "mouse" ? 4 : SLOP);
-    if (!drag.on) {
-      if (!far) return;
-      if (e.pointerType !== "mouse") return stop();   // scrolling
-      Object.assign(drag, { x: e.clientX, y: e.clientY, moved: true });
-      return lift();
-    }
-    if (!drag.moved && !far) return;   // held still so far
-    Object.assign(drag, { x: e.clientX, y: e.clientY, moved: true });
-    follow();
-  });
-
-  document.addEventListener("pointerup", e => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const { on, moved, el, start, off } = drag;
-    stop();
-    if (!on) return;
-    dragged = true;   // the click that follows isn't a tap
-    setTimeout(() => { dragged = false; }, 50);
-    if (!moved) tap(el);   // held without moving (or a slow phone): still a tap
-    else if (off) change(key(el), "remove");
-    else if (start !== null && start !== +el.dataset.start) change(key(el), "place", start);
-  });
-  document.addEventListener("pointercancel", e => { if (drag && e.pointerId === drag.id) stop(); });
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && drag) { stop(); dragged = true; } });
-  document.addEventListener("touchmove", e => { if (drag?.on) e.preventDefault(); }, { passive: false });
-  document.addEventListener("contextmenu", e => { if (e.target.closest?.("#plan .chip, #plan .block")) e.preventDefault(); });
 
   nowLine();
   setInterval(nowLine, 30000);

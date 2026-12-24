@@ -109,23 +109,6 @@ def ensure_week(c: sqlite3.Connection, start: date) -> None:
             _set_week(c, start, g["id"], amount_for(c, g, start))
 
 
-def proposed_week(c: sqlite3.Connection, start: date) -> list[dict]:
-    """The Week tab's form."""
-    out = []
-    for g in goals(c):
-        if g["kind"] != "sprint":
-            n = amount_for(c, g, start)
-            out.append({"goal": g, "include": n > 0, "amount": n or g["weekly_amount"]})
-    return out
-
-
-def save_week(c: sqlite3.Connection, start: date, amounts: dict[int, int]) -> None:
-    """{goal: amount} for the week, and for the ones after it until changed. A goal not in it is left out."""
-    for g in goals(c):
-        if g["kind"] != "sprint":
-            _set_week(c, start, g["id"], amounts.get(g["id"], 0))
-
-
 # --- progress ----------------------------------------------------------------------------------------------------
 
 
@@ -227,30 +210,6 @@ def delete_entry(c: sqlite3.Connection, entry_id: int, today: date) -> None:
 
 
 # --- the day -----------------------------------------------------------------------------------------------------
-
-
-def ease_suggestions(c: sqlite3.Connection, today: date) -> list[dict]:
-    """Goals under 75% of their target in each of the last two full weeks: suggest the target they're actually
-    meeting (LEARNING.md "Re-planning": a goal that keeps being missed loses commitment)."""
-    start = D.week_start(today)
-    out = []
-    for g in goals(c):
-        cur = week_amount(c, g["id"], start)
-        if not cur:
-            continue
-        done = []
-        for back in (7, 14):
-            s = start - timedelta(days=back)
-            wa = week_amount(c, g["id"], s)
-            if not wa or progress(c, g["id"], s) >= 0.75 * wa:
-                break
-            done.append(progress(c, g["id"], s))
-        else:
-            avg = sum(done) / 2
-            new = max(1, round(avg)) if g["unit"] == "times" else max(15, round(avg / 15) * 15)
-            if new < cur:
-                out.append({"goal": g, "amount": cur, "done": done, "suggest": new})
-    return out
 
 
 def set_amount(c: sqlite3.Connection, goal_id: int, amount: int, today: date) -> None:

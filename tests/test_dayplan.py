@@ -134,8 +134,37 @@ def test_sunday_plans_next_week(c):
 def test_tray_order_and_running_out_of_days(c):
     goal(c, "Plenty", n=1), goal(c, "Short", n=3), goal(c, "Usual", n=1, days="sat")
     sat = MON + timedelta(days=5)
-    assert [(t["title"], t["tight"]) for t in dayplan.view(c, sat, sat)["tray"]] == [
-        ("Usual", False), ("Short", True), ("Plenty", False)]
+    assert [t["title"] for t in dayplan.view(c, sat, sat)["tray"]] == ["Usual", "Short", "Plenty"]
+    tight = lambda d: [s["name"] for s in dayplan.stats(c, d) if s["tight"]]
+    assert tight(MON) == [] and tight(sat) == ["Short"]
+    core.log_extra(c, 2, 1, sat)
+    assert tight(sat) == ["Short"] and dayplan.stats(c, sat)[1]["text"] == "1 of 3"
+
+
+def test_week(client, c, now):   # noqa: F811
+    gid = goal(c)
+    on = lambda: [d["date"].day for d in dayplan.week(c, now["d"])["days"] if d["things"]]
+    loose = lambda: len(dayplan.week(c, now["d"])["loose"])
+    move = lambda was="", to="": client.post("/week", data={"goal_id": gid, "was": str(was), "to": str(to)}).status_code
+    seen = lambda d: bool(dayplan.view(c, d, now["d"])["tray"] + dayplan.view(c, d, now["d"])["blocks"])
+    wed, thu, sun = (MON + timedelta(days=i) for i in (2, 3, 6))
+    assert (on(), loose()) == ([], 3)
+    move(to=TUE), move(to=TUE), move(to=thu)
+    assert (on(), loose()) == ([15, 17], 1) and seen(MON)              # one has no day: still offered every day
+    move(to=wed)
+    assert (on(), loose()) == ([15, 16, 17], 0) and not seen(MON) and seen(TUE)
+    put(c, gid, 600, TUE)
+    move(TUE, sun)
+    assert on() == [16, 17, 20] and not seen(TUE)                      # its time went with it
+    move(thu)
+    assert (on(), loose()) == ([16, 20], 1)
+    assert move(to=sun + timedelta(days=1)) == 400 and move(to=MON - timedelta(days=1)) == 400
+    now["d"] = thu                                                     # Wednesday was missed: no day again
+    assert (on(), loose()) == ([20], 2)
+    client.post("/tick", data={"goal_id": gid, "on": "1"})
+    assert (on(), loose()) == ([17, 20], 1)
+    page = client.get("/week").text
+    assert page.count('class="day-col"') == 4 and "Today" in page and "Monday" not in page
 
 
 def test_a_test_for_a_later_day_can_be_placed(c):

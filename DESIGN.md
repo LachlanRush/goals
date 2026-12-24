@@ -22,19 +22,18 @@ teaching (German, career prep). Designed 2026-12-19. How a learning goal is set 
   to be placed. The other way: students with monthly plans kept studying better than those with detailed daily ones
   (Kirschenbaum 1981, read only in summaries), so the plan is rough and quick to change, and the amounts stay weekly.
 - **Few things.** At most about 5 items a day and a handful of goals a week.
-- **Progress shows.** Ticking an item logs it, and each item shows the week's count ("Gym 1 of 3").
+- **Progress shows.** Ticking an item logs it, and Today has each goal's week ("Gym 1 of 3").
 - **Missing a day doesn't pile up.** What wasn't done is unplaced again, to be put on another day or not. The week's
-  total is what counts, and there are no streaks that reset to zero. A goal running out of days is shown in orange.
-- **Targets that keep being missed get eased.** A goal under 75% of its target in each of the last two weeks gets
-  a suggestion on the Week tab: the amount actually being done. You accept it or keep the old one.
-- **A new week carries over.** It has last week's amounts, with nothing to approve; changing them is on the Week tab.
+  total is what counts, and there are no streaks that reset to zero. A goal running out of days is shown in yellow.
+- **A new week carries over.** It has last week's amounts, with nothing to approve; they're changed on the goal.
 
 ## The day plan
 
 The Today page (`dayplan.py`, `static/dayplan.js`):
 
-- **Tokens**: goals whose week isn't met, a sprint's run and tests. Each has a name, how long it takes, "0 of 3" if it's
-  done several times a week (yellow when every day left is needed) and a tick box; what's done in the app also has Start.
+- **Tokens**: goals whose week isn't met, a sprint's run and tests. Each has a name, how long it takes and a tick box;
+  what's done in the app also has Start. A line above them has each goal's week ("Gym 1 of 3", yellow when every day left
+  is needed).
   The + logs something else. Ticking is all that's needed; a time is optional.
 - **The hours**, 8 am to 8 pm. Drag a token to a time (hold first, by touch), or tap it for the next free gap. Today's start
   at the current hour, or earlier if something there is still to do.
@@ -45,6 +44,13 @@ The Today page (`dayplan.py`, `static/dayplan.js`):
 - **Reminders** are the phone app's own alarms (`android/…/Reminders.kt`), so nothing goes through a push service: one
   when each block starts. The app fetches `/reminders.json` when Today opens or the plan changes, and about every 15
   minutes for plans made on the PC.
+
+## The week
+
+The Week page is only for spreading what's left of this week over its days, today to Sunday: no other weeks, amounts or
+history. A goal has a token for each time it's still to be done, to drag onto a day (`week_days`) or back off. A sprint's days
+and tests are where their plan has them. Today then shows a goal on the days it has, and any with a time left that has no
+day, so the page can be ignored. A day that went by without it doesn't count: the token has no day again.
 
 ## Phone and desktop
 
@@ -123,7 +129,7 @@ it makes in that language, found by testing it. Pictures of book pages are in `p
 ## Data (SQLite)
 
 All in `db.py`, with what each column is for. Progress comes from `entries` only (automatic tracking later just
-adds rows with another `source`). Goals, each week's amounts (`week_goals`), the day plan (`slots`) and the day's list
+adds rows with another `source`). Goals, each week's amounts (`week_goals`), the days they're on (`week_days`), the day plan (`slots`) and the day's list
 (`items`) are the checklist; `learning`, `skills`, `stages`, `blocks`, `block_weeks` and `tests` are a learning goal's ladder;
 `sprints` and `sprint_texts` are a sprint's plan and texts, and an item's `task` and `work` its daily task;
 `chats` is the setup with Claude, `session_messages` and `notes` the sessions, `weak_points` what keeps going
@@ -158,7 +164,7 @@ Work that takes a while (Claude, marking, noting a session) runs in a background
 
 1. ~~Model setup: llama.cpp updated, quant chosen, settings tuned, `llama-server` as a service.~~ Done.
 2. ~~Goals, weeks, items, entries; the Today page; adding goals; ticking and logging.~~ Done.
-3. ~~Learning goals: setup with Claude, the plan, sessions, tests, next blocks; easing targets; weeks carrying
+3. ~~Learning goals: setup with Claude, the plan, sessions, tests, next blocks; weeks carrying
    over.~~ Done.
 
 ## Later

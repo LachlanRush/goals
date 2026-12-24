@@ -69,14 +69,11 @@ def test_meeting_the_week_drops_the_rest_and_undo_brings_it_back(c):
     gid = gym(c, n=1)
     tue = MON + timedelta(days=1)
     core.day(c, MON)
-    place(c, gid)
     place(c, gid, tue, today=MON)
-    first = c.execute("SELECT id FROM items").fetchone()[0]
-    core.complete(c, first, MON)
-    assert core.progress(c, gid, MON) == 1
+    assert dayplan.view(c, MON, MON)["tray"] == []                # it's on Tuesday now
+    core.log_extra(c, gid, 1, MON)
     assert dayplan.view(c, tue, MON) == {"date": tue, "blocks": [], "tray": []}
-    core.undo(c, first, MON)
-    assert core.progress(c, gid, MON) == 0
+    core.delete_entry(c, c.execute("SELECT id FROM entries").fetchone()[0], MON)
     assert [b["title"] for b in dayplan.view(c, tue, MON)["blocks"]] == ["Gym"]
 
 
@@ -101,18 +98,15 @@ def test_not_today(c):
     assert items_on(c, MON) == ["Gym"] and c.execute("SELECT COUNT(*) FROM items").fetchone()[0] == 1
 
 
-def test_amounts_carry_on_and_left_out_goals_stay_out(c):
-    g, m = gym(c), german(c)
-    core.save_week(c, MON, {g: 2})
-    nxt = MON + timedelta(days=7)
+def test_amounts_carry_on(c):
+    g, nxt = gym(c), MON + timedelta(days=7)
+    core.day(c, MON)
+    core.set_amount(c, g, 2, MON)
     late = core.add_goal(c, name="Music", kind="target", unit="minutes", weekly_amount=120)
     core.day(c, MON)
-    assert core.week_amount(c, late, MON) == 120     # added midweek: in straight away
-    assert {p["goal"]["id"]: (p["include"], p["amount"]) for p in core.proposed_week(c, nxt)} == {
-        g: (True, 2), m: (False, 300), late: (True, 120)}
+    assert core.week_amount(c, late, MON) == 120                  # added midweek: in straight away
     core.day(c, nxt)
-    assert [core.week_amount(c, x, nxt) for x in (g, m, late)] == [2, None, 120]
-    assert m not in {t["goal_id"] for t in dayplan.view(c, nxt, nxt)["tray"]}
+    assert [core.week_amount(c, x, nxt) for x in (g, late)] == [2, 120]
 
 
 def test_weak_points_count_repeats(c):
@@ -131,29 +125,6 @@ def test_minutes_parsing():
     assert minutes("1.5h") == 90
     assert minutes("5h") == 300
     assert core.mins_input(90) == "1h30" and core.mins_input(300) == "5h" and core.mins_input(45) == "45"
-
-
-def test_ease_suggested_after_two_weeks_well_short(c):
-    g = gym(c, days="mon,wed,fri", n=4)
-    for wk in (0, 7, 14):
-        core.day(c, MON + timedelta(days=wk))
-    core.log_extra(c, g, 2, MON)
-    core.log_extra(c, g, 1, MON + timedelta(days=7))
-    today = MON + timedelta(days=14)
-    (e,) = core.ease_suggestions(c, today)
-    assert (e["amount"], e["done"], e["suggest"]) == (4, [1, 2], 2)
-    core.set_amount(c, g, 2, today)
-    assert core.week_amount(c, g, today) == 2 and core.goal(c, g)["weekly_amount"] == 2
-    assert core.ease_suggestions(c, today) == []
-
-
-def test_ease_not_suggested_when_one_week_was_fine(c):
-    g = gym(c, n=4)
-    for wk in (0, 7, 14):
-        core.day(c, MON + timedelta(days=wk))
-    core.log_extra(c, g, 3, MON)
-    core.log_extra(c, g, 1, MON + timedelta(days=7))
-    assert core.ease_suggestions(c, MON + timedelta(days=14)) == []
 
 
 def test_weak_point_closes_after_three_separate_sessions(c):

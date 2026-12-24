@@ -110,7 +110,7 @@ def test_targets_and_week(client):
     c = db.connect()
     item = c.execute("SELECT id FROM items WHERE goal_id = 1 AND date = ?", (MON.isoformat(),)).fetchone()[0]
     assert "checked" in client.post(f"/items/{item}/done", data={}).text
-    assert "1 of 3" in client.get("/week").text
+    assert "Gym 1 of 3" in client.get("/").text
 
 
 def test_reordering_goals_stays_in_reordering(client):
@@ -125,19 +125,10 @@ def test_goal_page_shows_its_week(client):
     client.post("/log", data={"goal_id": 1, "amount": "2", "note": "Legs"})
     page = client.get("/goals/1").text
     assert "<h2>2 of 3</h2>" in page and "Legs" in page
+    page = client.post("/entries/1/delete", data={"to": "/goals/1"}).text
+    assert "<h2>0 of 3</h2>" in page
     client.post("/goals/1", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3"})   # paused
     assert client.get("/goals/1").status_code == 200
-
-
-def test_ease_on_week_page(client, now):
-    client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "4", "days": ALL})
-    for wk in (0, 7, 14):
-        now["d"] = MON + timedelta(days=wk)
-        client.get("/")
-    page = client.get("/week").text
-    assert "Ease off?" in page and "Make it 1× a week" in page
-    client.post("/goals/1/keep")
-    assert "Ease off?" not in client.get("/week").text
 
 
 def test_learning_goal_from_setup_to_second_block(client, fake, now):

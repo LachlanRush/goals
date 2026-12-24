@@ -200,7 +200,7 @@
     <p class="label">This week</p>
     <h2>{{ amount_text('minutes', done) if mins else done }} of {{ amount_text('minutes', amount) if mins else amount }}</h2>
     <span class="bar" style="--pct: {{ [100, done * 100 // amount]|min }}%" aria-hidden="true"></span>
-    {% for e in entries %}<p class="muted small">{{ e.date|nice_date }}{% if mins or e.amount > 1 %} · {{ amount_text('minutes', e.amount) if mins else e.amount ~ '×' }}{% endif %}{% if e.note %} · {{ e.note }}{% endif %}</p>{% else %}<p class="muted small">Nothing logged yet.</p>{% endfor %}
+    {% for e in entries %}<p class="muted small">{{ e.date|nice_date }}{% if mins or e.amount > 1 %} · {{ amount_text('minutes', e.amount) if mins else e.amount ~ '×' }}{% endif %}{% if e.note %} · {{ e.note }}{% endif %} <button form="entry{{ e.id }}" class="link">Remove</button></p><form id="entry{{ e.id }}" method="post" action="/entries/{{ e.id }}/delete"><input type="hidden" name="to" value="/goals/{{ g.id }}"></form>{% else %}<p class="muted small">Nothing logged yet.</p>{% endfor %}
   </section>
   {% endif %}
   <section class="next">

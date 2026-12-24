@@ -47,7 +47,6 @@ p { margin: .4em 0; max-width: 75ch; }
 header.day { margin-bottom: 18px; }
 .head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
 .head h1 { flex: 1; }
-.pager { display: flex; align-items: center; gap: 8px; margin: 0; }
 .back { display: flex; align-items: center; justify-content: space-between; margin: 0 0 6px; max-width: none; font-size: .95rem; }
 .back a { text-decoration: none; }
 /* sections */
@@ -124,14 +123,6 @@ section.next > details > summary.label {
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; position: sticky; top: 0; z-index: 1; background: var(--card); padding: 14px 0 10px; }
 body:has(.sheet:popover-open) { overflow: hidden; }
 
-/* the week's bars */
-.bar-row .bar {
-  flex-basis: 100%; height: 6px; border-radius: 3px; background: var(--line); position: relative; overflow: hidden;
-}
-.bar-row .bar::before {
-  content: ""; position: absolute; inset: 0 auto 0 0; width: var(--pct); background: var(--accent); border-radius: 3px;
-}
-
 .next .bar { display: block; height: 8px; border-radius: 4px; background: var(--line); margin: 12px 0; overflow: hidden; }
 .next .bar::before { content: ""; display: block; height: 100%; width: var(--pct); background: var(--accent); border-radius: 4px; }
 
@@ -162,13 +153,6 @@ label.check input { flex: none; margin: 0; }
 input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 18px; height: 18px; padding: 0; }
 .unit { color: var(--muted); }
 
-/* the week's amounts: a goal a line */
-.amounts > div { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
-.amounts > div:first-child { border-top: 0; }
-.amounts .check { flex: 1; min-width: 0; min-height: 40px; }
-.amounts .amount { display: flex; align-items: center; gap: 8px; }
-.amounts .amount input { width: 5.2em; text-align: right; }
-.amounts .unit { width: 2.8em; font-size: .85rem; }
 .days { display: flex; gap: 6px; flex-wrap: wrap; }
 .days label { display: block; }
 .days input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -319,7 +303,8 @@ form.grow input[name="name"] { flex: 1; }
 .done > .begin { background: none; color: var(--muted); }
 .tray { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); line-height: 1.4; }
-.grab .when.tight { color: #f0cf5a; font-weight: 600; }
+.stats { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: -4px 0 14px; max-width: none; color: var(--muted); font-size: .9rem; }
+.stats .tight { color: #f0cf5a; font-weight: 600; }
 .chip.done { cursor: default; opacity: .6; }
 .chip.done .name { text-decoration: line-through; }
 .plus { width: 38px; border: 1px dashed var(--line); border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 1.2rem; cursor: pointer; }
@@ -350,6 +335,13 @@ form.grow input[name="name"] { flex: 1; }
 .tray.over { outline: 2px dashed var(--line); outline-offset: 4px; border-radius: 6px; min-height: 48px; }
 .tools:not([hidden]) { position: fixed; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; background: var(--card); border: 0 solid var(--line); }
 .tools .name { flex: 1 1 100%; }
+/* the week: the same tokens, on days */
+.week-days { display: grid; gap: 10px; margin-top: 18px; }
+.day-col { margin: 0; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.day-col h2 { margin: 0; font-size: 1rem; }
+.day-col.over { border-color: var(--accent); background: var(--soft); }
+#week .tray { min-height: 40px; margin-top: 14px; }
+.chip.set { cursor: default; background: none; }
 .dayplan.busy { opacity: .7; }
 /* A phone: one column, one thing at a time. Tabs at the bottom, sheets for what's only sometimes needed, and room for a
    thumb on everything that's pressed. */
@@ -414,6 +406,8 @@ form.grow input[name="name"] { flex: 1; }
   .plan-days a { padding: 6px 11px; }
   .chip { padding: 10px 14px; }
   .plus { width: 44px; }
+  .day-col { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 62px; padding: 8px 12px; }
+  .day-col h2 { width: 100%; }
   .chip .begin { line-height: 30px; padding: 0 14px; }
   .tools:not([hidden]) {
     inset: auto 0 calc(62px + env(safe-area-inset-bottom)); padding: 10px 16px; border-top-width: 1px;
@@ -428,7 +422,6 @@ form.grow input[name="name"] { flex: 1; }
   main { padding: 80px 32px 48px; }
   .phone { display: none !important; }
   .cols { display: grid; gap: 28px; align-items: start; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
-  .cols.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .cols.lead { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
   .cols > div { min-width: 0; }
   .cols > .stay { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; }
@@ -444,6 +437,8 @@ form.grow input[name="name"] { flex: 1; }
   .sheet:not(.side)[popover] { width: 440px; max-height: 85vh; margin: auto; border-radius: var(--radius); padding: 0 22px 22px; }
 
   .dayplan .head h1 { flex: none; }
+  .week-days { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .day-col { display: grid; gap: 8px; align-content: start; min-height: 260px; }
   .tools:not([hidden]) { left: 50%; bottom: 20px; transform: translateX(-50%); padding: 10px 14px; border-width: 1px; border-radius: var(--radius); box-shadow: var(--shadow); }
   .tools .name { flex: none; margin-right: 8px; }
 

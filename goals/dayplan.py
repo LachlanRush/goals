@@ -36,8 +36,24 @@ def _due_test(c: sqlite3.Connection, goal_id: int, d: date, today: date) -> sqli
                      f"AND date {'<=' if d == today else '='} ? ORDER BY date LIMIT 1", (goal_id, d.isoformat())).fetchone()
 
 
+def spread(c: sqlite3.Connection, g: sqlite3.Row, start: date, today: date) -> tuple[int, list[str]]:
+    """How many times a goal is still to be done that week, and the days it's expected on: put there on the Week page, or
+    given a time. Days gone by don't count, so what was missed has no day again."""
+    amount = core.amount_for(c, g, start)
+    if not amount:
+        return 0, []
+    to_go = max(0, math.ceil((amount - core.progress(c, g["id"], start)) / core.per_item(g, amount)))
+    span = (g["id"], max(start, today).isoformat(), (start + timedelta(days=6)).isoformat())
+    when = c.execute("SELECT date FROM week_days WHERE goal_id = ?1 AND date BETWEEN ?2 AND ?3 "
+                     "UNION SELECT date FROM slots WHERE goal_id = ?1 AND task = '' AND date BETWEEN ?2 AND ?3 "
+                     "UNION SELECT date FROM items WHERE goal_id = ?1 AND task IS NULL AND state = 'todo' AND date BETWEEN ?2 AND ?3 "
+                     "EXCEPT SELECT date FROM items WHERE goal_id = ?1 AND task IS NULL AND state = 'done' ORDER BY date", span)
+    return to_go, [r[0] for r in when][:to_go]
+
+
 def things(c: sqlite3.Connection, d: date, today: date) -> dict[tuple[int, str], dict]:
-    """What could be done on a day, by (goal, task): a sprint's run, tests, and goals whose week isn't met."""
+    """What could be done on a day, by (goal, task): a sprint's run, tests, and goals with some left to do that
+    week, unless all of it is on other days."""
     start, left = D.week_start(d), 7 - d.weekday()
     items = {(i["goal_id"], i["task"] or ""): i for i in c.execute(
         "SELECT * FROM items WHERE date = ? AND state IN ('todo', 'done') ORDER BY id", (d.isoformat(),))} if d == today else {}
@@ -48,8 +64,7 @@ def things(c: sqlite3.Connection, d: date, today: date) -> dict[tuple[int, str],
         out[g["id"], task] = {
             "goal_id": g["id"], "task": task, "title": it["title"] if it else title, "minutes": minutes, "item": it["id"] if it else None,
             "room": min(CLOSE - OPEN, max(SHORTEST, math.ceil(minutes / STEP) * STEP)),
-            "done": bool(it and it["state"] == "done"), "kind": g["kind"], "week": "", "begun": False, "tight": False,
-            "order": (1, 0)} | more
+            "done": bool(it and it["state"] == "done"), "kind": g["kind"], "begun": False, "order": (1, 0)} | more
 
     for g in core.goals(c):
         test = _due_test(c, g["id"], d, today)
@@ -67,15 +82,11 @@ def things(c: sqlite3.Connection, d: date, today: date) -> dict[tuple[int, str],
         if test:
             add(g, "", f"{g['name']}: {ladder.KINDS[test['kind']].lower()}", test["minutes"], order=(0, 0), kind="test")
         elif g["kind"] != "sprint" or (g["id"], "") in items:
-            amount = core.amount_for(c, g, start)
-            done = core.progress(c, g["id"], start)
-            if (g["id"], "") not in items and (not amount or done >= amount):
-                continue
-            each = core.per_item(g, amount)
-            to_go = math.ceil((amount - done) / each)
+            to_go, when = spread(c, g, start, today)
+            if (g["id"], "") not in items and d.isoformat() not in when and to_go <= len(when):
+                continue   # done for the week, or the rest is on other days
+            each = core.per_item(g, core.amount_for(c, g, start))
             add(g, "", g["name"], g["session_minutes"] or (each if g["unit"] == "minutes" else UNKNOWN),
-                week=f"{done} of {amount}" if g["unit"] == "times" and amount and amount > 1 else "",
-                tight=to_go >= left and to_go > 0,
                 order=(2 if D.day_key(d) in D.parse_days(g["default_days"]) else 3, left - to_go))
     return out
 
@@ -256,6 +267,54 @@ def make_items(c: sqlite3.Connection, today: date) -> None:
     for b in blocks(c, today, today):
         if not b["item"] and not b["task"] and b["kind"] != "test":
             _open_item(c, today, b)
+
+
+# --- the week --------------------------------------------------------------------------------------------------------
+
+
+def stats(c: sqlite3.Connection, today: date) -> list[dict]:
+    """Each goal's week so far. `tight`: every day left is needed."""
+    start, out = D.week_start(today), []
+    for g in core.goals(c):
+        amount, done = core.amount_for(c, g, start) if g["kind"] != "sprint" else 0, core.progress(c, g["id"], start)
+        show = str if g["unit"] == "times" else lambda n: core.amount_text("minutes", n)
+        if amount or done:
+            once = c.execute("SELECT 1 FROM entries WHERE goal_id = ? AND date = ?", (g["id"], today.isoformat())).fetchone()
+            to_go = spread(c, g, start, today)[0] if amount else 0
+            out.append({"name": g["name"], "text": f"{show(done)} of {show(amount)}" if amount else show(done),
+                        "tight": to_go > 0 and to_go >= 7 - today.weekday() - bool(once)})
+    return out
+
+
+def week(c: sqlite3.Connection, today: date) -> dict:
+    """What's left of this week: each day's things, and goals that have no day yet, once for each time. A sprint's days and
+    tests are where their plan has them."""
+    start = D.week_start(today)
+    end = start + timedelta(days=6)
+    when = {g["id"]: spread(c, g, start, today) for g in core.goals(c) if g["kind"] != "sprint"}
+    days, loose = [], []
+    for d in (today + timedelta(days=i) for i in range((end - today).days + 1)):
+        here = [t | {"fixed": bool(t["task"]) or t["kind"] in ("test", "sprint") or t["done"]} for t in things(c, d, today).values()]
+        days.append({"date": d, "things": [t for t in here if t["fixed"] or d.isoformat() in when[t["goal_id"]][1]]})
+    for g in core.goals(c):
+        to_go, on = when.get(g["id"], (0, []))
+        minutes = g["session_minutes"] or (core.per_item(g, core.amount_for(c, g, start)) if g["unit"] == "minutes" else UNKNOWN)
+        loose += [{"goal_id": g["id"], "title": g["name"], "minutes": minutes}] * (to_go - len(on))
+    return {"days": days, "loose": loose}
+
+
+def move(c: sqlite3.Connection, goal_id: int, was: date | None, to: date | None, today: date) -> None:
+    """On the Week page, to another day this week or to none. A time it had on the old day goes."""
+    g, end = core.goal(c, goal_id), D.week_start(today) + timedelta(days=6)
+    if not g or g["kind"] == "sprint" or any(d and not today <= d <= end for d in (was, to)):
+        raise NoRoom("That can't be moved there.")
+    if was == to or (to and to.isoformat() in spread(c, g, D.week_start(today), today)[1]):
+        return   # there already
+    if was:
+        c.execute("DELETE FROM week_days WHERE date = ? AND goal_id = ?", (was.isoformat(), goal_id))
+        unplace(c, was, goal_id, "", today)
+    if to:
+        c.execute("INSERT OR IGNORE INTO week_days (date, goal_id) VALUES (?, ?)", (to.isoformat(), goal_id))
 
 
 # --- reminders (the phone app fetches these and sets its own alarms) ---------------------------------------------------

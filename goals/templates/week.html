@@ -1,109 +1,20 @@
+{# What's left of this week: goals to drag onto the days they're expected on. week.js drags, and swaps #week in after each change. #}
 {% extends "base.html" %}
 {% block title %}Week · Goals{% endblock %}
+{% block head %}<script src="/static/drag.js?v={{ DRAG }}" defer></script>
+<script src="/static/week.js?v={{ DRAG }}" defer></script>{% endblock %}
+{% macro token(t, fixed=False) %}<div class="chip{{ ' set' if fixed }}{{ ' done' if t.done }}" data-goal="{{ t.goal_id }}"><span class="grab"><span class="name">{{ t.title }}</span> <span class="when">{{ amount_text('minutes', t.minutes) }}</span></span></div>{% endmacro %}
 {% block body %}
-<header class="day head">
-  <h1>Week <span class="muted">{{ start.day }}{{ start.strftime(' %b') if start.month != end.month }} – {{ end.day }} {{ end.strftime('%b') }}</span></h1>
-  <nav class="pager" aria-label="Week">
-    {% if start != this_week %}<a class="btn" href="/week">This week</a>{% endif %}
-    <a class="btn icon" href="/week?start={{ prev.isoformat() }}" aria-label="The week before" title="The week before">‹</a>
-    <a class="btn icon" href="/week?start={{ next.isoformat() }}" aria-label="The week after" title="The week after">›</a>
-  </nav>
-</header>
-
-<div class="cols even">
-<div>
-{% for e in ease %}
-  <section class="next">
-    <p class="label">Ease off?</p>
-    <h2>{{ e.goal.name }}</h2>
-    <p>The last two weeks: {% for n in e.done|reverse %}{{ amount_text(e.goal.unit, n) if e.goal.unit == 'minutes' else n }}{{ ' and ' if loop.first }}{% endfor %} of {{ amount_text(e.goal.unit, e.amount) if e.goal.unit == 'minutes' else e.amount ~ '×' }}. A target you meet keeps you going better than one you keep missing; raise it again once it's easy.</p>
-    <div class="actions">
-      <form method="post" action="/goals/{{ e.goal.id }}/ease" class="inline">
-        <input type="hidden" name="amount" value="{{ e.suggest }}">
-        <button class="btn primary">Make it {{ amount_text(e.goal.unit, e.suggest) if e.goal.unit == 'minutes' else e.suggest ~ '×' }} a week</button>
-      </form>
-      <form method="post" action="/goals/{{ e.goal.id }}/keep" class="inline"><button class="link">Keep {{ amount_text(e.goal.unit, e.amount) if e.goal.unit == 'minutes' else e.amount ~ '×' }}</button></form>
-    </div>
-  </section>
-{% endfor %}
-
-{% if start <= this_week %}
-  <section>
-    <p class="label">Progress</p>
-    <ul class="list">
-      {% for r in progress if r.goal.kind == 'sprint' and r.done %}
-        <li class="row"><span class="title">{{ r.goal.name }}</span><span class="muted small">{{ amount_text('minutes', r.done) }}</span></li>
-      {% endfor %}
-      {% for r in progress if r.amount %}
-        {% set pct = [100, (r.done * 100 // r.amount)]|min %}
-        <li class="row bar-row">
-          <span class="title">{{ r.goal.name }}</span>
-          <span class="muted small">{{ amount_text(r.goal.unit, r.done) if r.goal.unit == 'minutes' else r.done }} of {{ amount_text(r.goal.unit, r.amount) if r.goal.unit == 'minutes' else r.amount }}</span>
-          <span class="bar" style="--pct: {{ pct }}%" aria-hidden="true"></span>
-        </li>
-      {% endfor %}
-    </ul>
-  </section>
-{% endif %}
-
-</div>
-<div class="side">
-{% if start >= this_week %}
-<section>
-  <details data-wide {% if start > this_week %}open{% endif %}>
-    <summary class="label">{{ 'Change the amounts' if start == this_week else 'Amounts' }}</summary>
-    {% if not proposed %}
-      <p class="muted">No goals yet. <a href="/goals">Add one →</a></p>
-    {% else %}
-    <form method="post" action="/week" class="stack">
-      <input type="hidden" name="start" value="{{ start.isoformat() }}">
-      <p class="muted small">How much of each goal {{ 'this' if start == this_week else 'that' }} week. It stays like this from then on, until you change it. Which day is up to the day plan on Today.{% if proposed|selectattr('goal.unit', 'equalto', 'minutes')|list %} Time can be 5h, 90 or 1:30.{% endif %}</p>
-      <div class="amounts">
-      {% for p in proposed %}
-        {% set g = p.goal %}
-        <div>
-          <label class="check">
-            <input type="checkbox" name="in_{{ g.id }}" value="1" {% if p.include %}checked{% endif %}>
-            <span class="title">{{ g.name }}</span>
-          </label>
-          <label class="amount">
-            {% if g.unit == 'times' %}
-              <input name="amount_{{ g.id }}" value="{{ p.amount }}" inputmode="numeric" aria-label="{{ g.name }}, times"> <span class="unit">times</span>
-            {% else %}
-              <input name="amount_{{ g.id }}" value="{{ mins_input(p.amount) }}" aria-label="{{ g.name }}, time" title="Like 5h, 90 or 1:30"> <span class="unit"></span>
-            {% endif %}
-          </label>
-        </div>
-      {% endfor %}
-      </div>
-      <button class="btn primary">Save</button>
-    </form>
-    {% endif %}
-  </details>
-</section>
-{% endif %}
-
-{% if entries %}
-  <section>
-    <details data-wide>
-      <summary class="label">Logged this week ({{ entries|length }})</summary>
-      <ul class="list">
-        {% for e in entries %}
-          <li class="row">
-            <span class="what">
-              <span class="title">{{ e.name }}{% if e.unit == 'minutes' or e.amount > 1 %} <span class="muted small">{{ amount_text(e.unit, e.amount) if e.unit == 'minutes' else e.amount ~ '×' }}</span>{% endif %}</span>
-              <span class="muted small">{{ e.date|nice_date }}{% if e.note %} · {{ e.note }}{% endif %}</span>
-            </span>
-            <form method="post" action="/entries/{{ e.id }}/delete" class="inline">
-              <input type="hidden" name="to" value="/week?start={{ start.isoformat() }}">
-              <button class="link">Remove</button>
-            </form>
-          </li>
-        {% endfor %}
-      </ul>
-    </details>
-  </section>
-{% endif %}
-</div>
+<h1>This week</h1>
+<div id="week">
+  <div class="tray" data-day="">{% for t in week.loose %}{{ token(t) }}{% endfor %}</div>
+  <div class="week-days">
+    {% for d in week.days %}
+      <section class="day-col" data-day="{{ d.date.isoformat() }}">
+        <h2>{{ 'Today' if d.date == today else DAY_NAMES[d.date.weekday()] }}</h2>
+        {% for t in d.things %}{{ token(t, t.fixed) }}{% endfor %}
+      </section>
+    {% endfor %}
+  </div>
 </div>
 {% endblock %}

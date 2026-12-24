@@ -153,11 +153,13 @@ def test_goals_beside_a_sprint(client, german):   # noqa: F811
     client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3", "days": ["tue"]})
     page = client.get("/").text
     assert "German" in page and "Gym" in page and "Plan the week" not in page
-    assert f"in_{gid}" not in client.get("/week").text
-    client.post("/week", data={"start": "2026-12-21", "in_2": "1", "amount_2": "2", f"in_{gid}": "1"})
-    assert core.week_amount(c, gid, TUE - timedelta(days=1)) is None
-    page = slot(client, TUE, 2).text
-    assert "0 of 2" in page and "German" in page
+    w = dayplan.week(c, TUE)
+    assert [(d["date"].day, [(t["title"], t["minutes"]) for t in d["things"]]) for d in w["days"]] == [
+        (22, [("German", 75)]), (23, [("German", 75)]), (24, [("German", 25)]), (25, [("German", 75)]),
+        (26, [("German", 60)]), (27, [("German", 60)])]                 # where its plan has it; nothing past Sunday
+    assert client.post("/week", data={"goal_id": gid, "to": "2026-12-23"}).status_code == 400
+    core.complete(c, item(c, "cards")["id"], TUE, 10)
+    assert "German 10 min" in client.get("/").text
 
 
 def test_run(client, german, now):   # noqa: F811

@@ -54,6 +54,11 @@ CREATE TABLE IF NOT EXISTS slots (     -- the day plan: when something is meant 
   start_min INTEGER NOT NULL,          -- minutes after midnight; how long it takes comes from the goal
   PRIMARY KEY (date, goal_id, task)
 );
+CREATE TABLE IF NOT EXISTS week_days ( -- the Week page: the days a goal is expected to be done
+  date TEXT NOT NULL,
+  goal_id INTEGER NOT NULL REFERENCES goals(id),
+  PRIMARY KEY (date, goal_id)
+);
 CREATE TABLE IF NOT EXISTS items (     -- a day's list
   id INTEGER PRIMARY KEY,
   date TEXT NOT NULL,

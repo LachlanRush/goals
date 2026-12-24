@@ -22,7 +22,7 @@ templates.env.globals.update(amount_text=core.amount_text, mins_input=lambda n: 
                              DAY_NAMES=D.DAY_NAMES, date=date, KINDS=ladder.KINDS,
                              # in their URLs, so an old cached one isn't used
                              STYLE=int((HERE / "static/style.css").stat().st_mtime),
-                             DAYPLAN=int((HERE / "static/dayplan.js").stat().st_mtime))
+                             DRAG=int(max((HERE / f"static/{f}.js").stat().st_mtime for f in ("drag", "dayplan", "week"))))
 
 ERROR = "\x00"   # starts a streamed reply that failed; the rest is the reason
 
@@ -107,7 +107,7 @@ def create_app() -> FastAPI:
         plan = min(max(plan or d, d), dayplan.last_day(d))
         view = dayplan.view(c, plan, d)
         return page(request, "today.html", today=d, goals=core.goals(c),
-                    plan=view, note=note, problem=problem,
+                    plan=view, stats=dayplan.stats(c, d), note=note, problem=problem,
                     plan_days=[d, dayplan.last_day(d)],
                     OPEN=dayplan.opens(view["blocks"], now) if plan == d else dayplan.OPEN, CLOSE=dayplan.CLOSE, nav="today")
 
@@ -355,50 +355,21 @@ def create_app() -> FastAPI:
     # --- planning the week -------------------------------------------------------------------------------------
 
     @app.get("/week", response_class=HTMLResponse)
-    def week(request: Request, start: str | None = None):
-        c = db.connect()
-        d = D.today()
-        s = D.week_start(date.fromisoformat(start)) if start else D.week_start(d)
-        core.ensure_week(c, D.week_start(d))
-        rows = []
-        for g in core.goals(c):
-            rows.append({"goal": g, "done": core.progress(c, g["id"], s),
-                         "amount": core.week_amount(c, g["id"], s)})   # none for a sprint, which has no weekly target
-        ease = [e for e in core.ease_suggestions(c, d) if s == D.week_start(d) and
-                not db.kv_get(c, f"ease_kept:{e['goal']['id']}:{s.isoformat()}")]
-        return page(request, "week.html", start=s, end=s + timedelta(days=6), today=d,
-                    proposed=core.proposed_week(c, s), progress=rows,
-                    entries=core.entries(c, s), prev=s - timedelta(days=7), next=s + timedelta(days=7),
-                    this_week=D.week_start(d), ease=ease, nav="week")
+    def week(request: Request):
+        c, d = db.connect(), D.today()
+        core.day(c, d)
+        return page(request, "week.html", week=dayplan.week(c, d), today=d, nav="week")
 
-    @app.post("/week")
-    async def plan_week(request: Request):
-        form = await request.form()
-        s = D.week_start(date.fromisoformat(str(form["start"])))
-        c = db.connect()
-        amounts = {}
-        for g in core.goals(c):
-            k = str(g["id"])
-            if g["kind"] != "sprint" and form.get(f"in_{k}"):
-                amt = str(form.get(f"amount_{k}") or g["weekly_amount"])
-                amounts[g["id"]] = int(amt) if g["unit"] == "times" else minutes(amt)
-        core.save_week(c, s, amounts)
-        return back(f"/week?start={s.isoformat()}")
-
-    @app.post("/goals/{goal_id}/ease")
-    def ease(goal_id: int, amount: int = Form(...)):
-        c = db.connect()
-        found(core.goal(c, goal_id))
-        core.set_amount(c, goal_id, amount, D.today())
-        return back("/week")
-
-    @app.post("/goals/{goal_id}/keep")
-    def keep(goal_id: int):
-        db.kv_set(db.connect(), f"ease_kept:{goal_id}:{D.week_start(D.today()).isoformat()}", "1")
-        return back("/week")
+    @app.post("/week", response_class=HTMLResponse)
+    def move(request: Request, goal_id: int = Form(...), was: str = Form(""), to: str = Form("")):
+        try:
+            dayplan.move(db.connect(), goal_id, iso(was) if was else None, iso(to) if to else None, D.today())
+        except dayplan.NoRoom as e:
+            raise HTTPException(400, str(e))
+        return week(request)
 
     @app.post("/entries/{entry_id}/delete")
-    def delete_entry(entry_id: int, to: str = Form("/week")):
+    def delete_entry(entry_id: int, to: str = Form("/")):
         core.delete_entry(db.connect(), entry_id, D.today())
         return back(to)
 
