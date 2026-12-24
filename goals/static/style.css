@@ -227,7 +227,6 @@ form.say { display: flex; gap: 8px; align-items: flex-end; position: sticky; bot
 form.say textarea { flex: 1; field-sizing: content; max-height: 35vh; resize: none; }
 
 /* tests */
-.rules { margin: .4em 0 14px; padding-left: 1.2em; }
 .test .q { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; display: grid; gap: 8px; }
 .test .q legend { float: left; width: 100%; margin: 0; }
 .test .q legend .md, .answers .md { display: inline; }
@@ -252,9 +251,16 @@ section.next .label.warn { color: var(--warn); }
 .sentence .clean { font-weight: 550; }
 .sentence mark { background: var(--ok-soft); color: var(--ok); border-radius: 5px; padding: 1px 4px; }
 .sentence .why { font-size: .9rem; color: var(--muted); }
-video, img.book { width: 100%; border-radius: 10px; margin: 8px 0; background: var(--field); }
+video, img.book { display: block; width: 100%; border-radius: 10px; background: var(--field); }
 .mono { font: .8rem/1.5 ui-monospace, monospace; }
 .next form.stack { margin-top: 12px; }
+.next .actions .link { min-height: 0; }
+.on { margin: 18px 0 0; }
+.against .check { padding: 4px 0; min-height: 0; }
+.against h3 { margin: 0; }
+.against > .stack { gap: 10px; }
+.side > section > form:first-child { margin-top: 14px; }
+video { aspect-ratio: 16 / 9; }
 form.grow input[name="name"] { flex: 1; }
 /* the news quiz: video on the left and staying put, questions on the right; one under the other on a phone */
 .watch { display: grid; gap: 20px; }
@@ -400,6 +406,8 @@ form.grow input[name="name"] { flex: 1; }
   /* today: goals to place above the hours; a tapped block's buttons just above the tabs */
   .dayplan { --m: .72px; min-height: calc(100dvh - 100px - env(safe-area-inset-bottom)); }
   .chip { padding: 10px 14px; }
+  .on .btn { width: 100%; }
+  .against > .stack { margin-top: 14px; }
   .plus { width: 44px; }
   .day-col { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 62px; padding: 8px 12px; }
   .day-col h2 { width: 100%; }
@@ -436,6 +444,8 @@ form.grow input[name="name"] { flex: 1; }
   .pages, .test, .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px; align-items: start; }
   .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 24px; align-items: end; }
   .pages > section { margin: 0; }
+  .pages > :only-child .against { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .pages > :only-child .against > .stack { position: sticky; top: 76px; }
   .test { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .test > :not(.q), .fields > .btn, .results > :last-child { grid-column: 1 / -1; }
   form.say textarea { min-height: 72px; }

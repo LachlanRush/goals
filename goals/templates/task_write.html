@@ -1,21 +1,18 @@
 {% extends "base.html" %}
-{% from "_macros.html" import task_head, task_done, task_error, checked, refresh_if %}
+{% from "_macros.html" import task_head, task_done, task_error, checked %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
-{% block head %}<script src="/static/task.js" defer></script>{% if it.state == 'done' and job.busy %}<meta http-equiv="refresh" content="6">{% endif %}{% endblock %}
+{% block head %}<script src="/static/task.js" defer></script>{% endblock %}
 {% block page %}focus{% endblock %}
 {% block body %}
 {% set L = S.language|capitalize %}
 {% set code = {'german': 'de', 'french': 'fr', 'spanish': 'es', 'italian': 'it'}.get(S.language, '') %}
-{{ task_head(it, name, steps, it.detail) }}
+{{ task_head(it, name, steps) }}
 {% if it.state == 'todo' %}{{ task_error(w) }}{% endif %}
 
 {% macro side_question() %}
   <section>
-    <details data-wide {% if w.asked %}open{% endif %}>
-      <summary class="label">Ask something</summary>
-      {% if w.asked %}<p class="small muted">{{ w.asked.q }}</p><div class="md card">{{ w.asked.a }}</div>{% endif %}
       <form method="post" action="/items/{{ it.id }}/task/ask" class="inline grow"><input name="text" required aria-label="Question" placeholder="How do I…?"><button class="btn">Ask</button></form>
-    </details>
+      {% if w.asked %}<p class="small muted">{{ w.asked.q }}</p><div class="md">{{ w.asked.a }}</div>{% endif %}
   </section>
 {% endmacro %}
 
@@ -49,12 +46,14 @@
     <p class="label">{{ w.i + 1 }} of {{ w.lines|length }}</p>
     <h2>{{ line.en }}</h2>
     {% if line.tries %}<div class="md note">{{ line.tries[-1].hint }}</div>{% endif %}
-    <form method="post" action="/items/{{ it.id }}/task/answer" class="stack" data-wait="Checking…">
+    <form method="post" action="/items/{{ it.id }}/task/answer" id="answer" class="stack" data-wait="Checking…">
       <input type="hidden" name="i" value="{{ w.i }}">
       <textarea name="text" rows="3" lang="{{ code }}" aria-label="In {{ L }}" placeholder="In {{ L }}" autofocus autocomplete="off" autocorrect="off" spellcheck="false">{{ w.draft.text if w.draft else line.tries[-1].mine if line.tries }}</textarea>
-      <button class="btn primary">Check</button>
     </form>
-    <form method="post" action="/items/{{ it.id }}/task/show" class="inline" data-wait="…"><input type="hidden" name="i" value="{{ w.i }}"><button class="link">Show the answer</button></form>
+    <div class="actions">
+      <button class="btn primary" form="answer">Check</button>
+      <form method="post" action="/items/{{ it.id }}/task/show" class="inline" data-wait="…"><input type="hidden" name="i" value="{{ w.i }}"><button class="link">Show the answer</button></form>
+    </div>
   </section>
 </div>
 <div class="side">
@@ -71,14 +70,12 @@
     {% if last.why %}<p class="small muted">{{ last.why }}</p>{% endif %}
   </section>
   <section class="next">
-    <p class="label">Last step</p>
     <h2>Now all of it, from memory</h2>
-    <p class="muted">{{ w.title }}</p>
     <form method="post" action="/items/{{ it.id }}/task/finish" class="stack" data-wait="Checking each sentence…" data-keep="write-{{ it.id }}">
       <textarea name="text" rows="9" required lang="{{ code }}" aria-label="The whole text" autocomplete="off" autocorrect="off" spellcheck="false">{{ w.draft.text if w.draft }}</textarea>
-      <button class="btn primary">Check it</button>
+      <button class="btn primary">Check</button>
     </form>
-    <details><summary class="small muted">Stuck? Show the English</summary><ol>{% for x in w.lines %}<li>{{ x.en }}</li>{% endfor %}</ol></details>
+    <details><summary class="link">Show the English</summary><ol>{% for x in w.lines %}<li>{{ x.en }}</li>{% endfor %}</ol></details>
   </section>
 </div>
 <div class="side">
@@ -87,19 +84,18 @@
 </div>
 
 {% elif w.final %}
-<div class="cols">
-<div>
   <section>
     <p class="label">{{ w.final|selectattr('right')|list|length }} of {{ w.final|length }} right</p>
     <div class="card">{{ checked(w.final) }}</div>
-    {% if w.missing %}<p class="small muted">Left out:</p><ul>{% for s in w.missing %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
   </section>
-</div>
-<div class="side">
-  {{ task_done(job, note, after) }}
-</div>
-</div>
+  {% if w.missing %}
+  <section>
+    <p class="label">Left out</p>
+    <div class="card">{% for s in w.missing %}<div class="sentence"><p>{{ s }}</p></div>{% endfor %}</div>
+  </section>
+  {% endif %}
+  {{ task_done(after) }}
 {% else %}
-  {{ task_done(job, note, after, False) }}
+  {{ task_done(after) }}
 {% endif %}
 {% endblock %}

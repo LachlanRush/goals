@@ -8,7 +8,6 @@
 <header class="day">
   <p class="back"><a href="/goals">← Goals</a></p>
   <h1>{{ g.name }}</h1>
-  <p class="muted">Sprint to {{ S.test_date|nice_date }}</p>
 </header>
 
 {{ job_status(job, 'Claude is working on the final test…', to) }}
@@ -37,7 +36,6 @@
 
 {% if days %}
   <section>
-    <p class="label">The days left</p>
     <ul class="list">
       {% for d in days %}
         <li class="row {{ 'off' if d.light }}">
@@ -55,7 +53,7 @@
 <section>
   <p class="label">Weak points</p>
   {{ weak_list(weak, to) }}
-  <form method="post" action="/goals/{{ g.id }}/weak" class="inline grow"><input type="hidden" name="to" value="{{ to }}"><input name="text" placeholder="Add one yourself" aria-label="Weak point"><button class="btn">Add</button></form>
+  <form method="post" action="/goals/{{ g.id }}/weak" class="inline grow"><input type="hidden" name="to" value="{{ to }}"><input name="text" placeholder="Add one" aria-label="Weak point"><button class="btn">Add</button></form>
 </section>
 
 {% if S.language %}
@@ -67,14 +65,6 @@
         <form method="post" action="/texts/{{ t.id }}/delete" class="inline"><input type="hidden" name="to" value="{{ to }}"><button class="link">Remove</button></form></li>{% endfor %}</ul>
     {% endif %}
     <form method="post" action="/goals/{{ g.id }}/texts" class="stack"><textarea name="text" rows="5" required aria-label="A corrected text" placeholder="Paste the corrected version"></textarea><button class="btn">Add</button></form>
-  </details>
-</section>
-{% endif %}
-
-{% if notes %}
-<section>
-  <details><summary class="label">Recent sessions</summary>
-    <ul class="list">{% for n in notes %}<li class="row"><span class="title small">{{ n.text }}</span><span class="muted small">{{ n.date|nice_date }}</span></li>{% endfor %}</ul>
   </details>
 </section>
 {% endif %}

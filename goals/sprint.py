@@ -233,7 +233,7 @@ def label(page: dict, part: str) -> str:
     return core.short_label(f"{part}, {page['title']}")
 
 
-def finish_page(c: sqlite3.Connection, it: sqlite3.Row, missed: list[str], note: str, today: date) -> None:
+def finish_page(c: sqlite3.Connection, it: sqlite3.Row, missed: list[str], today: date) -> None:
     """missed: 'page index:part index'. Missed parts become weak points; parts right count towards closing one."""
     w = work(it)
     w["missed"] = []
@@ -245,10 +245,6 @@ def finish_page(c: sqlite3.Connection, it: sqlite3.Row, missed: list[str], note:
                 core.add_weak_point(c, it["goal_id"], label(p, part))
             elif label(p, part).lower() in open_:
                 core.weak_point_right(c, open_[label(p, part).lower()], it["id"])
-    for line in note.splitlines():
-        if line.strip():
-            w["missed"].append({"page": w["pages"][0]["title"], "part": line.strip()})
-            core.add_weak_point(c, it["goal_id"], line)
     w["step"] = "done"
     put(c, it["id"], w)
     _finish(c, it, today)
@@ -341,7 +337,7 @@ def show_line(c: sqlite3.Connection, it: sqlite3.Row) -> None:
     else:
         line["de"] = llm.answer([{"role": "system", "content": f"Translate into simple A2 {lang.capitalize()}. Only the "
                                                                "sentence."},
-                                 {"role": "user", "content": line["en"]}], max_tokens=80, **check.EXACT).split("\n")[0]
+                                 {"role": "user", "content": line["en"]}], max_tokens=80, **check.EXACT).split("\n")[0].strip(' "„“”')
     line["right"] = False
     _next_line(c, it, w, f"The learner asked for the answer: {line['de']}")
     put(c, it["id"], w)
@@ -477,7 +473,7 @@ def finish_news(c: sqlite3.Connection, it: sqlite3.Row, choice: int, short: str,
     q, stories = w["quiz"], w["stories"]
     asked = {k: {"question": question, "story": stories[min(max(1, q[k]["story"]), len(stories)) - 1], "learner": said}
              for k, question, said in (("short", q["short"]["question"], short),
-                                       ("write", f"Was ist passiert? {q['write']['about']}", text)) if check.norm(said)}
+                                       ("write", f"{q['write']['about']}: Was ist passiert?", text)) if check.norm(said)}
     marked = dict(zip(asked, check.together(lang, list(asked.values())) if asked else []))
     w["result"] = {"choice": choice}
     for k in ("short", "write"):

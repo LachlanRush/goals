@@ -23,7 +23,6 @@
         <li class="row">
           <span class="what">
             <span class="title">{{ w.text }}</span>
-            <span class="muted small">{{ w.streak }}/3 right{% if w.hits > 1 %} · missed {{ w.hits }}×{% endif %}</span>
           </span>
           <form method="post" action="/weak/{{ w.id }}/resolve" class="inline">
             <input type="hidden" name="to" value="{{ to }}"><button class="link">Got it</button>
@@ -50,13 +49,12 @@
 {%- endmacro %}
 
 {# A sprint's day is one run: the steps at the top, and the next one at the end of each. #}
-{% macro task_head(it, name, steps, sub='') -%}
+{% macro task_head(it, name, steps) -%}
   <header class="day">
     <div class="back"><a href="/">← Today</a>
       {% if it.state == 'todo' and steps %}<form method="post" action="/items/{{ it.id }}/later" class="inline"><input type="hidden" name="to" value="{{ '/run/' ~ it.goal_id if steps|rejectattr('done')|list|length > 1 else '/' }}"><button class="link">Skip</button></form>{% endif %}</div>
-    {% if steps|length > 1 %}<ol class="steps">{% for s in steps %}<li class="{{ 'now' if s.id == it.id else 'done' if s.done }}"><a href="/items/{{ s.id }}">{{ s.name }}</a></li>{% endfor %}</ol>{% endif %}
-    <h1>{{ name }}</h1>
-    {% if sub %}<p>{{ sub }}</p>{% endif %}
+    {% if steps|length > 1 %}<ol class="steps">{% for s in steps %}<li class="{{ 'now' if s.id == it.id else 'done' if s.done }}"><a href="/items/{{ s.id }}">{{ s.name }}</a></li>{% endfor %}</ol>
+    {% else %}<h1>{{ name }}</h1>{% endif %}
   </header>
 {%- endmacro %}
 
@@ -64,12 +62,8 @@
   {% if w.error %}<div class="error"><p>That didn't work: {{ w.error }}. What you typed is still here; send it again.</p></div>{% endif %}
 {%- endmacro %}
 
-{% macro task_done(job, note, after, said=True) -%}
-  <section class="next quiet">
-    {% if not after %}<h2>Done for today</h2>{% endif %}
-    {% if note %}<p>{{ note.text }}</p>{% elif said and job.busy %}<p class="working">Noting what to work on…</p>{% endif %}
-    {% if after %}<a class="btn primary" href="/items/{{ after.id }}">Next: {{ after.name }} →</a>{% else %}<a class="btn" href="/">Back to today</a>{% endif %}
-  </section>
+{% macro task_done(after) -%}
+  <p class="on">{% if after %}<a class="btn primary" href="/items/{{ after.id }}">Next: {{ after.name }} →</a>{% else %}<a class="btn primary" href="/">Done</a>{% endif %}</p>
 {%- endmacro %}
 
 {# The top of a sheet (style.css): its name, and the button that closes it. #}

@@ -250,7 +250,6 @@ def create_app() -> FastAPI:
         return page(request, f"task_{it['task']}.html", it=it, w=w, steps=steps, name=sprint.STEPS[it["task"]],
                     after=next((s for s in steps if not s["done"] and s["id"] != it["id"]), None), S=sprint.get(c, it["goal_id"]),
                     job=jobs.state(c, key),
-                    note=c.execute("SELECT text FROM notes WHERE item_id = ?", (it["id"],)).fetchone(),
                     minutes=sprint.MINUTES[it["task"]], nav="today")
 
     @app.post("/items/{item_id}/task/{action}")
@@ -268,7 +267,8 @@ def create_app() -> FastAPI:
             return back(f"/items/{item_id}")
         try:
             if it["task"] == "page" and action == "done":
-                sprint.finish_page(c, it, [str(x) for x in form.getlist("missed")], text, d)
+                sprint.finish_page(c, it, [str(x) for x in form.getlist("missed")], d)
+                return back(f"/run/{it['goal_id']}" if any(not s["done"] for s in sprint.run(c, it["goal_id"], d)) else "/")
             elif step == ("write", None, "start"):
                 sprint.start_writing(c, it, text)
             elif step == ("write", "lines", "answer") and text and str(form.get("i")) == str(w["i"]):
@@ -281,8 +281,6 @@ def create_app() -> FastAPI:
                 sprint.finish_writing(c, it, text, d)
             elif it["task"] == "news" and w.get("step") in ("watch", "quiz") and action == "answer":
                 sprint.finish_news(c, it, int(form.get("choice") or -1), str(form.get("short") or ""), text, d)
-            elif step == ("news", "watch", "newer"):
-                sprint.put(c, item_id, {})
         except llm.Unavailable as e:
             c.close()   # nothing of the failed step is kept but what was typed
             c = db.connect()
@@ -407,8 +405,6 @@ def create_app() -> FastAPI:
                         resolved=core.weak_points(c, goal_id, resolved=True), tests=ladder.tests(c, goal_id),
                         job=jobs.state(c, f"goal:{goal_id}"), nav="goals",
                         texts=c.execute("SELECT * FROM sprint_texts WHERE goal_id = ? AND used IS NULL ORDER BY id",
-                                        (goal_id,)).fetchall(),
-                        notes=c.execute("SELECT * FROM notes WHERE goal_id = ? ORDER BY id DESC LIMIT 8",
                                         (goal_id,)).fetchall())
         if g["kind"] == "learning":
             jobs.kick(c)

@@ -13,17 +13,7 @@
 
 {% if t.state in ('due', 'error') and not t.started_at %}
   <section class="next">
-    <p class="label">Before you start</p>
-    <ul class="rules">
-      <li>Closed book: no notes, no looking anything up, no translator.</li>
-      {% if t.kind == 'diagnostic' %}
-        <li>It's to find where you are, not to pass. Don't prepare.</li>
-      {% else %}
-        <li>It covers everything so far{{ ', not only this block' if t.kind != 'sprint' }}.</li>
-      {% endif %}
-      <li>Answer each one as well as you can. Leave blank what you don't know.</li>
-      <li>It's marked straight after, with what was right and why.</li>
-    </ul>
+    <h2>Closed book</h2>
     <form method="post" action="/tests/{{ t.id }}/start" class="inline"><button class="btn primary">Start</button></form>
   </section>
 

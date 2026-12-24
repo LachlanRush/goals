@@ -3,7 +3,7 @@
 {% block title %}{{ it.title }} · Goals{% endblock %}
 {% block page %}focus{% endblock %}
 {% block body %}
-{{ task_head(it, name, steps, 'On paper, from memory. Then check it against the page in another colour, and redo only what was wrong.') }}
+{{ task_head(it, name, steps) }}
 
 {% if it.state == 'todo' %}
   <form method="post" action="/items/{{ it.id }}/task/done" class="stack">
@@ -14,28 +14,31 @@
         <h2>{{ p.title }}</h2>
         {% if p.ref %}<p class="muted">{{ p.ref }}</p>{% endif %}
         <details>
-          <summary class="label">I've written it: check it</summary>
+          <summary class="label">I've written it</summary>
+          <div class="against">
           {% if p.image %}<a href="/book/{{ p.image }}"><img class="book" src="/book/{{ p.image }}" alt="{{ p.ref }}" loading="lazy"></a>{% endif %}
+            <div class="stack">
           {% if p.parts %}
-            <p>Tick what you got wrong:</p>
+            <h3>What was wrong?</h3>
             {% for part in p.parts %}
               <label class="check"><input type="checkbox" name="missed" value="{{ n }}:{{ loop.index0 }}"> <span>{{ part }}</span></label>
             {% endfor %}
           {% endif %}
+          {% if loop.last %}<button class="btn primary">Finish</button>{% endif %}
+            </div>
+          </div>
         </details>
       </section>
     {% endfor %}
     </div>
-    <label><span>Anything else you got wrong</span><textarea name="text" rows="2"></textarea></label>
-    <button class="btn primary">Finish</button>
   </form>
 {% else %}
   {% if w.missed %}
     <section>
-      <p class="label">To work on</p>
+      <p class="label">Wrong</p>
       <ul class="list">{% for m in w.missed %}<li class="row"><span class="title">{{ m.part }}</span><span class="muted small">{{ m.page }}</span></li>{% endfor %}</ul>
     </section>
   {% endif %}
-  {{ task_done({}, None, after, False) }}
+  {{ task_done(after) }}
 {% endif %}
 {% endblock %}

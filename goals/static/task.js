@@ -1,7 +1,7 @@
 // Tasks: one press per form while the model works, and long answers kept in this browser as they're typed.
 document.addEventListener("DOMContentLoaded", () => {
   for (const form of document.querySelectorAll("form[data-wait]")) {
-    const button = form.querySelector("button"), label = button.textContent, key = form.dataset.keep;
+    const button = [...form.elements].find(x => x.type === "submit"), label = button.textContent, key = form.dataset.keep;
     const boxes = [...form.querySelectorAll("textarea")];
     if (key) {
       const saved = JSON.parse(localStorage.getItem(key) || "{}");

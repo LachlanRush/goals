@@ -2,14 +2,15 @@
 {% from "_macros.html" import task_head, task_done %}
 {% block page %}focus{% endblock %}
 {% block body %}
-{{ task_head(it, name, steps, it.detail) }}
+{{ task_head(it, name, steps) }}
 {% if it.state == 'todo' %}
   <section class="next">
+    <h2>{{ it.detail }}</h2>
     <form method="post" action="/items/{{ it.id }}/done" class="inline">
       <input type="hidden" name="to" value="{{ '/run/' ~ it.goal_id if after else '/' }}">
       <input type="hidden" name="amount" value="{{ minutes }}">
       <button class="btn primary">Done</button>
     </form>
   </section>
-{% else %}{{ task_done({}, None, after, False) }}{% endif %}
+{% else %}{{ task_done(after) }}{% endif %}
 {% endblock %}

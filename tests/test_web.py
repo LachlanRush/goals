@@ -138,7 +138,7 @@ def test_learning_goal_from_setup_to_second_block(client, fake, now):
     assert fake.calls[0][2] == "WebSearch,WebFetch"
 
     diag = ladder.tests(c, 1)[0]["id"]
-    assert "Before you start" in client.get(f"/tests/{diag}").text
+    assert "Closed book" in client.get(f"/tests/{diag}").text
     page = client.post(f"/tests/{diag}/start").text
     assert 'name="a0"' in page and "Hand it in" in page
     r = client.post(f"/tests/{diag}/submit", data={"a0": "dem Mann", "a1": "weil ich bin"})

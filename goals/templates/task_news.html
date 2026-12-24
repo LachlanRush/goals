@@ -1,18 +1,16 @@
 {% extends "base.html" %}
 {% from "_macros.html" import task_head, task_done, task_error, checked, job_status %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
-{% block head %}<script src="/static/task.js" defer></script>{% if job.busy %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
+{% block head %}<script src="/static/task.js" defer></script>{% if job.busy and it.state == 'todo' %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
 {% block page %}focus{% endblock %}
 {% block body %}
 {% set e = w.episode %}
-{{ task_head(it, name, steps, 'In Einfacher Sprache, ' ~ (e.date|nice_date) if e else '') }}
+{{ task_head(it, name, steps) }}
 {% if it.state == 'todo' %}{{ task_error(w) }}{% endif %}
 
 {% if it.state == 'todo' and w.none %}
   <section class="next quiet">
-    <h2>No new episode</h2>
-    <p class="muted">You've done the latest one. A new one comes out around 18:00, Monday to Friday.</p>
-    <form method="post" action="/items/{{ it.id }}/later" class="inline"><button class="btn">Leave it for today</button></form>
+    <h2>No new episode yet</h2>
   </section>
 
 {% elif it.state == 'todo' and not w.quiz %}
@@ -24,16 +22,15 @@
   {% set q = w.quiz %}{% set d = w.draft or {} %}
   <div class="watch">
     <section class="next">
-      {% if e.video %}<video controls preload="none" playsinline src="{{ e.video }}"></video>{% endif %}
-      <p class="muted">{{ e.minutes }} Minuten.</p>
-      <p class="small"><a href="https://www.tagesschau.de/einfache-sprache" target="_blank" rel="noopener">Auf tagesschau.de ansehen</a></p>
+      {% if e.video %}<video controls preload="metadata" playsinline src="{{ e.video }}"></video>
+      {% else %}<a class="btn" href="https://www.tagesschau.de/einfache-sprache" target="_blank" rel="noopener">Auf tagesschau.de ansehen</a>{% endif %}
     </section>
     <div class="quiz">
       <form method="post" action="/items/{{ it.id }}/task/answer" class="quiz" data-wait="Checking…" data-keep="news-{{ it.id }}-{{ e.date }}">
         {% for kind, _ in q.items()|sort(attribute='1.story') %}
           <fieldset class="q" lang="de">
             <legend><span class="n">Frage {{ loop.index }}</span>
-              <span class="ask">{% if kind == 'write' %}Was ist passiert? {{ q.write.about }}{% else %}{{ q[kind].question }}{% endif %}</span></legend>
+              <span class="ask">{% if kind == 'write' %}{{ q.write.about }}: Was ist passiert?{% else %}{{ q[kind].question }}{% endif %}</span></legend>
             {% if kind == 'choice' %}
               {% for o in q.choice.options %}<label class="check"><input type="radio" name="choice" value="{{ loop.index0 }}" required {% if d.choice == loop.index0|string %}checked{% endif %}><span>{{ o }}</span></label>{% endfor %}
             {% elif kind == 'short' %}
@@ -45,9 +42,6 @@
         {% endfor %}
         <button class="btn primary">Check</button>
       </form>
-      {% if e.date < it.date %}
-        <form method="post" action="/items/{{ it.id }}/task/newer"><p class="small muted">Today's comes out around 18:00. <button class="link">Look for it</button></p></form>
-      {% endif %}
     </div>
   </div>
 
@@ -59,7 +53,7 @@
       <section class="result" lang="de">
         <header>
           <div><span class="n">Frage {{ loop.index }}</span>
-            <p class="ask">{% if kind == 'write' %}Was ist passiert? {{ q.write.about }}{% else %}{{ q[kind].question }}{% endif %}</p></div>
+            <p class="ask">{% if kind == 'write' %}{{ q.write.about }}: Was ist passiert?{% else %}{{ q[kind].question }}{% endif %}</p></div>
           {{ badge(r.choice == q.choice.right) if kind == 'choice' else badge(r[kind ~ '_ok'], r[kind]) }}
         </header>
         {% if kind == 'choice' %}
@@ -75,9 +69,8 @@
     {% endfor %}
     <section class="result" lang="de"><details><summary class="label">Der ganze Text</summary>{% for s in w.stories %}<p class="small">{{ s }}</p>{% endfor %}</details></section>
   </div>
-  <br>
-  {{ task_done(job, note, after) }}
+  {{ task_done(after) }}
 {% else %}
-  {{ task_done(job, note, after, False) }}
+  {{ task_done(after) }}
 {% endif %}
 {% endblock %}

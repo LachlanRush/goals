@@ -133,8 +133,8 @@ def test_today_and_page(client, german, now):   # noqa: F811
     assert [p["title"] for p in pages] == ["After ein", "After der"]   # three tables over two days
     page = client.get(f"/items/{it['id']}").text
     assert "/book/kb114.jpg" in page and "Nominativ" in page
-    client.post(f"/items/{it['id']}/task/done", data={"missed": ["0:1"], "text": "plural of der"})
-    assert {w["text"] for w in core.weak_points(c, gid)} == {"Dativ, After ein", "plural of der"}
+    client.post(f"/items/{it['id']}/task/done", data={"missed": ["0:1"]})
+    assert {w["text"] for w in core.weak_points(c, gid)} == {"Dativ, After ein"}
     assert core.progress(c, gid, TUE - timedelta(days=1)) == 15
     now["d"] = TUE + timedelta(days=1)
     client.get("/")
@@ -213,8 +213,7 @@ def test_paragraph(client, german, model):   # noqa: F811
     page = say("finish", text="Es regnet. Ich habe ein Hund.")
     assert "1 of 2 right" in page and "<mark>einen</mark>" in page
     assert "Left out" in page and "Trotzdem gehe ich" in page
-    page = client.get(f"/items/{i}").text
-    assert "Word order." in page
+    client.get(f"/items/{i}")
     assert {w["text"] for w in core.weak_points(c, gid)} == {"verb second after trotzdem"}
     assert c.execute("SELECT source FROM sprint_texts").fetchone()[0] == "session"
 
