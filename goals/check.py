@@ -141,6 +141,23 @@ Leave hint and why empty if it's right. Capitals and punctuation alone are not m
     return got | {"right": same(mine, got["clean"])}
 
 
+ASKED = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}
+
+
+def question(language: str, asked: str, now: str = "") -> str:
+    """A side question while writing. By Claude; the local model if it can't. `now`: the English line they're on."""
+    system = (f"An A2 {language.capitalize()} learner is writing a text and has a side question. Answer in plain English "
+              "in at most 3 short lines, with one example if it helps."
+              + (f" They're putting this sentence into {language.capitalize()}, so don't translate it: \"{now}\"" if now else ""))
+    try:
+        got, _ = claude.run(asked, system=system, schema=ASKED, model=claude.MARKER, timeout=30)
+        if got["answer"].strip():
+            return got["answer"].strip()
+    except (claude.Failed, OSError):
+        pass
+    return llm.answer([{"role": "system", "content": system}, {"role": "user", "content": asked}], max_tokens=160, **EXACT)
+
+
 TOGETHER = {"type": "object", "properties": {"answers": {"type": "array", "items": {"type": "object", "properties": {
     "understood": {"type": "boolean"},
     "note": {"type": "string"},

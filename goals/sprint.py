@@ -347,12 +347,7 @@ def ask(c: sqlite3.Connection, it: sqlite3.Row, question: str) -> None:
     """A side question: at most three lines, and never the sentence they're on."""
     w, lang = work(it), get(c, it["goal_id"])["language"]
     now = w["lines"][w["i"]]["en"] if w["step"] == "lines" else ""
-    said = llm.answer([
-        {"role": "system", "content": f"An A2 {lang.capitalize()} learner is writing a text and has a side question. "
-                                      "Answer in plain English in at most 3 short lines, with one example if it helps. "
-                                      + (f"They're working on this sentence, so don't translate it: \"{now}\"" if now
-                                         else "")},
-        {"role": "user", "content": question.strip()}], max_tokens=160, **check.EXACT)
+    said = check.question(lang, question.strip(), now)
     w["asked"] = {"q": question.strip(), "a": said}
     put(c, it["id"], w)
 

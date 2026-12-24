@@ -120,7 +120,7 @@ out each day from it and what's been done:
 - **Final test**: Claude writes it two days ahead from the groups and the weak points, and marks it. Then the sprint
   can carry on as a learning goal, which starts with the weak points and the result.
 
-The local model creates (the news questions, the paragraph's English lines) and Claude Sonnet 5.6 checks (`check.py`): each
+The local model creates (the news questions, the paragraph's English lines) and Claude Sonnet 5.6 checks and answers questions (`check.py`): each
 paragraph line in 2-3 seconds, finished texts and news answers in 5-10, read whole with their story or intended meaning.
 Whether an answer is right and whether its German is are shown apart.
 
