@@ -205,12 +205,6 @@ def test_ticking(client, c, now):   # noqa: F811
     assert client.post("/slots", data={"day": f"{TUE + timedelta(days=1)}", "goal_id": gid, "do": "next"}).status_code == 400
 
 
-def test_hours_start_where_the_day_is_up_to():
-    b = lambda start, done: {"start": start, "done": done}
-    assert dayplan.opens([], 7 * 60) == 480 and dayplan.opens([], 14 * 60 + 40) == 840 and dayplan.opens([], 22 * 60) == 1140
-    assert dayplan.opens([b(600, True), b(690, False)], 840) == 660       # still to do, though its time has passed
-
-
 def test_goal_settings(client, c):   # noqa: F811
     client.post("/goals", data={"name": "Gym", "unit": "times", "weekly_amount": "3", "session_minutes": "75"})
     client.get("/")

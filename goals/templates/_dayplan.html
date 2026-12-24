@@ -12,12 +12,11 @@
 {% endmacro %}
 <section id="plan" class="dayplan" data-day="{{ plan.date.isoformat() }}" data-open="{{ OPEN }}" data-close="{{ CLOSE }}"{% if here %} data-today{% endif %}>
   <header class="head">
-    <h1>{{ DAY_NAMES[plan.date.weekday()] }} <span class="muted">{{ plan.date.day }} {{ plan.date.strftime('%b') }}</span></h1>
     <nav class="switch plan-days" aria-label="Day">
       {% for d in plan_days %}<a href="/?plan={{ d.isoformat() }}" {% if d == plan.date %}aria-current="date"{% endif %}>{{ 'Today' if d == today else 'Tomorrow' }}</a>{% endfor %}
     </nav>
+    {% if stats %}<p class="stats">{% for s in stats %}<span class="{{ 'tight' if s.tight }}">{{ s.name }} {{ s.text }}</span>{% endfor %}</p>{% endif %}
   </header>
-  {% if stats %}<p class="stats">{% for s in stats %}<span class="{{ 'tight' if s.tight }}">{{ s.name }} {{ s.text }}</span>{% endfor %}</p>{% endif %}
 
   <div class="tray">
     {% for t in plan.tray %}
@@ -37,7 +36,7 @@
   <div class="hours">
     <div class="grid" style="--len: {{ CLOSE - OPEN }}">
       {% for m in range(OPEN, CLOSE + 1, 60) %}<span class="hour" style="--at: {{ m - OPEN }}">{{ m|clock }}</span>{% endfor %}
-      {% for b in plan.blocks if b.start >= OPEN %}
+      {% for b in plan.blocks %}
         <div class="block{{ ' done' if b.done }}" style="--at: {{ b.start - OPEN }}; --room: {{ b.room }}"
              data-goal="{{ b.goal_id }}" data-task="{{ b.task }}" data-room="{{ b.room }}" data-start="{{ b.start }}">
           {{ box(b) }}

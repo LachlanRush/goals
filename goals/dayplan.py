@@ -135,12 +135,6 @@ def tray(all_: dict, placed: list[dict]) -> list[dict]:
     return sorted((t for k, t in all_.items() if k not in have), key=lambda t: (t["done"], t["order"]))
 
 
-def opens(blocks: list[dict], now: int) -> int:
-    """The hour today's plan starts at: this one, or an earlier one with something still to do. What's past isn't shown."""
-    still = [b["start"] for b in blocks if not b["done"]]
-    return max(OPEN, min([now, CLOSE - 60, *still]) // 60 * 60)
-
-
 def view(c: sqlite3.Connection, d: date, today: date) -> dict:
     all_ = things(c, d, today)
     placed = blocks(c, d, today, all_)

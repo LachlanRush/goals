@@ -5,7 +5,6 @@
 <script src="/static/week.js?v={{ DRAG }}" defer></script>{% endblock %}
 {% macro token(t, fixed=False) %}<div class="chip{{ ' set' if fixed }}{{ ' done' if t.done }}" data-goal="{{ t.goal_id }}"><span class="grab"><span class="name">{{ t.title }}</span> <span class="when">{{ amount_text('minutes', t.minutes) }}</span></span></div>{% endmacro %}
 {% block body %}
-<h1>This week</h1>
 <div id="week">
   <div class="tray" data-day="">{% for t in week.loose %}{{ token(t) }}{% endfor %}</div>
   <div class="week-days">

@@ -35,8 +35,8 @@ The Today page (`dayplan.py`, `static/dayplan.js`):
   what's done in the app also has Start. A line above them has each goal's week ("Gym 1 of 3", yellow when every day left
   is needed).
   The + logs something else. Ticking is all that's needed; a time is optional.
-- **The hours**, 8 am to 8 pm. Drag a token to a time (hold first, by touch), or tap it for the next free gap. Today's start
-  at the current hour, or earlier if something there is still to do. They fill what's left of the screen.
+- **The hours**, 8 am to 8 pm. Drag a token to a time (hold first, by touch), or tap it for the next free gap. They fill
+  what's left of the screen.
 - A block is as long as the goal says one takes ("How long one takes"; an hour until it's set). It can be moved or taken
   off, not resized. One put on another moves what's after it down; if that would pass 8 pm, it isn't placed.
 - It's only a plan: progress is what's ticked off, whenever that was, and a time gone by is no fault.

@@ -100,16 +100,15 @@ def create_app() -> FastAPI:
 
     def today_page(request: Request, c, plan: date | None = None, note: str = "", problem: bool = False) -> HTMLResponse:
         """The day plan, today's unless asked for."""
-        d, now = D.today(), D.minute()
+        d = D.today()
         core.day(c, d)
         jobs.kick(c)
         jobs.warm(c, d)
         plan = min(max(plan or d, d), dayplan.last_day(d))
-        view = dayplan.view(c, plan, d)
         return page(request, "today.html", today=d, goals=core.goals(c),
-                    plan=view, stats=dayplan.stats(c, d), note=note, problem=problem,
+                    plan=dayplan.view(c, plan, d), stats=dayplan.stats(c, d), note=note, problem=problem,
                     plan_days=[d, dayplan.last_day(d)],
-                    OPEN=dayplan.opens(view["blocks"], now) if plan == d else dayplan.OPEN, CLOSE=dayplan.CLOSE, nav="today")
+                    OPEN=dayplan.OPEN, CLOSE=dayplan.CLOSE, nav="today")
 
     @app.get("/", response_class=HTMLResponse)
     def today(request: Request, plan: str = ""):
