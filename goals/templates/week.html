@@ -6,7 +6,7 @@
 {% macro token(t, fixed=False) %}<div class="chip{{ ' set' if fixed }}{{ ' done' if t.done }}" data-goal="{{ t.goal_id }}"><span class="grab"><span class="name">{{ t.title }}</span> <span class="when">{{ mins_short(t.minutes) }}</span></span></div>{% endmacro %}
 {% block body %}
 <div id="week">
-  <div class="tray" data-day="">{% for t in week.loose %}<div class="many">{{ token(t) }}{% if t.times > 1 %}<span class="muted small">{{ t.times }}×</span>{% endif %}</div>{% endfor %}</div>
+  <div class="tray" data-day="">{% for t in week.loose %}<div class="many">{{ token(t) }}{% if t.times > 1 %}<span class="muted small">×{{ t.times }}</span>{% endif %}</div>{% endfor %}</div>
   <div class="week-days">
     {% for d in week.days %}
       <section class="day-col{{ ' past' if d.date < today }}" data-day="{{ d.date.isoformat() }}">
