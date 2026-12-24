@@ -7,7 +7,7 @@
   <section class="next">
     <h2>{{ it.detail }}</h2>
     <form method="post" action="/items/{{ it.id }}/done" class="inline">
-      <input type="hidden" name="to" value="{{ '/run/' ~ it.goal_id if after else '/' }}">
+      <input type="hidden" name="to" value="{{ '/items/%d' % after.id if after else '/' }}">
       <input type="hidden" name="amount" value="{{ minutes }}">
       <button class="btn primary">Done</button>
     </form>

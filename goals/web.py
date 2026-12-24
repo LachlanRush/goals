@@ -75,11 +75,11 @@ def clock(m: int) -> str:
 
 
 def runs(days: list[dict]) -> list[dict]:
-    """A sprint's days, with the same thing on days in a row as one: {topic, light, test, first, last}."""
+    """What a sprint covers, in order, each from its first day to its last: {topic, test, first, last}."""
     out = []
-    for (topic, light, test), group in groupby(days, key=lambda d: (d["topic"], d["light"], d["test"])):
+    for (topic, test), group in groupby((d for d in days if not d["light"]), key=lambda d: (d["topic"], d["test"])):
         dates = [d["date"] for d in group]
-        out.append({"topic": topic, "light": light, "test": test, "first": dates[0], "last": dates[-1]})
+        out.append({"topic": topic, "test": test, "first": dates[0], "last": dates[-1]})
     return out
 
 
@@ -149,11 +149,6 @@ def create_app() -> FastAPI:
     def undo(item_id: int):
         core.undo(db.connect(), item_id, D.today())
         return back()
-
-    @app.post("/items/{item_id}/later")
-    def later(item_id: int, to: str = Form("/")):
-        core.not_today(db.connect(), item_id)
-        return back(to)
 
     @app.get("/run/{goal_id}")
     def run(goal_id: int):
@@ -248,7 +243,7 @@ def create_app() -> FastAPI:
         w = sprint.work(core.item(c, it["id"]))
         steps = sprint.run(c, it["goal_id"], date.fromisoformat(it["date"])) if it["date"] == D.today().isoformat() else []
         return page(request, f"task_{it['task']}.html", it=it, w=w, steps=steps, name=sprint.STEPS[it["task"]],
-                    after=next((s for s in steps if not s["done"] and s["id"] != it["id"]), None), S=sprint.get(c, it["goal_id"]),
+                    after=sprint.after(steps, it["id"]), S=sprint.get(c, it["goal_id"]),
                     job=jobs.state(c, key),
                     minutes=sprint.MINUTES[it["task"]], nav="today")
 
@@ -268,7 +263,8 @@ def create_app() -> FastAPI:
         try:
             if it["task"] == "page" and action == "done":
                 sprint.finish_page(c, it, [str(x) for x in form.getlist("missed")], d)
-                return back(f"/run/{it['goal_id']}" if any(not s["done"] for s in sprint.run(c, it["goal_id"], d)) else "/")
+                n = sprint.after(sprint.run(c, it["goal_id"], d), item_id)
+                return back(f"/items/{n['id']}" if n else "/")
             elif step == ("write", None, "start"):
                 sprint.start_writing(c, it, text)
             elif step == ("write", "lines", "answer") and text and str(form.get("i")) == str(w["i"]):

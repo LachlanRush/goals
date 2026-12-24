@@ -77,7 +77,6 @@ section.next.quiet, section.quiet { text-align: center; }
 .what .title { min-width: 0; }
 .what .title + .small { text-align: right; }
 .row.done .title { color: var(--muted); text-decoration: line-through; }
-.row.off { opacity: .55; }
 a.title, a.what .title { color: inherit; text-decoration: none; font-weight: 550; }
 .waits { color: var(--accent); }
 
@@ -419,7 +418,7 @@ form.grow input[name="name"] { flex: 1; }
 /* A desktop: the whole width. Two columns, what to do now beside the rest. */
 @media (min-width: 900px) {
   main { padding: 80px 32px 48px; }
-  .phone { display: none !important; }
+  .phone, .back { display: none !important; }
   .cols { display: grid; gap: 28px; align-items: start; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
   .cols.lead { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
   .cols > div { min-width: 0; }

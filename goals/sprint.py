@@ -161,11 +161,18 @@ def tasks_on(c: sqlite3.Connection, S: dict, d: date) -> list[str]:
 
 
 def run(c: sqlite3.Connection, goal_id: int, d: date) -> list[dict]:
-    """The day's tasks in order: [{id, task, name, detail, minutes, done}]. Ones put off aren't in it."""
+    """The day's tasks in order: [{id, task, name, detail, minutes, done}]. No news while there's no new episode."""
     rows = c.execute("SELECT * FROM items WHERE goal_id = ? AND date = ? AND task IS NOT NULL AND state IN ('todo', 'done')",
                      (goal_id, d.isoformat())).fetchall()
     return [{"id": r["id"], "task": r["task"], "name": STEPS[r["task"]], "detail": r["detail"], "minutes": MINUTES[r["task"]],
-             "done": r["state"] == "done"} for r in sorted(rows, key=lambda r: list(STEPS).index(r["task"]))]
+             "done": r["state"] == "done"} for r in sorted(rows, key=lambda r: list(STEPS).index(r["task"]))
+            if not work(r).get("none")]
+
+
+def after(steps: list[dict], item_id: int) -> dict | None:
+    """The next one still to do further on in the run."""
+    ids = [s["id"] for s in steps]
+    return next((s for s in steps[ids.index(item_id) + 1:] if not s["done"]), None) if item_id in ids else None
 
 
 def ensure_items(c: sqlite3.Connection, today: date) -> None:

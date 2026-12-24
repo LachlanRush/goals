@@ -82,17 +82,6 @@ def test_logging_what_meets_the_week_takes_it_off_today_until_undone(c):
     assert [i["title"] for i in core.day(c, MON)["todo"]] == ["Gym"]
 
 
-def test_not_today(c):
-    gid = gym(c)
-    place(c, gid)
-    core.not_today(c, c.execute("SELECT id FROM items").fetchone()[0])
-    assert core.day(c, MON)["todo"] == []
-    v = dayplan.view(c, MON, MON)
-    assert v["blocks"] == [] and len(v["tray"]) == 1
-    place(c, gid)                                    # changed my mind: the same item, open again
-    assert items_on(c, MON) == ["Gym"] and c.execute("SELECT COUNT(*) FROM items").fetchone()[0] == 1
-
-
 def test_amounts_carry_on(c):
     g, nxt = gym(c), MON + timedelta(days=7)
     core.day(c, MON)

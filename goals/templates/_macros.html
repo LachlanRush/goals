@@ -51,8 +51,7 @@
 {# A sprint's day is one run: the steps at the top, and the next one at the end of each. #}
 {% macro task_head(it, name, steps) -%}
   <header class="day">
-    <div class="back"><a href="/">← Today</a>
-      {% if it.state == 'todo' and steps %}<form method="post" action="/items/{{ it.id }}/later" class="inline"><input type="hidden" name="to" value="{{ '/run/' ~ it.goal_id if steps|rejectattr('done')|list|length > 1 else '/' }}"><button class="link">Skip</button></form>{% endif %}</div>
+    <div class="back"><a href="/">← Today</a></div>
     {% if steps|length > 1 %}<ol class="steps">{% for s in steps %}<li class="{{ 'now' if s.id == it.id else 'done' if s.done }}"><a href="/items/{{ s.id }}">{{ s.name }}</a></li>{% endfor %}</ol>
     {% else %}<h1>{{ name }}</h1>{% endif %}
   </header>

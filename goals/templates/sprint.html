@@ -38,8 +38,8 @@
   <section>
     <ul class="list">
       {% for d in days %}
-        <li class="row {{ 'off' if d.light }}">
-          <span class="title">{% if d.test %}Final test{% elif d.light %}Light day{{ 's' if d.first != d.last }}{% else %}{{ d.topic or 'Practice' }}{% endif %}</span>
+        <li class="row">
+          <span class="title">{% if d.test %}Final test{% else %}{{ d.topic or 'Practice' }}{% endif %}</span>
           <span class="muted small">{{ 'Today' if d.first == today else d.first.isoformat()|nice_date }}{% if d.first != d.last %} – {{ d.last.isoformat()|nice_date }}{% endif %}</span>
         </li>
       {% endfor %}

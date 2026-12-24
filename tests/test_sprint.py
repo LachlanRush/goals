@@ -169,8 +169,9 @@ def test_run(client, german, now):   # noqa: F811
     r = client.post(f"/items/{first}/done", data={"amount": "10", "to": f"/run/{gid}"})
     assert str(r.url).endswith(f"/items/{item(c, 'page')['id']}")      # on to the next one
     assert "1h05" in client.get("/").text and "Carry on" in client.get("/").text
-    client.post(f"/items/{item(c, 'page')['id']}/later")               # skipped: not in the run any more
-    assert [s["task"] for s in sprint.run(c, gid, TUE)] == ["cards", "write", "news"]
+    steps = sprint.run(c, gid, TUE)
+    assert sprint.after(steps, item(c, "write")["id"])["task"] == "news"   # only onwards, never back to one passed over
+    assert sprint.after(steps, item(c, "news")["id"]) is None
     sprint._finish(c, item(c, "news"), TUE)
     client.post("/tick", data={"goal_id": gid, "on": "1"})
     assert all(s["done"] for s in sprint.run(c, gid, TUE))
@@ -183,7 +184,7 @@ def test_run(client, german, now):   # noqa: F811
     assert item(c, "write", wed) is None                              # only made on its day
     now["d"] = wed
     client.get("/")
-    assert dayplan.view(c, wed, wed)["tray"][0]["minutes"] == 75
+    assert dayplan.view(c, wed, wed)["tray"][0]["minutes"] == 60       # no new episode, so no news
 
 
 def test_paragraph(client, german, model):   # noqa: F811
@@ -251,6 +252,7 @@ def test_news(client, german, now, monkeypatch):   # noqa: F811
     j = item(c, "news", now["d"])["id"]
     client.get(f"/items/{j}")
     assert "No new episode" in client.get(f"/items/{j}").text
+    assert "Tagesschau" not in client.get(f"/items/{item(c, 'write', now['d'])['id']}").text   # nothing to do there: not a step
     monkeypatch.setattr(news, "latest", lambda seen: (_ for _ in ()).throw(news.Unavailable("offline")))
     jobs.tick(c, retry=True)
     assert jobs.error(c, f"item:{j}") == "offline"
@@ -342,8 +344,8 @@ def test_news_page_and_transcript():
         news._get("https://example.com/x.xml")
 
 
-def test_same_days_in_a_row_are_one_line():
+def test_a_topic_is_one_line():
     day = lambda n, topic, light=False, test=False: {"date": TUE + timedelta(days=n), "topic": topic, "light": light, "test": test}
     out = runs([day(0, "A"), day(1, "A"), day(2, None, light=True), day(3, "A"), day(4, None, test=True)])
-    assert [(r["topic"], r["light"], r["test"], (r["first"] - TUE).days, (r["last"] - TUE).days) for r in out] == [
-        ("A", False, False, 0, 1), (None, True, False, 2, 2), ("A", False, False, 3, 3), (None, False, True, 4, 4)]
+    assert [(r["topic"], r["test"], (r["first"] - TUE).days, (r["last"] - TUE).days) for r in out] == [
+        ("A", False, 0, 3), (None, True, 4, 4)]

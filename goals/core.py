@@ -145,15 +145,6 @@ def roll_over(c: sqlite3.Connection, today: date) -> None:
               (today.isoformat(),))   # tests stay due until taken (ladder.ensure_tests)
 
 
-def not_today(c: sqlite3.Connection, item_id: int) -> None:
-    """Off today's list and plan. The goal can be picked again; a sprint plans the days left again (sprint.schedule)."""
-    it = item(c, item_id)
-    if it and it["state"] == "todo" and not it["test_id"]:
-        c.execute("UPDATE items SET state = 'moved' WHERE id = ?", (item_id,))
-        c.execute("DELETE FROM slots WHERE date = ? AND goal_id = ? AND task = ?",
-                  (it["date"], it["goal_id"], it["task"] or ""))
-
-
 def complete(c: sqlite3.Connection, item_id: int, today: date, amount: int | None = None, source: str = "manual",
              note: str = "") -> None:
     it = item(c, item_id)

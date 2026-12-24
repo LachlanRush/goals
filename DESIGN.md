@@ -106,7 +106,7 @@ For going back over known material by a fixed date. No setup chat, no blocks, no
 groups of related material, weakest first, each with its number of days, typed on the goal page. `sprint.py` works
 out each day from it and what's been done:
 
-- A day is one run: Today has it once, and its tasks follow each other (`/run/{goal}` opens the next). Each can be skipped.
+- A day is one run: Today has it once, and its tasks follow each other (`/run/{goal}` opens the next). Any step opens from the bar at the top.
 - A missed day isn't carried over; the days left are planned again. If they run out, groups get fewer days and
   the last ones drop off. Spare days before the test mix all the groups. Light days have only the short daily tasks.
 - **Tables**: write a grammar table on paper from memory, check it against the page's picture, tick what was wrong. Then straight on to the next step.
