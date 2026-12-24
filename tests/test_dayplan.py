@@ -167,6 +167,26 @@ def test_week(client, c, now):   # noqa: F811
     assert page.count('class="day-col"') == 4 and "Today" in page and "Monday" not in page
 
 
+def test_usual_days_fill_the_week(client, c, now):   # noqa: F811
+    form = {"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3", "active": "1"}
+    client.post("/goals", data=form | {"days": ["mon", "tue", "wed", "thu", "fri"]})
+    on = lambda: [d["date"].day for d in dayplan.week(c, now["d"])["days"] if d["things"]]
+    client.get("/week")
+    assert on() == [14, 16, 18]                                        # five days, three times: spread out
+    client.post("/week", data={"goal_id": 1, "was": "2026-12-16", "to": ""})
+    client.get("/week")
+    assert on() == [14, 18]                                            # taken off: not filled in again
+    client.post("/goals/1", data=form | {"days": ["tue", "sat"]})
+    client.get("/")
+    assert on() == [15, 19] and dayplan.week(c, MON)["loose"][0]["times"] == 1
+    now["d"] = MON + timedelta(days=6)                                 # Sunday: tomorrow is in a new week
+    client.get("/")
+    assert dayplan.view(c, now["d"] + timedelta(days=1), now["d"])["tray"][0]["title"] == "Gym"
+    now["d"] += timedelta(days=1)
+    client.get("/")
+    assert on() == [22, 26]
+
+
 def test_a_test_for_a_later_day_can_be_placed(c):
     gid = core.add_goal(c, name="German", kind="learning", unit="minutes", weekly_amount=60, default_days="tue")
     c.execute("INSERT INTO tests (goal_id, kind, date, minutes, questions) VALUES (?, 'block', ?, 20, '[]')", (gid, TUE.isoformat()))

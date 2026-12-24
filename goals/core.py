@@ -217,6 +217,7 @@ def day(c: sqlite3.Connection, today: date) -> dict:
     ensure_week(c, start)
     roll_over(c, today)
     sprint.ensure_items(c, today)
+    dayplan.fill(c, today)
     dayplan.make_items(c, today)
     ladder.ensure_tests(c, today)
     times = {(b["goal_id"], b["task"]): b["start"] for b in dayplan.blocks(c, today, today)}

@@ -449,6 +449,8 @@ def create_app() -> FastAPI:
         core.update_goal(c, goal_id, **new, active=bool(active))
         if (old["weekly_amount"], old["unit"]) != (new["weekly_amount"], new["unit"]):
             core.set_amount(c, goal_id, new["weekly_amount"], D.today())
+        if D.parse_days(old["default_days"]) != D.parse_days(core.goal(c, goal_id)["default_days"]):
+            dayplan.refill(c, goal_id, D.today())
         return back(f"/goals/{goal_id}")
 
     @app.post("/sprints")

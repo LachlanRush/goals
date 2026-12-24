@@ -298,6 +298,31 @@ def week(c: sqlite3.Connection, today: date) -> dict:
     return {"days": days, "loose": loose}
 
 
+def fill(c: sqlite3.Connection, today: date) -> None:
+    """Goals with usual days are put on them, once for each week; what's moved after that stays moved. With more usual days
+    than times, they're spread out."""
+    for start in sorted({D.week_start(today), D.week_start(today + timedelta(days=1))}):
+        for g in core.goals(c):
+            key = f"filled:{g['id']}:{start.isoformat()}"
+            if g["kind"] == "sprint" or not D.parse_days(g["default_days"]) or db.kv_get(c, key):
+                continue
+            to_go, on = spread(c, g, start, today)
+            done = c.execute("SELECT 1 FROM entries WHERE goal_id = ? AND date = ?", (g["id"], today.isoformat())).fetchone()
+            free = [d for d in D.week_dates(start) if D.day_key(d) in D.parse_days(g["default_days"]) and d >= today
+                    and d.isoformat() not in on and not (done and d == today)]
+            n = min(to_go - len(on), len(free))
+            for i in range(n):
+                d = free[round(i * (len(free) - 1) / (n - 1)) if n > 1 else 0]
+                c.execute("INSERT OR IGNORE INTO week_days (date, goal_id) VALUES (?, ?)", (d.isoformat(), g["id"]))
+            db.kv_set(c, key, "1")
+
+
+def refill(c: sqlite3.Connection, goal_id: int, today: date) -> None:
+    """Its usual days were changed: from today on, they're filled in again."""
+    c.execute("DELETE FROM week_days WHERE goal_id = ? AND date >= ?", (goal_id, today.isoformat()))
+    c.execute("DELETE FROM kv WHERE key LIKE ?", (f"filled:{goal_id}:%",))
+
+
 def move(c: sqlite3.Connection, goal_id: int, was: date | None, to: date | None, today: date) -> None:
     """On the Week page, to another day this week or to none. A time it had on the old day goes."""
     g, end = core.goal(c, goal_id), D.week_start(today) + timedelta(days=6)

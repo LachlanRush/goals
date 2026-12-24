@@ -150,7 +150,7 @@ def test_today_and_page(client, german, now):   # noqa: F811
 
 def test_goals_beside_a_sprint(client, german):   # noqa: F811
     c, gid = german
-    client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3", "days": ["tue"]})
+    client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3"})
     page = client.get("/").text
     assert "German" in page and "Gym" in page and "Plan the week" not in page
     w = dayplan.week(c, TUE)

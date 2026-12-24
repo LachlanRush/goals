@@ -66,7 +66,7 @@ def test_missed_item_can_be_placed_again(c):
 
 
 def test_meeting_the_week_drops_the_rest_and_undo_brings_it_back(c):
-    gid = gym(c, n=1)
+    gid = gym(c, n=1, days="")
     tue = MON + timedelta(days=1)
     core.day(c, MON)
     place(c, gid, tue, today=MON)

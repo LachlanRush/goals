@@ -18,7 +18,7 @@ Tailscale address. `goals.lachlanrush.com` reaches it through the Cloudflare Tun
 
 - **Goals** (Goals tab): a *target* (Gym 3×, Music 2 h) or a *learning* goal (German), counted in times or minutes,
   with how long one takes.
-- **Week**: what's left of this week. Drag each goal onto the days you expect to do it, or don't.
+- **Week**: what's left of this week. Goals are on their usual days; drag them to other ones as needed.
 - **Today**: what there is to do, each with how long it takes and a box to tick. Drag them onto the day, today's or
   tomorrow's, if you want a time for them; the phone app then reminds you. When a goal's week is met, it drops off.
 - **Sprints**: a few weeks of set daily tasks up to a final test (grammar tables, a paragraph line by line, a news quiz),
