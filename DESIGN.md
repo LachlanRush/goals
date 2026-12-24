@@ -6,7 +6,7 @@ teaching (German, career prep). Designed 2026-12-19. How a learning goal is set 
 ## What it is
 
 - **One page a day, about today.** A token for each thing to do, with how long it takes and a box to tick, above the hours.
-  No past days and no later ones but tomorrow. Nothing on it that wasn't asked for: no hints, no extra settings.
+  Only today: the Week page has the other days. Nothing on it that wasn't asked for: no hints, no extra settings.
 - **Amounts are weekly, days are planned one at a time.** Each week has a handful of countable goals ("Gym ×3", "German
   5 hrs", "2 writing pieces"). The day plan, the night before or that morning, says which of them today has, and when.
 - **Goals are things you add in the app, not things built into it.** German, career, gym and music are data.
@@ -22,9 +22,9 @@ teaching (German, career prep). Designed 2026-12-19. How a learning goal is set 
   to be placed. The other way: students with monthly plans kept studying better than those with detailed daily ones
   (Kirschenbaum 1981, read only in summaries), so the plan is rough and quick to change, and the amounts stay weekly.
 - **Few things.** At most about 5 items a day and a handful of goals a week.
-- **Progress shows.** Ticking an item logs it, and Today has each goal's week ("Gym 1 of 3").
+- **Progress shows.** Ticking an item logs it, the Week page shows the days done, and a goal its count ("1 of 3").
 - **Missing a day doesn't pile up.** What wasn't done is unplaced again, to be put on another day or not. The week's
-  total is what counts, and there are no streaks that reset to zero. A goal running out of days is shown in yellow.
+  total is what counts, and there are no streaks that reset to zero.
 - **A new week carries over.** It has last week's amounts, with nothing to approve; they're changed on the goal.
 
 ## The day plan
@@ -32,15 +32,13 @@ teaching (German, career prep). Designed 2026-12-19. How a learning goal is set 
 The Today page (`dayplan.py`, `static/dayplan.js`):
 
 - **Tokens**: goals whose week isn't met, a sprint's run and tests. Each has a name, how long it takes and a tick box;
-  what's done in the app also has Start. A line above them has each goal's week ("Gym 1 of 3", yellow when every day left
-  is needed).
+  what's done in the app also has Start.
   The + logs something else. Ticking is all that's needed; a time is optional.
 - **The hours**, 8 am to 8 pm. Drag a token to a time (hold first, by touch), or tap it for the next free gap. They fill
   what's left of the screen.
 - A block is as long as the goal says one takes ("How long one takes"; an hour until it's set). It can be moved or taken
   off, not resized. One put on another moves what's after it down; if that would pass 8 pm, it isn't placed.
 - It's only a plan: progress is what's ticked off, whenever that was, and a time gone by is no fault.
-- Today and tomorrow can be planned.
 - **Reminders** are the phone app's own alarms (`android/…/Reminders.kt`), so nothing goes through a push service: one
   when each block starts. The app fetches `/reminders.json` when Today opens or the plan changes, and about every 15
   minutes for plans made on the PC.

@@ -142,11 +142,11 @@ legend { padding: 0; margin-bottom: 4px; }
 label.check { display: flex; align-items: center; gap: 10px; }
 label.check input { flex: none; margin: 0; }
 /* one of a few: the choices side by side in one control */
-.choice > div, .switch { display: flex; padding: 3px; gap: 3px; background: var(--field); border: 1px solid var(--line); border-radius: 12px; }
+.choice > div { display: flex; padding: 3px; gap: 3px; background: var(--field); border: 1px solid var(--line); border-radius: 12px; }
 .choice label { flex: 1; display: block; }
 .choice input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.choice span, .switch a { flex: 1; display: block; padding: 7px 12px; border-radius: 9px; text-align: center; color: var(--muted); font-weight: 550; text-decoration: none; cursor: pointer; }
-.choice input:checked + span, .switch a[aria-current] { background: var(--soft); color: var(--accent); }
+.choice span { flex: 1; display: block; padding: 7px 12px; border-radius: 9px; text-align: center; color: var(--muted); font-weight: 550; text-decoration: none; cursor: pointer; }
+.choice input:checked + span { background: var(--soft); color: var(--accent); }
 .choice input:focus-visible + span { outline: 2px solid var(--accent); }
 input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 18px; height: 18px; padding: 0; }
 .unit { color: var(--muted); }
@@ -289,8 +289,6 @@ form.grow input[name="name"] { flex: 1; }
 /* The hours fill what's left of the screen; --m is the least a minute takes. */
 .dayplan { --m: .75px; margin: 0; display: flex; flex-direction: column; min-height: calc(100dvh - 128px); }
 .hours { margin-top: 18px; flex: 1; display: grid; }
-.dayplan .head { margin-bottom: 14px; }
-.plan-days a { padding: 5px 14px; font-size: .9rem; }
 .chip, .block { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .grab { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; cursor: inherit; }
 .grab .name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -302,8 +300,6 @@ form.grow input[name="name"] { flex: 1; }
 .done > .begin { background: none; color: var(--muted); }
 .tray { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); line-height: 1.4; }
-.stats { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0; max-width: none; color: var(--muted); font-size: .9rem; }
-.stats .tight { color: #f0cf5a; font-weight: 600; }
 .chip.done { cursor: default; opacity: .6; }
 .chip.done .name { text-decoration: line-through; }
 .plus { width: 38px; border: 1px dashed var(--line); border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 1.2rem; cursor: pointer; }
@@ -407,10 +403,6 @@ form.grow input[name="name"] { flex: 1; }
 
   /* today: goals to place above the hours; a tapped block's buttons just above the tabs */
   .dayplan { --m: .72px; min-height: calc(100dvh - 100px - env(safe-area-inset-bottom)); }
-  .dayplan .head { flex-wrap: nowrap; }
-  .plan-days { flex: none; }
-  .stats { gap: 0 12px; font-size: .82rem; }
-  .plan-days a { padding: 6px 11px; }
   .chip { padding: 10px 14px; }
   .plus { width: 44px; }
   .day-col { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 62px; padding: 8px 12px; }

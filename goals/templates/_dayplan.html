@@ -1,23 +1,15 @@
 {# Today is the day plan: a token for each thing to do, and the hours to drag them onto. A tick is all a token needs.
    dayplan.js drags, and swaps this in after each change. #}
-{% set here = plan.date == today %}
 {% macro box(t) %}
-  {% if here and t.kind != 'test' %}
+  {% if t.kind != 'test' %}
     <form method="post" action="/tick" class="do"><input type="hidden" name="goal_id" value="{{ t.goal_id }}">
       <label><input type="checkbox" name="on" value="1" aria-label="{{ t.title }} done" {% if t.done %}checked{% endif %} {% if t.fixed %}disabled{% endif %} onchange="this.form.submit()"></label></form>
   {% endif %}
 {% endmacro %}
 {% macro start(t) %}
-  {% if here and t.kind != 'target' %}<a class="do begin" href="/run/{{ t.goal_id }}">{{ 'Look back' if t.done else 'Carry on' if t.begun else 'Start' }}</a>{% endif %}
+  {% if t.kind != 'target' %}<a class="do begin" href="/run/{{ t.goal_id }}">{{ 'Look back' if t.done else 'Carry on' if t.begun else 'Start' }}</a>{% endif %}
 {% endmacro %}
-<section id="plan" class="dayplan" data-day="{{ plan.date.isoformat() }}" data-open="{{ OPEN }}" data-close="{{ CLOSE }}"{% if here %} data-today{% endif %}>
-  <header class="head">
-    <nav class="switch plan-days" aria-label="Day">
-      {% for d in plan_days %}<a href="/?plan={{ d.isoformat() }}" {% if d == plan.date %}aria-current="date"{% endif %}>{{ 'Today' if d == today else 'Tomorrow' }}</a>{% endfor %}
-    </nav>
-    {% if stats %}<p class="stats">{% for s in stats %}<span class="{{ 'tight' if s.tight }}">{{ s.name }} {{ s.text }}</span>{% endfor %}</p>{% endif %}
-  </header>
-
+<section id="plan" class="dayplan" data-day="{{ plan.date.isoformat() }}" data-open="{{ OPEN }}" data-close="{{ CLOSE }}">
   <div class="tray">
     {% for t in plan.tray %}
       <div class="chip{{ ' done' if t.done }}" data-goal="{{ t.goal_id }}" data-task="{{ t.task }}" data-room="{{ t.room }}">

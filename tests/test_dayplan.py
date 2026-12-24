@@ -131,14 +131,10 @@ def test_sunday_plans_next_week(c):
     assert [i["title"] for i in core.day(c, nxt)["todo"]] == ["Gym"]
 
 
-def test_tray_order_and_running_out_of_days(c):
+def test_tray_order(c):
     goal(c, "Plenty", n=1), goal(c, "Short", n=3), goal(c, "Usual", n=1, days="sat")
     sat = MON + timedelta(days=5)
     assert [t["title"] for t in dayplan.view(c, sat, sat)["tray"]] == ["Usual", "Short", "Plenty"]
-    tight = lambda d: [s["name"] for s in dayplan.stats(c, d) if s["tight"]]
-    assert tight(MON) == [] and tight(sat) == ["Short"]
-    core.log_extra(c, 2, 1, sat)
-    assert tight(sat) == ["Short"] and dayplan.stats(c, sat)[1]["text"] == "1 of 3"
 
 
 def test_week(client, c, now):   # noqa: F811
@@ -188,10 +184,7 @@ def test_usual_days_fill_the_week(client, c, now):   # noqa: F811
     client.post("/goals/1", data=form | {"days": ["tue", "sat"]})
     client.get("/")
     assert on() == [15, 19] and dayplan.week(c, MON)["loose"][0]["times"] == 1
-    now["d"] = MON + timedelta(days=6)                                 # Sunday: tomorrow is in a new week
-    client.get("/")
-    assert dayplan.view(c, now["d"] + timedelta(days=1), now["d"])["tray"][0]["title"] == "Gym"
-    now["d"] += timedelta(days=1)
+    now["d"] = MON + timedelta(days=7)                                 # a new week
     client.get("/")
     assert on() == [22, 26]
 
@@ -211,26 +204,24 @@ def test_a_test_for_a_later_day_can_be_placed(c):
 def test_page(client, c, now):   # noqa: F811
     goal(c), goal(c, "Run", 30)
     page = slot(client, MON, 2, "place", start=17 * 60 + 30).text
-    assert 'data-start="1050"' in page and "0 of 3" in page and "days left" not in page
+    assert 'data-start="1050"' in page
     page = slot(client, MON, 1, "place", start=600).text
     assert page.index('data-start="600"') < page.index('data-start="1050"')
     assert 'data-start="1050"' not in slot(client, MON, 2, "remove").text
     slot(client, MON, 2, "place", start=1170)
     assert "No room for it there before 8 pm." in slot(client, MON, 1, "place", start=1185).text
     assert client.post("/slots", data={"day": "2026-12-13", "goal_id": 1, "do": "next"}).status_code == 400
-    assert client.get("/?plan=nonsense").status_code == 400
     assert f'data-day="{MON}"' in client.get("/").text
-    assert f'data-day="{TUE}"' in client.get("/?plan=2027-01-01").text   # no further than tomorrow
+    assert client.post("/slots", data={"day": f"{TUE}", "goal_id": 1, "do": "next"}).status_code == 400
 
 
 def test_ticking(client, c, now):   # noqa: F811
     gid = goal(c)
     page = client.post("/tick", data={"goal_id": gid, "on": "1"}).text   # without a time, or an item yet
-    assert "checked" in page and "1 of 3" in page and core.progress(c, gid, MON) == 1
+    assert "checked" in page and core.progress(c, gid, MON) == 1
     client.post("/tick", data={"goal_id": gid, "on": "1"})
     assert core.progress(c, gid, MON) == 1
     assert "checked" not in client.post("/tick", data={"goal_id": gid}).text and core.progress(c, gid, MON) == 0
-    assert 'action="/tick"' not in client.get(f"/?plan={TUE}").text      # tomorrow's can't be done yet
     assert client.post("/slots", data={"day": f"{TUE + timedelta(days=1)}", "goal_id": gid, "do": "next"}).status_code == 400
 
 
@@ -250,6 +241,5 @@ def test_reminders(client, c, monkeypatch):   # noqa: F811
     r = client.get("/reminders.json").json()
     assert [(x["title"], x["path"]) for x in r] == [("Gym", "/")]
     assert datetime.fromtimestamp(r[0]["at"] / 1000) == datetime(day.year, day.month, day.day, 10)
-    dayplan.place(c, day + timedelta(days=1), gid, "", 540, day)
     core.complete(c, c.execute("SELECT id FROM items").fetchone()[0], day)
-    assert [x["title"] for x in client.get("/reminders.json").json()] == ["Gym"]   # tomorrow's; the done one is gone
+    assert [x["title"] for x in client.get("/reminders.json").json()] == []

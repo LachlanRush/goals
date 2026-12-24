@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date, timedelta
+from datetime import date
 from itertools import groupby
 from pathlib import Path
 
@@ -98,45 +98,42 @@ def create_app() -> FastAPI:
 
     # --- today -------------------------------------------------------------------------------------------------
 
-    def today_page(request: Request, c, plan: date | None = None, note: str = "", problem: bool = False) -> HTMLResponse:
-        """The day plan, today's unless asked for."""
+    def today_page(request: Request, c, note: str = "", problem: bool = False) -> HTMLResponse:
         d = D.today()
         core.day(c, d)
         jobs.kick(c)
         jobs.warm(c, d)
-        plan = min(max(plan or d, d), dayplan.last_day(d))
         return page(request, "today.html", today=d, goals=core.goals(c),
-                    plan=dayplan.view(c, plan, d), stats=dayplan.stats(c, d), note=note, problem=problem,
-                    plan_days=[d, dayplan.last_day(d)],
+                    plan=dayplan.view(c, d, d), note=note, problem=problem,
                     OPEN=dayplan.OPEN, CLOSE=dayplan.CLOSE, nav="today")
 
     @app.get("/", response_class=HTMLResponse)
-    def today(request: Request, plan: str = ""):
-        return today_page(request, db.connect(), iso(plan) if plan else None)
+    def today(request: Request):
+        return today_page(request, db.connect())
 
     @app.post("/slots", response_class=HTMLResponse)
     def slots(request: Request, day: str = Form(...), goal_id: int = Form(...), task: str = Form(""),
               do: str = Form(...), start: int = Form(0)):
         """A change to the day plan. Answers with the whole page; dayplan.js takes the list and the plan from it."""
-        c, d, today = db.connect(), iso(day), D.today()
-        if not today <= d <= dayplan.last_day(today):
-            raise HTTPException(400, "That day can't be planned.")
+        c, d = db.connect(), D.today()
+        if iso(day) != d:
+            raise HTTPException(400, "It's a new day: reload the page")
         note, problem = None, False
-        core.day(c, today)
+        core.day(c, d)
         try:
             if do == "place":
-                dayplan.place(c, d, goal_id, task, start, today)
+                dayplan.place(c, d, goal_id, task, start, d)
             elif do == "next":
-                note = dayplan.place_next(c, d, goal_id, task, today, D.minute())
+                note = dayplan.place_next(c, d, goal_id, task, d, D.minute())
             elif do in ("earlier", "later"):
-                dayplan.nudge(c, d, goal_id, task, 1 if do == "later" else -1, today)
+                dayplan.nudge(c, d, goal_id, task, 1 if do == "later" else -1, d)
             elif do == "remove":
-                dayplan.unplace(c, d, goal_id, task, today)
+                dayplan.unplace(c, d, goal_id, task, d)
             else:
                 raise HTTPException(400, f"Can't {do!r}")
         except dayplan.NoRoom as e:
             note, problem = str(e), True
-        return today_page(request, c, d, note or "", problem)
+        return today_page(request, c, note or "", problem)
 
     @app.get("/reminders.json")
     def reminders():

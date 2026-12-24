@@ -20,7 +20,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function nowLine() {
     const p = plan(), line = p.querySelector(".line"), t = new Date(), m = t.getHours() * 60 + t.getMinutes();
-    line.hidden = !("today" in p.dataset) || m < +p.dataset.open || m > +p.dataset.close;
+    line.hidden = m < +p.dataset.open || m > +p.dataset.close;
     line.style.setProperty("--at", m - p.dataset.open);
   }
 
@@ -79,14 +79,9 @@ document.addEventListener("DOMContentLoaded", () => {
   document.addEventListener("click", e => {
     if (e.target.closest?.("#plan .do")) return;   // the tick box, or Start
     const at = s => e.target.closest?.("#plan " + s);
-    const thing = at(".chip, #plan .block"), tool = at("[data-do]"), day = at(".plan-days a");
+    const thing = at(".chip, #plan .block"), tool = at("[data-do]");
     if (thing) { if (!thing.matches(".done")) tap(thing); }
     else if (tool && selected) change(selected, tool.dataset.do);
-    else if (day && !e.ctrlKey && !e.metaKey) {
-      e.preventDefault();
-      const url = day.href;
-      load(url).then(ok => { if (ok) { selected = null; history.replaceState(null, "", url); } });
-    }
   });
 
   // --- dragging ---

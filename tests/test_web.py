@@ -105,12 +105,12 @@ def test_targets_and_week(client):
                                     "days": ALL})
     assert r.status_code == 200 and "Gym" in r.text
     page = client.get("/").text
-    assert "0 of 3" in page and "Plan the week" not in page
+    assert "Gym" in page and "Tomorrow" not in page
     assert 'class="block"' in slot(client, MON, 1).text
     c = db.connect()
     item = c.execute("SELECT id FROM items WHERE goal_id = 1 AND date = ?", (MON.isoformat(),)).fetchone()[0]
     assert "checked" in client.post(f"/items/{item}/done", data={}).text
-    assert "Gym 1 of 3" in client.get("/").text
+    assert "<h2>1 of 3</h2>" in client.get("/goals/1").text
 
 
 def test_goal_page_shows_its_week(client):

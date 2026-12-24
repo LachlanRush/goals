@@ -158,8 +158,6 @@ def test_goals_beside_a_sprint(client, german):   # noqa: F811
         (21, []), (22, [("German", 75)]), (23, [("German", 75)]), (24, [("German", 25)]), (25, [("German", 75)]),
         (26, [("German", 60)]), (27, [("German", 60)])]                 # where its plan has it; nothing past Sunday
     assert client.post("/week", data={"goal_id": gid, "to": "2026-12-23"}).status_code == 400
-    core.complete(c, item(c, "cards")["id"], TUE, 10)
-    assert "German 10 min" in client.get("/").text
 
 
 def test_run(client, german, now):   # noqa: F811
@@ -182,11 +180,10 @@ def test_run(client, german, now):   # noqa: F811
     (t,) = dayplan.view(c, wed, TUE)["tray"]
     assert (t["task"], t["minutes"]) == ("run", 75)
     assert dayplan.view(c, light, TUE)["tray"][0]["minutes"] == 25     # a light day: cards and news
-    slot(client, wed, gid, "place", "run", 9 * 60)
     assert item(c, "write", wed) is None                              # only made on its day
     now["d"] = wed
     client.get("/")
-    assert dayplan.view(c, wed, wed)["blocks"][0]["start"] == 540
+    assert dayplan.view(c, wed, wed)["tray"][0]["minutes"] == 75
 
 
 def test_paragraph(client, german, model):   # noqa: F811
