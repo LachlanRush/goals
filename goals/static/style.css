@@ -340,7 +340,6 @@ form.grow input[name="name"] { flex: 1; }
 .day-col h2 { margin: 0; font-size: 1rem; }
 .day-col.over { border-color: var(--accent); background: var(--soft); }
 #week .tray { min-height: 40px; }
-.times { color: var(--accent); font-weight: 600; }
 .chip.set { cursor: default; background: none; }
 .dayplan.busy { opacity: .7; }
 /* A phone: one column, one thing at a time. Tabs at the bottom, sheets for what's only sometimes needed, and room for a

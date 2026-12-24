@@ -3,7 +3,7 @@
 {% block title %}Week · Goals{% endblock %}
 {% block head %}<script src="/static/drag.js?v={{ DRAG }}" defer></script>
 <script src="/static/week.js?v={{ DRAG }}" defer></script>{% endblock %}
-{% macro token(t, fixed=False) %}<div class="chip{{ ' set' if fixed }}{{ ' done' if t.done }}" data-goal="{{ t.goal_id }}"><span class="grab"><span class="name">{{ t.title }}</span> <span class="when">{{ amount_text('minutes', t.minutes) }}</span>{% if t.times and t.times > 1 %} <span class="times">×{{ t.times }}</span>{% endif %}</span></div>{% endmacro %}
+{% macro token(t, fixed=False) %}<div class="chip{{ ' set' if fixed }}{{ ' done' if t.done }}" data-goal="{{ t.goal_id }}"><span class="grab"><span class="name">{{ t.title }}</span> <span class="when">{{ amount_text('minutes', t.minutes) }}</span>{% if t.times and t.times > 1 %} <span class="when">{{ t.times }}×</span>{% endif %}</span></div>{% endmacro %}
 {% block body %}
 <div id="week">
   <div class="tray" data-day="">{% for t in week.loose %}{{ token(t) }}{% endfor %}</div>
