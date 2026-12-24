@@ -133,7 +133,7 @@ def test_week(client, c, now):   # noqa: F811
     client.post("/tick", data={"goal_id": gid, "on": "1"})
     assert (on(), loose()) == ([17, 20], 1)
     page = client.get("/week").text
-    assert page.count('class="day-col"') == 4 and page.count('class="day-col past"') == 3 and "Monday" in page
+    assert page.count('class="day-col"') == 4 and page.count('class="day-col past"') == 3 and "Mon<" in page
 
     # forgotten on Tuesday: dragged there, it was done then
     past = lambda: [(d["date"].day, t["title"]) for d in dayplan.week(c, thu)["days"] if d["date"] < thu for t in d["things"]]

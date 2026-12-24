@@ -10,8 +10,9 @@
   <div class="week-days">
     {% for d in week.days %}
       <section class="day-col{{ ' past' if d.date < today }}" data-day="{{ d.date.isoformat() }}">
-        <h2>{{ 'Today' if d.date == today else DAY_NAMES[d.date.weekday()] }}</h2>
-        {% for t in d.things %}{{ token(t, t.fixed) }}{% endfor %}
+        {% set name = DAY_NAMES[d.date.weekday()] %}<h2>{% if d.date == today %}Today{% else %}{{ name[:3] }}<span class="rest">{{ name[3:] }}</span>{% endif %}</h2>
+        <div class="on-day">
+        {% for t in d.things %}{{ token(t, t.fixed) }}{% endfor %}</div>
       </section>
     {% endfor %}
   </div>
