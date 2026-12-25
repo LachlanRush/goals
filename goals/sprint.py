@@ -423,8 +423,9 @@ QUIZ = {   # a question's kind -> what the model writes for it
         "question": {"type": "string", "description": "At most 12 words"},
         "right": {"type": "string", "description": "The right answer, at most 10 words"},
         "wrong": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "string"},
-                  "description": "Two answers that sound likely but are clearly false by the transcript, each about "
-                                 "something different, as long as the right one"},
+                  "description": "Two answers made of other things the story really mentions, so that only someone who "
+                                 "followed it knows they're wrong; clearly false, each about something different, as long "
+                                 "as the right one"},
         "line": _LINE}, "required": ["question", "right", "wrong", "line"]},
     "short": {"type": "object", "properties": {
         "question": {"type": "string", "description": "Answerable in one short sentence, at most 12 words"},
@@ -458,7 +459,8 @@ def _question(kind: str, story: str, lang: str) -> dict:
                                           "for an A2 learner to answer while watching. Ask one concrete thing about the news itself: "
                                           "what happened, why, or what someone wants or says. Name the topic in the question "
                                           "(Warum sind die Arbeiter bei VW wütend?), and never ask what the story is about. "
-                                          "Not about numbers or names. The question mustn't give its answer away. The answer must be in the transcript.\n\n"
+                                          "Not about numbers or names. The question mustn't give its answer away. It mustn't be "
+                                          "guessable without watching. The answer must be in the transcript.\n\n"
                                           "Write everything in German, for someone who has just finished A2: only everyday "
                                           "words and words from the transcript, in the wrong answers too; no names of people "
                                           "in questions; short main clauses, at most one simple weil, dass or wenn clause; no "
