@@ -59,11 +59,11 @@
   </section>
   <section class="next">
     <h2>Now all of it, from memory</h2>
+    <p>{{ w.lines|map(attribute='en')|join(' ') }}</p>
     <form method="post" action="/items/{{ it.id }}/task/finish" class="stack" data-wait="Checking each sentence…" data-keep="write-{{ it.id }}">
       <textarea name="text" rows="9" required lang="{{ code }}" aria-label="The whole text" autocomplete="off" autocorrect="off" spellcheck="false">{{ w.draft.text if w.draft }}</textarea>
       <button class="btn primary">Check</button>
     </form>
-    <details><summary class="link">Show the English</summary><ol>{% for x in w.lines %}<li>{{ x.en }}</li>{% endfor %}</ol></details>
   </section>
   {{ side_question() }}
 
