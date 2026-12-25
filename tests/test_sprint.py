@@ -326,12 +326,12 @@ def test_spelling_is_no_mistake(monkeypatch):
     got = check.line("german", "", "nachstes jahr ziehe ich in die Statt")
     assert got["right"] and got["slips"] == ["Nächstes", "Jahr", "Stadt"]
     got = check.line("german", "", "nachstes Jahr ziehe ich in der Statt")
-    assert not got["right"] and got["hint"] == "1. Spelling: Stadt"
+    assert not got["right"] and got["hint"] == "1. Spelling: *Stadt*"
     assert got["marked"] == [{"text": "nachstes Jahr ziehe ich in der", "n": ""}, {"text": "Statt", "n": "1"}]
     said |= {"clean": "Nächstes Jahr ziehe ich in die Stadt.", "spelling": [{"mine": "Statt", "right": "Stadt"}, {"mine": "Nachstes", "right": "Nächstes"}],
              "hint": [{"words": ["der"], "text": "Akkusativ."}]}
     got = check.line("german", "", "Nachstes Jahr ziehe ich in der Statt")
-    assert got["hint"] == "1. Spelling: Nächstes\n2. Akkusativ.\n3. Spelling: Stadt"                # in the sentence's order
+    assert got["hint"] == "1. Spelling: *Nächstes*\n2. Akkusativ.\n3. Spelling: *Stadt*"                # in the sentence's order
 
 
 def test_check_compares_words():

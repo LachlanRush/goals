@@ -141,7 +141,7 @@ misspelling, even if it happens to be another {L} word (Statt for Stadt, den for
 verb form is not a misspelling. If a misspelled word also has a wrong ending, give its basic form.
 - hint: if you changed anything besides spelling, what they need to get it right on the next try: 1 to 3 separate points in plain English, \
 each one full, simple sentence of at most 20 words, the most important first. No questions, no brackets, no grammar jargon \
-beyond case names, verb and article.
+beyond case names, verb and article. Put every {L} word you mention in *asterisks*, but not the case names.
   - A wrong or missing word: give the {L} word, because they can't guess it. For a verb give the infinitive, for a noun its article.
   - Grammar: say where it goes wrong and the rule that fixes it, but leave the finished form for them to write. If a noun's \
 gender matters, give its article.
@@ -149,8 +149,8 @@ gender matters, give its article.
 missing word, the one before the gap.
   - Never mention misspelled words or what they would mean: they are shown from the spelling list.
   Example, for "Ich will mit mein Freund in das Kino treffen gestren": [{{"words": ["treffen"], "text": "To meet \
-someone is sich treffen, so a word for myself is missing."}}, {{"words": ["mein"], "text": "After mit the article is in the \
-Dativ, so mein needs an ending."}}], with spelling [{{"mine": "gestren", "right": "gestern"}}]
+someone is *sich treffen*, so a word for myself is missing."}}, {{"words": ["mein"], "text": "After *mit* the article is in the \
+Dativ, so *mein* needs an ending."}}], with spelling [{{"mine": "gestren", "right": "gestern"}}]
 - why: if you changed something, the rule behind it in one line of plain English, at most 20 words.
 Leave hint and why empty if it's right. Capitals and punctuation alone are not mistakes."""
     try:
@@ -167,7 +167,7 @@ Leave hint and why empty if it's right. Capitals and punctuation alone are not m
         got["spelling"] = [x for x in got["spelling"] if not bare(x["mine"]).startswith(bare(x["right"]))]   # ss for ß is fine
         at = [norm(w).lower() for w in mine.split()]
         first = lambda p: min((at.index(w) for w in norm(" ".join(p["words"])).lower().split() if w in at), default=len(at))
-        points = sorted(got["hint"] + [{"words": [x["mine"]], "text": f"Spelling: {x['right']}"} for x in got["spelling"]],
+        points = sorted(got["hint"] + [{"words": [x["mine"]], "text": f"Spelling: *{x['right']}*"} for x in got["spelling"]],
                         key=first)   # numbered in the sentence's order
         got |= {"hint": "\n".join(f"{n}. {p['text']}" for n, p in enumerate(points, 1)),
                 "marked": _marked(mine, [p["words"] for p in points])}
