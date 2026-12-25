@@ -167,8 +167,8 @@ Leave hint and why empty if it's right. Capitals and punctuation alone are not m
         got["spelling"] = [x for x in got["spelling"] if not bare(x["mine"]).startswith(bare(x["right"]))]   # ss for ß is fine
         at = [norm(w).lower() for w in mine.split()]
         first = lambda p: min((at.index(w) for w in norm(" ".join(p["words"])).lower().split() if w in at), default=len(at))
-        points = sorted(got["hint"], key=first) + ([{"words": [x["mine"] for x in got["spelling"]],
-                                  "text": "Spelling: " + ", ".join(x["right"] for x in got["spelling"])}] if got["spelling"] else [])
+        points = sorted(got["hint"] + [{"words": [x["mine"]], "text": f"Spelling: {x['right']}"} for x in got["spelling"]],
+                        key=first)   # numbered in the sentence's order
         got |= {"hint": "\n".join(f"{n}. {p['text']}" for n, p in enumerate(points, 1)),
                 "marked": _marked(mine, [p["words"] for p in points])}
     return got | _judge(mine, got["clean"], [x["right"] for x in got["spelling"]])
