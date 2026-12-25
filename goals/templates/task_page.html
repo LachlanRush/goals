@@ -6,7 +6,7 @@
 {{ task_head(it, name, steps) }}
 
 {% if it.state == 'todo' %}
-  <p>Write each table on paper from memory. Then open it and compare.</p>
+  <p>Copy each table onto paper. Then close it, write it again from memory and tick your mistakes.</p>
   <form method="post" action="/items/{{ it.id }}/task/done" class="stack">
     <div class="stack pages">
     {% for p in w.pages %}
@@ -15,7 +15,7 @@
         <h2>{{ p.title }}</h2>
         {% if p.ref %}<p class="muted">{{ p.ref }}</p>{% endif %}
         <details>
-          <summary class="label">I've written it</summary>
+          <summary class="label">Show the table</summary>
           <div class="against">
           {% if p.image %}<a href="/book/{{ p.image }}"><img class="book" src="/book/{{ p.image }}" alt="{{ p.ref }}" loading="lazy"></a>{% endif %}
             <div class="stack">
