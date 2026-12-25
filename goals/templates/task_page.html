@@ -6,6 +6,7 @@
 {{ task_head(it, name, steps) }}
 
 {% if it.state == 'todo' %}
+  <p>Write each table on paper from memory, with one example sentence. Then open it and compare.</p>
   <form method="post" action="/items/{{ it.id }}/task/done" class="stack">
     <div class="stack pages">
     {% for p in w.pages %}
@@ -19,7 +20,7 @@
           {% if p.image %}<a href="/book/{{ p.image }}"><img class="book" src="/book/{{ p.image }}" alt="{{ p.ref }}" loading="lazy"></a>{% endif %}
             <div class="stack">
           {% if p.parts %}
-            <h3>What was wrong?</h3>
+            <h3>Tick what you got wrong</h3>
             {% for part in p.parts %}
               <label class="check"><input type="checkbox" name="missed" value="{{ n }}:{{ loop.index0 }}"> <span>{{ part }}</span></label>
             {% endfor %}
