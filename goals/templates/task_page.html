@@ -6,7 +6,7 @@
 {{ task_head(it, name, steps) }}
 
 {% if it.state == 'todo' %}
-  <p>Write each table on paper from memory, with one example sentence. Then open it and compare.</p>
+  <p>Write each table on paper from memory. Then open it and compare.</p>
   <form method="post" action="/items/{{ it.id }}/task/done" class="stack">
     <div class="stack pages">
     {% for p in w.pages %}
