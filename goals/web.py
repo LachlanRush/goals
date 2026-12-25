@@ -265,12 +265,8 @@ def create_app() -> FastAPI:
                 sprint.finish_page(c, it, [str(x) for x in form.getlist("missed")], d)
                 n = sprint.after(sprint.run(c, it["goal_id"], d), item_id)
                 return back(f"/items/{n['id']}" if n else "/")
-            elif step == ("write", None, "start"):
-                sprint.start_writing(c, it, text)
             elif step == ("write", "lines", "answer") and text and str(form.get("i")) == str(w["i"]):
                 sprint.answer_line(c, it, text)
-            elif step == ("write", "lines", "show") and str(form.get("i")) == str(w["i"]):
-                sprint.show_line(c, it)
             elif it["task"] == "write" and w.get("step") in ("lines", "memory") and action == "ask" and text:
                 sprint.ask(c, it, text)
             elif step == ("write", "memory", "finish") and text:

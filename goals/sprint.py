@@ -83,8 +83,10 @@ def save(c: sqlite3.Connection, goal_id: int, today: date, **cols) -> None:
     c.execute(f"UPDATE sprints SET {', '.join(k + ' = ?' for k in cols)} WHERE goal_id = ?", (*cols.values(), goal_id))
     for it in c.execute("SELECT * FROM items WHERE goal_id = ? AND date = ? AND task IS NOT NULL AND state = 'todo'",
                         (goal_id, today.isoformat())).fetchall():
-        step = work(it).get("step")
-        if not step or step == "watch" and not get(c, goal_id)["news"]:   # a prepared quiz is kept while there's news
+        w = work(it)
+        step = w.get("step")
+        fresh = step == "lines" and not w["i"] and not w["lines"][0]["tries"]   # got ready, nothing written yet
+        if not step or fresh or step == "watch" and not get(c, goal_id)["news"]:   # a quiz is kept while there's news
             c.execute("DELETE FROM items WHERE id = ?", (it["id"],))
 
 
@@ -267,9 +269,22 @@ ENGLISH = {"type": "object", "properties": {"lines": {"type": "array", "items": 
            "required": ["lines"]}
 
 
-def start_writing(c: sqlite3.Connection, it: sqlite3.Row, idea: str) -> None:
-    """The English lines: from what the learner wants to say, needing the day's grammar; or an old text's."""
+HARD = re.compile(r"\b(could|would|should|might|must)(n't| not)? have \w+|\b(was|were) \w+(ed|made|built|written|given) "
+                  r"(by|in|until|from|at|on)\b|[äöüß]", re.I)
+
+
+def _hard(text: dict) -> int:
+    """How many English lines need grammar above A2 (hätte gemacht, wurde gemacht) or have German in them."""
+    return sum(1 for x in text["lines"] if HARD.search(x))
+
+
+def prepare_writing(c: sqlite3.Connection, item_id: int, today: date) -> None:
+    """In the background, as soon as the day starts: the English lines, on an everyday topic that needs the day's
+    grammar; or an old text's."""
+    it = core.item(c, item_id)
     S, w = get(c, it["goal_id"]), work(it)
+    if w.get("step"):
+        return
     L = S["language"].capitalize()
     if w.get("text"):
         t = c.execute("SELECT * FROM sprint_texts WHERE id = ?", (w["text"],)).fetchone()
@@ -285,26 +300,44 @@ def start_writing(c: sqlite3.Connection, it: sqlite3.Row, idea: str) -> None:
             lines = [x | {"en": en} for x, en in zip(lines, got)]
             c.execute("UPDATE sprint_texts SET lines = ? WHERE id = ?",
                       (json.dumps(lines, ensure_ascii=False), t["id"]))
-        c.execute("UPDATE sprint_texts SET used = ? WHERE id = ?", (it["date"], t["id"]))
         title, english = "An old text", [x["en"] for x in lines]
     else:
         g = group(S, it["topic"])
-        weak = [x["text"] for x in core.weak_points(c, it["goal_id"])[:4]]
-        got = llm.json_answer([
+        weak = [x["text"] for x in core.weak_points(c, it["goal_id"])]
+        weak = random.sample(weak, min(4, len(weak)))   # so the older ones come round too
+        before = [t for r in c.execute("SELECT * FROM items WHERE goal_id = ? AND task = 'write' ORDER BY id DESC LIMIT 10",
+                                       (it["goal_id"],)) if (t := work(r).get("title"))]
+        ask = [
             {"role": "system", "content":
                 f"You plan a short text that an A2 {L} learner will write in {L}, one sentence at a time. Write it in "
-                "English, 5 to 7 sentences that follow on from each other: a message, a story, an opinion, whatever "
-                "suits their idea. Keep what they want to say and add only small details. Plain English, at most 12 "
-                f"words a sentence, everyday A2 words, and nothing that needs grammar above A2. Most sentences must "
+                "English, 5 to 7 sentences that follow on from each other: a message, a story or an opinion on one topic "
+                f"from everyday life. No {L} in it. Plain English, at most 12 "
+                f"words a sentence, everyday A2 words, and nothing that needs grammar above A2 (never 'could have' or "
+                f"'would have'; passive only in the present, like 'is made'). Most sentences must "
                 f"need this grammar in {L}, in different forms: {g['use'] or g['name']}. Don't mention the grammar."
                 + (f" Where it fits, also use: {'; '.join(weak)}." if weak else "")},
-            {"role": "user", "content": idea.strip() or
-                f"Pick a topic from everyday life for me. Idea number {random.randint(1, 500)}."}],
-            LINES, think=False, max_tokens=800, presence_penalty=0.0)
+            {"role": "user", "content": f"Pick a topic for me. Idea number {random.randint(1, 500)}."
+                + (f" Something different from: {'; '.join(before)}." if before else "")}]
+        tries = []
+        for _ in range(3):   # the model slips into harder grammar all the same: the first text without any, or the easiest
+            tries.append(llm.json_answer(ask, LINES, think=False, max_tokens=800, presence_penalty=0.0))
+            if not _hard(tries[-1]):
+                break
+        got = min(tries, key=_hard)
         title, english = got["title"], [x.strip() for x in got["lines"] if x.strip()]
+        easy = [x for x in english if not HARD.search(x)]
+        english = easy if len(easy) >= 4 else english
     w |= {"step": "lines", "title": title, "i": 0, "lines": [{"en": en, "tries": []} for en in english]}
-    _said(c, it["id"], "assistant", f"We're writing: {title}. In {L}: {english[0]}")
     put(c, it["id"], w)
+
+
+def _begun(c: sqlite3.Connection, it: sqlite3.Row, w: dict) -> None:
+    """With the first try, not when it's got ready: the session starts, and an old text counts as used."""
+    if w["i"] or w["lines"][0]["tries"]:
+        return
+    _said(c, it["id"], "assistant", f"We're writing: {w['title']}. The first sentence: {w['lines'][0]['en']}")
+    if w.get("text"):
+        c.execute("UPDATE sprint_texts SET used = ? WHERE id = ?", (it["date"], w["text"]))
 
 
 def _next_line(c: sqlite3.Connection, it: sqlite3.Row, w: dict, said: str) -> None:
@@ -322,6 +355,7 @@ def answer_line(c: sqlite3.Connection, it: sqlite3.Row, mine: str) -> None:
     line = w["lines"][w["i"]]
     mine = " ".join(mine.split())
     got = check.line(lang, line["en"], mine)
+    _begun(c, it, w)
     _said(c, it["id"], "user", mine)
     if got["right"]:
         line |= {"de": got["clean"], "right": True, "slips": check.slips(mine, got["clean"])}
@@ -332,21 +366,6 @@ def answer_line(c: sqlite3.Connection, it: sqlite3.Row, mine: str) -> None:
     else:
         _said(c, it["id"], "assistant", got["hint"])
         line["tries"].append({"mine": mine} | got)
-    put(c, it["id"], w)
-
-
-def show_line(c: sqlite3.Connection, it: sqlite3.Row) -> None:
-    """The learner asked for the answer."""
-    w, lang = work(it), get(c, it["goal_id"])["language"]
-    line = w["lines"][w["i"]]
-    if line["tries"]:
-        line |= {"de": line["tries"][-1]["clean"], "why": line["tries"][-1]["why"]}
-    else:
-        line["de"] = llm.answer([{"role": "system", "content": f"Translate into simple A2 {lang.capitalize()}. Only the "
-                                                               "sentence."},
-                                 {"role": "user", "content": line["en"]}], max_tokens=80, **check.EXACT).split("\n")[0].strip(' "„“”')
-    line["right"] = False
-    _next_line(c, it, w, f"The learner asked for the answer: {line['de']}")
     put(c, it["id"], w)
 
 

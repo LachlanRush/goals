@@ -94,6 +94,10 @@ def pending(c: sqlite3.Connection) -> list[tuple[str, Callable, tuple]]:
         w = sprint.work(it)
         if not w.get("quiz") and not w.get("none"):
             out.append((f"item:{it['id']}", sprint.prepare_news, (it["id"],)))
+    for it in c.execute("SELECT * FROM items WHERE task = 'write' AND state = 'todo' AND date = ?",
+                        (today.isoformat(),)).fetchall():
+        if not sprint.work(it).get("step"):
+            out.append((f"item:{it['id']}", sprint.prepare_writing, (it["id"],)))
     return out
 
 
@@ -120,18 +124,18 @@ def kick(c: sqlite3.Connection) -> None:
 
 
 def tick(c: sqlite3.Connection, retry: bool = False) -> None:
-    """Make today's list and start its work without anyone opening the app, so the day's news quiz is ready.
-    `retry`: look again for news that failed (the network, the model) or had no new episode."""
+    """Make today's list and start its work without anyone opening the app, so the day's news quiz and
+    paragraph are ready. `retry`: try again what failed (the network, the model), and news that had no new episode."""
     from . import core, sprint
     today = D.today()
     core.day(c, today)
     if retry:
-        for it in c.execute("SELECT * FROM items WHERE task = 'news' AND state = 'todo' AND date = ?",
+        for it in c.execute("SELECT * FROM items WHERE task IN ('news', 'write') AND state = 'todo' AND date = ?",
                             (today.isoformat(),)).fetchall():
             key = f"item:{it['id']}"
             if not busy(key) and (error(c, key) or sprint.work(it).get("none")):
                 clear(c, key)
-                start(key, sprint.prepare_news, it["id"])
+                start(key, sprint.prepare_news if it["task"] == "news" else sprint.prepare_writing, it["id"])
     kick(c)
 
 

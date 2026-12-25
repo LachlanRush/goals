@@ -109,8 +109,8 @@ out each day from it and what's been done:
 - A day is one run: Today has it once, and its tasks follow each other (`/run/{goal}` opens the next). Any step opens from the bar at the top.
 - A missed day isn't carried over; the days left are planned again. If they run out, groups get fewer days and
   the last ones drop off. Spare days before the test mix all the groups. Light days have only the short daily tasks.
-- **Tables**: write a grammar table on paper from memory, check it against the page's picture, tick what was wrong. Then straight on to the next step.
-- **Paragraph** (languages): English lines one at a time, made to need the day's grammar. A mistake gets a hint, a
+- **Tables**: copy a grammar table from the page's picture, close it, write it again from memory, tick the mistakes. Then straight on to the next step.
+- **Paragraph** (languages): English lines one at a time, on a topic the app picks, made to need the day's grammar and ready when the day starts. A mistake gets a hint (the words they need, and the rule to use), a
   second one the answer with a one-line reason. Then the whole text again from memory. About once a week an old corrected text comes back instead.
 - **News** (weekdays): the newest Tagesschau in Einfacher Sprache not done yet (it comes out in the evening, so
   usually the day before's), ready with its questions when the day starts at 04:00 (`jobs.run_daily`). The video

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% from "_macros.html" import task_head, task_done, task_error, checked %}
+{% from "_macros.html" import task_head, task_done, task_error, checked, job_status %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
-{% block head %}<script src="/static/task.js" defer></script>{% endblock %}
+{% block head %}<script src="/static/task.js" defer></script>{% if job.busy and it.state == 'todo' and not w.step %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
 {% block page %}focus{% endblock %}
 {% block body %}
 {% set L = S.language|capitalize %}
@@ -17,17 +17,8 @@
 {% endmacro %}
 
 {% if it.state == 'todo' and not w.step %}
-  <section class="next">
-    {% if w.text %}
-      <h2>One of your old texts</h2>
-      <form method="post" action="/items/{{ it.id }}/task/start" data-wait="Getting it ready…"><button class="btn primary">Start</button></form>
-    {% else %}
-      <h2>What do you want to write about?</h2>
-      <form method="post" action="/items/{{ it.id }}/task/start" class="stack" data-wait="Planning your text…">
-        <textarea name="text" rows="4" aria-label="Your idea" placeholder="Leave it empty for a topic">{{ w.draft.text if w.draft }}</textarea>
-        <button class="btn primary">Start</button>
-      </form>
-    {% endif %}
+  <section class="next quiet">
+    {{ job_status(job, 'Writing the sentences…', '/items/%d' % it.id) }}
   </section>
 
 {% elif it.state == 'todo' and w.step == 'lines' %}
@@ -38,7 +29,7 @@
     {% set last = w.lines[w.i - 1] %}
     <section>
       <p class="{{ 'ok' if last.right else 'fixed' }}">{{ last.de }}</p>
-      {% if last.slips %}<p class="small muted">Capitals: {{ last.slips|join(', ') }}</p>{% endif %}
+      {% if last.slips %}<p class="small muted">Spelling: {{ last.slips|join(', ') }}</p>{% endif %}
       {% if last.why %}<p class="small muted">{{ last.why }}</p>{% endif %}
     </section>
   {% endif %}
@@ -52,7 +43,6 @@
     </form>
     <div class="actions">
       <button class="btn primary" form="answer">Check</button>
-      <form method="post" action="/items/{{ it.id }}/task/show" class="inline" data-wait="…"><input type="hidden" name="i" value="{{ w.i }}"><button class="link">Show the answer</button></form>
     </div>
   </section>
 </div>

@@ -29,21 +29,24 @@ def norm(s: str) -> str:
 
 
 def same(a: str, b: str) -> bool:
-    """Right, going by the words. Capitals are only a slip (see `slips`), and ss for ß is fine."""
+    """Right, going by the words. Capitals, umlauts and ss for ß are only spelling (see `slips`), unless the umlaut makes
+    another verb form: hatte/hätte."""
     return _plain(a) == _plain(b)
 
 
 def _plain(s: str, umlauts: bool = True) -> str:
+    """`umlauts`: keep the ones that make another verb form."""
     s = norm(s).lower().replace("ß", "ss")
-    return s if umlauts else s.translate(str.maketrans("äöü", "aou"))
+    return " ".join(w if umlauts and re.match("hätt|würd|könnt|müsst", w) else w.translate(str.maketrans("äöü", "aou"))
+                    for w in s.split())
 
 
 def slips(mine: str, clean: str) -> list[str]:
-    """Words right except for their capitals (nouns, mostly). The first word is let off."""
+    """Words right except for their spelling: capitals (the first word is let off), umlauts, ß."""
     a, b = norm(mine).split(), norm(clean).split()
     if len(a) != len(b):
         return []
-    return [y for i, (x, y) in enumerate(zip(a, b)) if i and x != y and x.lower() == y.lower()]
+    return [y for i, (x, y) in enumerate(zip(a, b)) if same(x, y) and (x != y if i else x.lower() != y.lower())]
 
 
 def sentences(text: str) -> list[str]:
@@ -112,7 +115,8 @@ def reason(language: str, mine: str, clean: str) -> str:
                        {"role": "user", "content": f"Learner: {mine}\nCorrect: {clean}"}], max_tokens=70, **EXACT)
 
 
-LINE = {"type": "object", "properties": {k: {"type": "string"} for k in ("clean", "hint", "why")},
+LINE = {"type": "object", "properties": {"clean": {"type": "string"}, "hint": {"type": "array", "items": {"type": "string"}},
+                                         "why": {"type": "string"}},
         "required": ["clean", "hint", "why"]}
 
 
@@ -124,9 +128,16 @@ def line(language: str, english: str, mine: str) -> dict:
 - clean: their sentence, correct and saying what the English says. Change only what is wrong: wrong words, word order, \
 case, endings, verb forms, spelling. Keep other wordings that work, informal ones too, and don't be strict about nuances. \
 If it's right, repeat it unchanged.
-- hint: if you changed something, help them fix it themselves, in plain English, at most 25 words. Quote the wrong words \
-and ask a question that leads to the rule, or name each spot if there are several. For a wrong word, say what it means. \
-Never write the right word or form.
+- hint: if you changed something, what they need to get it right on the next try: 1 to 3 separate points in plain English, \
+each one full, simple sentence of at most 20 words, the most important first. No questions, no brackets, no grammar jargon \
+beyond case names, verb and article.
+  - A wrong or missing word: give the {L} word, because they can't guess it. For a verb give the infinitive, for a noun its article.
+  - Grammar: say where it goes wrong and the rule that fixes it, but leave the finished form for them to write. If a noun's \
+gender matters, give its article.
+  - Misspelled words: put them all in one last point, spelled right, but not words whose ending is wrong too. A missing \
+umlaut is only a misspelling.
+  Example, for "Ich will mit mein Freund in das Kino treffen gestren": ["To meet someone is sich treffen, and it needs no \
+place with das.", "After mit the article is in the Dativ, so mein needs an ending.", "Spelling: gestern."]
 - why: if you changed something, the rule behind it in one line of plain English, at most 20 words.
 Leave hint and why empty if it's right. Capitals and punctuation alone are not mistakes."""
     try:
@@ -138,6 +149,8 @@ Leave hint and why empty if it's right. Capitals and punctuation alone are not m
         got = {"clean": clean, "hint": "", "why": ""}
         if not same(mine, clean):
             got |= {"hint": hint(language, mine, clean, english, again=False), "why": reason(language, mine, clean)}
+    if isinstance(got["hint"], list):
+        got["hint"] = "\n".join(f"- {x}" for x in got["hint"])
     return got | {"right": same(mine, got["clean"])}
 
 

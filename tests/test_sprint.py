@@ -68,7 +68,7 @@ def model(monkeypatch):
         if calls["down"]:
             raise claude.Failed("no usage left")
         mine = prompt.split("Learner: ")[1]
-        return {"clean": RIGHT.get(check.norm(mine).lower(), mine), "hint": "What comes after trotzdem?", "why": "Verb second."}
+        return {"clean": RIGHT.get(check.norm(mine).lower(), mine), "hint": ["What comes after trotzdem?"], "why": "Verb second."}
 
     monkeypatch.setattr(llm, "answer", answer)
     monkeypatch.setattr(llm, "json_answer", json_answer)
@@ -192,10 +192,9 @@ def test_paragraph(client, german, model):   # noqa: F811
     client.get("/")
     i = item(c, "write")["id"]
     say = lambda action, **data: html.unescape(client.post(f"/items/{i}/task/{action}", data=data).text)
-    assert "What do you want to write about?" in client.get(f"/items/{i}").text
-    page = say("start", text="my walk")
+    page = html.unescape(client.get(f"/items/{i}").text)                                       # ready, nothing to choose
     assert "1 of 3" in page and "It's raining." in page and "I'm going anyway." not in page   # one at a time
-    assert "adjective endings" in model["prompts"][-1]
+    assert any("adjective endings" in p for p in model["prompts"])
     page = say("answer", i="0", text="es regnet")
     assert "2 of 3" in page and "Es regnet" not in page.split("I'm going anyway.")[1]
     page = say("answer", i="1", text="Trotzdem ich gehe.")
@@ -219,15 +218,15 @@ def test_paragraph(client, german, model):   # noqa: F811
     assert c.execute("SELECT source FROM sprint_texts").fetchone()[0] == "session"
 
 
-def test_answer_on_request_and_old_text(client, german):   # noqa: F811
+def test_old_text(client, german):   # noqa: F811
     c, gid = german
     client.post(f"/goals/{gid}/texts", data={"text": "Es regnet. Ich bleibe zu Hause."})
     assert "Es regnet." in client.get(f"/goals/{gid}").text
     client.get("/")
     i = item(c, "write")["id"]
-    assert "One of your old texts" in client.get(f"/items/{i}").text
-    assert "EN Es regnet." in client.post(f"/items/{i}/task/start").text
-    assert "2 of 2" in client.post(f"/items/{i}/task/show", data={"i": "0"}).text
+    assert "EN Es regnet." in client.get(f"/items/{i}").text
+    assert sprint._due_text(c, gid, TUE)                                # not used up until it's written
+    assert "2 of 2" in client.post(f"/items/{i}/task/answer", data={"i": "0", "text": "Es regnet."}).text
     assert sprint._due_text(c, gid, TUE + timedelta(days=1)) is None    # once a week
 
 
@@ -325,6 +324,8 @@ def test_check_compares_words():
     assert check.same("eine grosse Party", "eine große Party") and not check.same("ich hatte", "ich hätte")
     assert check.reason("german", "Wir hatten gern Kuchen.", "Wir hätten gern Kuchen.") == "Umlaut: hätten"
     assert check.slips("ich habe einen hund", "Ich habe einen Hund.") == ["Hund"]
+    assert check.same("Nachstes Jahr ist er alter", "Nächstes Jahr ist er älter")                # an umlaut is only spelling
+    assert check.slips("Nachstes Jahr ist er alter", "Nächstes Jahr ist er älter.") == ["Nächstes", "älter"]
     assert check.sentences("Hallo Tom! Wie geht's?\nBis bald") == ["Hallo Tom!", "Wie geht's?", "Bis bald"]
 
 
