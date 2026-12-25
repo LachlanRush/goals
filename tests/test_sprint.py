@@ -68,7 +68,7 @@ def model(monkeypatch):
         if calls["down"]:
             raise claude.Failed("no usage left")
         mine = prompt.split("Learner: ")[1]
-        return {"clean": RIGHT.get(check.norm(mine).lower(), mine), "spelling": [], "hint": ["What comes after trotzdem?"], "why": "Verb second."}
+        return {"clean": RIGHT.get(check.norm(mine).lower(), mine), "spelling": [], "hint": [{"words": ["ich"], "text": "What comes after trotzdem?"}], "why": "Verb second."}
 
     monkeypatch.setattr(llm, "answer", answer)
     monkeypatch.setattr(llm, "json_answer", json_answer)
@@ -199,6 +199,7 @@ def test_paragraph(client, german, model):   # noqa: F811
     assert "2 of 3" in page and "Es regnet" not in page.split("I'm going anyway.")[1]
     page = say("answer", i="1", text="Trotzdem ich gehe.")
     assert "What comes after trotzdem?" in page and "Trotzdem gehe ich" not in page           # a hint, not the answer
+    assert "Trotzdem <mark>ich<sup>1</sup></mark> gehe." in page                               # numbered like the hint's points
     say("answer", i="0", text="an old form sent again")
     page = say("ask", text="What does trotzdem mean?")
     assert "2 of 3" in page and "Although, or anyway." in page
@@ -320,12 +321,13 @@ def test_a_line_without_claude_is_checked_locally(model, monkeypatch):
 
 
 def test_spelling_is_no_mistake(monkeypatch):
-    said = {"clean": "Nächstes Jahr ziehe ich in die Stadt.", "spelling": ["Stadt"], "hint": [], "why": ""}
+    said = {"clean": "Nächstes Jahr ziehe ich in die Stadt.", "spelling": [{"mine": "Statt", "right": "Stadt"}], "hint": [], "why": ""}
     monkeypatch.setattr(claude, "run", lambda *a, **k: (dict(said), "sid"))
     got = check.line("german", "", "nachstes jahr ziehe ich in die Statt")
     assert got["right"] and got["slips"] == ["Nächstes", "Jahr", "Stadt"]
     got = check.line("german", "", "nachstes Jahr ziehe ich in der Statt")
-    assert not got["right"] and got["hint"] == "- Spelling: Stadt"
+    assert not got["right"] and got["hint"] == "1. Spelling: Stadt"
+    assert got["marked"] == [{"text": "nachstes Jahr ziehe ich in der", "n": ""}, {"text": "Statt", "n": "1"}]
 
 
 def test_check_compares_words():

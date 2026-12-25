@@ -36,7 +36,13 @@
   <section class="next">
     <p class="label">{{ w.i + 1 }} of {{ w.lines|length }}</p>
     <h2>{{ line.en }}</h2>
-    {% if line.tries %}<div class="md note">{{ line.tries[-1].hint }}</div>{% endif %}
+    {% if line.tries %}
+    {% set t = line.tries[-1] %}
+    <div class="note">
+      {% if t.marked %}<p class="marked">{% for x in t.marked %}{% if x.n %}<mark>{{ x.text }}<sup>{{ x.n }}</sup></mark>{% else %}{{ x.text }}{% endif %} {% endfor %}</p>{% endif %}
+      <div class="md">{{ t.hint }}</div>
+    </div>
+    {% endif %}
     <form method="post" action="/items/{{ it.id }}/task/answer" id="answer" class="stack" data-wait="Checking…">
       <input type="hidden" name="i" value="{{ w.i }}">
       <textarea name="text" rows="3" lang="{{ code }}" aria-label="In {{ L }}" placeholder="In {{ L }}" autofocus autocomplete="off" autocorrect="off" spellcheck="false">{{ w.draft.text if w.draft else line.tries[-1].mine if line.tries }}</textarea>

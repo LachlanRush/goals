@@ -8,6 +8,7 @@ Tested on 100 sentences plus unseen sets, 2026-12-22. What the model tends to ge
 from __future__ import annotations
 
 import difflib
+import itertools
 import json
 import re
 
@@ -116,20 +117,26 @@ def reason(language: str, mine: str, clean: str) -> str:
                        {"role": "user", "content": f"Learner: {mine}\nCorrect: {clean}"}], max_tokens=70, **EXACT)
 
 
-LINE = {"type": "object", "properties": {"clean": {"type": "string"}, "spelling": {"type": "array", "items": {"type": "string"}},
-                                         "hint": {"type": "array", "items": {"type": "string"}}, "why": {"type": "string"}},
+LINE = {"type": "object", "properties": {
+    "clean": {"type": "string"},
+    "spelling": {"type": "array", "items": {"type": "object", "properties": {
+        "mine": {"type": "string"}, "right": {"type": "string"}}, "required": ["mine", "right"]}},
+    "hint": {"type": "array", "items": {"type": "object", "properties": {
+        "words": {"type": "array", "items": {"type": "string"}}, "text": {"type": "string"}}, "required": ["words", "text"]}},
+    "why": {"type": "string"}},
         "required": ["clean", "spelling", "hint", "why"]}
 
 
 def line(language: str, english: str, mine: str) -> dict:
-    """One try at an English line: {clean, right, hint, why}. By Claude; `fix`, `hint` and `reason` above if it can't."""
+    """One try at an English line: {clean, right, slips, hint, marked, why}. The hint's points are numbered, and `marked` has
+    the try with those numbers on the words they're about (`_marked`). By Claude; `fix`, `hint` and `reason` above if it can't."""
     L = language.capitalize()
     system = f"""An A2 {L} learner is writing an English sentence in {L}. Check their try.
 
 - clean: their sentence, correct and saying what the English says. Change only what is wrong: wrong words, word order, \
 case, endings, verb forms, spelling. Keep other wordings that work, informal ones too, and don't be strict about nuances. \
 If it's right, repeat it unchanged.
-- spelling: the words they know but misspelled, spelled right. If a word looks or sounds like the one they need, it's a \
+- spelling: the words they know but misspelled: mine as they wrote it, and right. If a word looks or sounds like the one they need, it's a \
 misspelling, even if it happens to be another {L} word (Statt for Stadt, den for denn). A wrong ending, case, article or \
 verb form is not a misspelling. If a misspelled word also has a wrong ending, give its basic form.
 - hint: if you changed anything besides spelling, what they need to get it right on the next try: 1 to 3 separate points in plain English, \
@@ -138,9 +145,12 @@ beyond case names, verb and article.
   - A wrong or missing word: give the {L} word, because they can't guess it. For a verb give the infinitive, for a noun its article.
   - Grammar: say where it goes wrong and the rule that fixes it, but leave the finished form for them to write. If a noun's \
 gender matters, give its article.
+  - words: the words of theirs that point is about, copied exactly, each on its own: every one that's wrong and no others. For a \
+missing word, the one before the gap.
   - Never mention misspelled words or what they would mean: they are shown from the spelling list.
-  Example, for "Ich will mit mein Freund in das Kino treffen gestren": ["To meet someone is sich treffen, and it needs no \
-place with das.", "After mit the article is in the Dativ, so mein needs an ending."], with spelling ["gestern"]
+  Example, for "Ich will mit mein Freund in das Kino treffen gestren": [{{"words": ["treffen"], "text": "To meet \
+someone is sich treffen, so a word for myself is missing."}}, {{"words": ["mein"], "text": "After mit the article is in the \
+Dativ, so mein needs an ending."}}], with spelling [{{"mine": "gestren", "right": "gestern"}}]
 - why: if you changed something, the rule behind it in one line of plain English, at most 20 words.
 Leave hint and why empty if it's right. Capitals and punctuation alone are not mistakes."""
     try:
@@ -149,13 +159,33 @@ Leave hint and why empty if it's right. Capitals and punctuation alone are not m
             raise claude.Failed("no answer")
     except (claude.Failed, OSError):
         clean = fix(language, mine, english)
-        got = {"clean": clean, "hint": "", "why": ""}
+        got = {"clean": clean, "spelling": [], "hint": "", "why": ""}
         if not same(mine, clean):
             got |= {"hint": hint(language, mine, clean, english, again=False), "why": reason(language, mine, clean)}
     if isinstance(got["hint"], list):
-        got["hint"] = "\n".join(f"- {x}" for x in got["hint"] + (
-            ["Spelling: " + ", ".join(got["spelling"])] if got["spelling"] else []))
-    return got | _judge(mine, got["clean"], got.get("spelling", []))
+        bare = lambda s: norm(s).lower().replace("ß", "ss")
+        got["spelling"] = [x for x in got["spelling"] if not bare(x["mine"]).startswith(bare(x["right"]))]   # ss for ß is fine
+        at = [norm(w).lower() for w in mine.split()]
+        first = lambda p: min((at.index(w) for w in norm(" ".join(p["words"])).lower().split() if w in at), default=len(at))
+        points = sorted(got["hint"], key=first) + ([{"words": [x["mine"] for x in got["spelling"]],
+                                  "text": "Spelling: " + ", ".join(x["right"] for x in got["spelling"])}] if got["spelling"] else [])
+        got |= {"hint": "\n".join(f"{n}. {p['text']}" for n, p in enumerate(points, 1)),
+                "marked": _marked(mine, [p["words"] for p in points])}
+    return got | _judge(mine, got["clean"], [x["right"] for x in got["spelling"]])
+
+
+def _marked(mine: str, points: list[list[str]]) -> list[dict]:
+    """The sentence in pieces, [{text, n}]: n the numbers of the points a piece is about ("1", "1, 2"), "" for the rest."""
+    words = mine.split()
+    plain = [norm(w).lower() for w in words]
+    ns = [[] for _ in words]
+    for n, about in enumerate(points, 1):
+        for w in norm(" ".join(about)).lower().split():
+            i = next((i for i, x in enumerate(plain) if x == w and n not in ns[i]), None)
+            if i is not None:
+                ns[i].append(n)
+    return [{"text": " ".join(w for w, _ in run), "n": ", ".join(map(str, k))}
+            for k, run in itertools.groupby(zip(words, ns), key=lambda x: x[1])]
 
 
 ASKED = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}
