@@ -29,7 +29,7 @@ def norm(s: str) -> str:
 
 
 def same(a: str, b: str) -> bool:
-    """Right, going by the words. Capitals, umlauts and ss for ß are only spelling (see `slips`), unless the umlaut makes
+    """Right, going by the words. Capitals, umlauts and ss for ß are only spelling (shown, but not marked wrong), unless the umlaut makes
     another verb form: hatte/hätte."""
     return _plain(a) == _plain(b)
 
@@ -41,12 +41,13 @@ def _plain(s: str, umlauts: bool = True) -> str:
                     for w in s.split())
 
 
-def slips(mine: str, clean: str) -> list[str]:
-    """Words right except for their spelling: capitals (the first word is let off), umlauts, ß."""
+def _judge(mine: str, clean: str, spelling: list[str]) -> dict:
+    """{right, slips}: right if nothing but spelling is off, and then the words that were misspelled."""
+    known = {x.lower() for x in spelling}
     a, b = norm(mine).split(), norm(clean).split()
-    if len(a) != len(b):
-        return []
-    return [y for i, (x, y) in enumerate(zip(a, b)) if same(x, y) and (x != y if i else x.lower() != y.lower())]
+    right = same(mine, clean) or len(a) == len(b) and all(same(x, y) or y.lower() in known for x, y in zip(a, b))
+    return {"right": right, "slips": [y for i, (x, y) in enumerate(zip(a, b)) if (x != y if i else x.lower() != y.lower())]
+            if right and len(a) == len(b) else []}
 
 
 def sentences(text: str) -> list[str]:
@@ -115,9 +116,9 @@ def reason(language: str, mine: str, clean: str) -> str:
                        {"role": "user", "content": f"Learner: {mine}\nCorrect: {clean}"}], max_tokens=70, **EXACT)
 
 
-LINE = {"type": "object", "properties": {"clean": {"type": "string"}, "hint": {"type": "array", "items": {"type": "string"}},
-                                         "why": {"type": "string"}},
-        "required": ["clean", "hint", "why"]}
+LINE = {"type": "object", "properties": {"clean": {"type": "string"}, "spelling": {"type": "array", "items": {"type": "string"}},
+                                         "hint": {"type": "array", "items": {"type": "string"}}, "why": {"type": "string"}},
+        "required": ["clean", "spelling", "hint", "why"]}
 
 
 def line(language: str, english: str, mine: str) -> dict:
@@ -128,16 +129,18 @@ def line(language: str, english: str, mine: str) -> dict:
 - clean: their sentence, correct and saying what the English says. Change only what is wrong: wrong words, word order, \
 case, endings, verb forms, spelling. Keep other wordings that work, informal ones too, and don't be strict about nuances. \
 If it's right, repeat it unchanged.
-- hint: if you changed something, what they need to get it right on the next try: 1 to 3 separate points in plain English, \
+- spelling: the words they know but misspelled, spelled right. If a word looks or sounds like the one they need, it's a \
+misspelling, even if it happens to be another {L} word (Statt for Stadt, den for denn). A wrong ending, case, article or \
+verb form is not a misspelling. If a misspelled word also has a wrong ending, give its basic form.
+- hint: if you changed anything besides spelling, what they need to get it right on the next try: 1 to 3 separate points in plain English, \
 each one full, simple sentence of at most 20 words, the most important first. No questions, no brackets, no grammar jargon \
 beyond case names, verb and article.
   - A wrong or missing word: give the {L} word, because they can't guess it. For a verb give the infinitive, for a noun its article.
   - Grammar: say where it goes wrong and the rule that fixes it, but leave the finished form for them to write. If a noun's \
 gender matters, give its article.
-  - Misspelled words: put them all in one last point, spelled right, but not words whose ending is wrong too. A missing \
-umlaut is only a misspelling.
+  - Never mention misspelled words or what they would mean: they are shown from the spelling list.
   Example, for "Ich will mit mein Freund in das Kino treffen gestren": ["To meet someone is sich treffen, and it needs no \
-place with das.", "After mit the article is in the Dativ, so mein needs an ending.", "Spelling: gestern."]
+place with das.", "After mit the article is in the Dativ, so mein needs an ending."], with spelling ["gestern"]
 - why: if you changed something, the rule behind it in one line of plain English, at most 20 words.
 Leave hint and why empty if it's right. Capitals and punctuation alone are not mistakes."""
     try:
@@ -150,8 +153,9 @@ Leave hint and why empty if it's right. Capitals and punctuation alone are not m
         if not same(mine, clean):
             got |= {"hint": hint(language, mine, clean, english, again=False), "why": reason(language, mine, clean)}
     if isinstance(got["hint"], list):
-        got["hint"] = "\n".join(f"- {x}" for x in got["hint"])
-    return got | {"right": same(mine, got["clean"])}
+        got["hint"] = "\n".join(f"- {x}" for x in got["hint"] + (
+            ["Spelling: " + ", ".join(got["spelling"])] if got["spelling"] else []))
+    return got | _judge(mine, got["clean"], got.get("spelling", []))
 
 
 ASKED = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}
@@ -175,8 +179,9 @@ TOGETHER = {"type": "object", "properties": {"answers": {"type": "array", "items
     "understood": {"type": "boolean"},
     "note": {"type": "string"},
     "sentences": {"type": "array", "items": {"type": "object", "properties": {
-        "mine": {"type": "string"}, "clean": {"type": "string"}, "why": {"type": "string"}},
-        "required": ["mine", "clean", "why"]}}},
+        "mine": {"type": "string"}, "clean": {"type": "string"},
+        "spelling": {"type": "array", "items": {"type": "string"}}, "why": {"type": "string"}},
+        "required": ["mine", "clean", "spelling", "why"]}}},
     "required": ["understood", "note", "sentences"]}}}, "required": ["answers"]}
 
 
@@ -195,6 +200,8 @@ Without a question, true.
 meant: wrong words, word order and sentence structure, case, endings, verb forms, spelling, articles. Change only what is \
 wrong; keep their words and style wherever they work, and don't swap a correct word for a better one. If it's right, \
 repeat it.
+- spelling: the words they know but misspelled, spelled right, even if the misspelling happens to be another word (Statt \
+for Stadt). A wrong ending, case, article or verb form is not a misspelling.
 - why: if you changed something, the one or two most important reasons, in plain English, at most 30 words in all, \
 simple enough for A2. For a wrong word, say what it means ("danken = to thank, denken = to think"). Don't mention capitals \
 or commas unless nothing else is wrong. If nothing changed, empty."""
@@ -212,7 +219,7 @@ or commas unless nothing else is wrong. If nothing changed, empty."""
             raise llm.Unavailable("Some answers weren't marked")
     for a in got["answers"]:
         for x in a["sentences"]:
-            x["right"] = same(x["mine"], x["clean"])
+            x |= _judge(x["mine"], x["clean"], x.get("spelling", []))
             x["why"] = "" if x["right"] else x["why"]
     return got["answers"]
 

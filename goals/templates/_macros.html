@@ -39,6 +39,7 @@
   {% for s in rows %}
     <div class="sentence">
       {% if s.right %}<p class="{{ 'ok' if ticks else 'clean' }}">{{ s.clean }}</p>
+        {% if s.slips %}<p class="small muted">Spelling: {{ s.slips|join(', ') }}</p>{% endif %}
       {% else %}
         <p class="yours">{{ s.mine }}</p>
         <p class="clean">{% for word, new in changed(s.mine, s.clean) %}{% if new %}<mark>{{ word }}</mark>{% else %}{{ word }}{% endif %} {% endfor %}</p>

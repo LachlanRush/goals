@@ -68,7 +68,7 @@ def model(monkeypatch):
         if calls["down"]:
             raise claude.Failed("no usage left")
         mine = prompt.split("Learner: ")[1]
-        return {"clean": RIGHT.get(check.norm(mine).lower(), mine), "hint": ["What comes after trotzdem?"], "why": "Verb second."}
+        return {"clean": RIGHT.get(check.norm(mine).lower(), mine), "spelling": [], "hint": ["What comes after trotzdem?"], "why": "Verb second."}
 
     monkeypatch.setattr(llm, "answer", answer)
     monkeypatch.setattr(llm, "json_answer", json_answer)
@@ -319,13 +319,20 @@ def test_a_line_without_claude_is_checked_locally(model, monkeypatch):
     assert (got["clean"], got["right"], got["hint"]) == ("Trotzdem gehe ich", False, "What comes after trotzdem?")
 
 
+def test_spelling_is_no_mistake(monkeypatch):
+    said = {"clean": "Nächstes Jahr ziehe ich in die Stadt.", "spelling": ["Stadt"], "hint": [], "why": ""}
+    monkeypatch.setattr(claude, "run", lambda *a, **k: (dict(said), "sid"))
+    got = check.line("german", "", "nachstes jahr ziehe ich in die Statt")
+    assert got["right"] and got["slips"] == ["Nächstes", "Jahr", "Stadt"]
+    got = check.line("german", "", "nachstes Jahr ziehe ich in der Statt")
+    assert not got["right"] and got["hint"] == "- Spelling: Stadt"
+
+
 def test_check_compares_words():
     assert check.same("Es regnet", "es regnet.") and not check.same("Ich habe ein Hund", "Ich habe einen Hund")
     assert check.same("eine grosse Party", "eine große Party") and not check.same("ich hatte", "ich hätte")
     assert check.reason("german", "Wir hatten gern Kuchen.", "Wir hätten gern Kuchen.") == "Umlaut: hätten"
-    assert check.slips("ich habe einen hund", "Ich habe einen Hund.") == ["Hund"]
     assert check.same("Nachstes Jahr ist er alter", "Nächstes Jahr ist er älter")                # an umlaut is only spelling
-    assert check.slips("Nachstes Jahr ist er alter", "Nächstes Jahr ist er älter.") == ["Nächstes", "älter"]
     assert check.sentences("Hallo Tom! Wie geht's?\nBis bald") == ["Hallo Tom!", "Wie geht's?", "Bis bald"]
 
 

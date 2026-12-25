@@ -358,7 +358,7 @@ def answer_line(c: sqlite3.Connection, it: sqlite3.Row, mine: str) -> None:
     _begun(c, it, w)
     _said(c, it["id"], "user", mine)
     if got["right"]:
-        line |= {"de": got["clean"], "right": True, "slips": check.slips(mine, got["clean"])}
+        line |= {"de": got["clean"], "right": True, "slips": got["slips"]}
         _next_line(c, it, w, "Right.")
     elif line["tries"]:
         line |= {"de": got["clean"], "right": False, "why": got["why"]}
