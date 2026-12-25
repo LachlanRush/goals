@@ -135,7 +135,7 @@ def line(language: str, english: str, mine: str) -> dict:
 
 - clean: their sentence, correct and saying what the English says. Change only what is wrong: wrong words, word order, \
 case, endings, verb forms, spelling. Keep other wordings that work, informal ones too, and don't be strict about nuances. \
-If it's right, repeat it unchanged.
+If it's right, repeat it unchanged. Always write ß where it belongs (große, not grosse).
 - spelling: the words they know but misspelled: mine as they wrote it, and right. If a word looks or sounds like the one they need, it's a \
 misspelling, even if it happens to be another {L} word (Statt for Stadt, den for denn). A wrong ending, case, article or \
 verb form is not a misspelling. If a misspelled word also has a wrong ending, give its basic form.

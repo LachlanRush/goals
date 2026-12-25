@@ -125,6 +125,7 @@ body:has(.sheet:popover-open) { overflow: hidden; }
 
 /* forms */
 form.inline { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.ask { margin-top: 14px; }
 form.grow { display: flex; margin-top: 8px; }
 form.grow input[name="text"] { flex: 1; }
 .stack { display: grid; gap: 12px; }

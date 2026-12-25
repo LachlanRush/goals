@@ -6,7 +6,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (key) {
       const saved = JSON.parse(localStorage.getItem(key) || "{}");
       for (const b of boxes) {
-        if (!b.value && saved[b.name]) b.value = saved[b.name];
+        if (saved[b.name]) b.value = saved[b.name];
         b.addEventListener("input", () => { saved[b.name] = b.value; localStorage.setItem(key, JSON.stringify(saved)); });
       }
     }
@@ -17,7 +17,10 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     addEventListener("pageshow", () => { button.disabled = false; button.textContent = label; });
     for (const b of boxes) b.addEventListener("keydown", e => {
-      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) form.requestSubmit();
+      // Enter sends one sentence; in a longer text it's a new line, and Ctrl+Enter sends.
+      if (e.key !== "Enter" || e.isComposing || e.shiftKey || !(form.id === "answer" || e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      form.requestSubmit();
     });
   }
   // On a computer a book page opens over this one: Esc, the × or a press beside it closes it. A phone opens the picture, to zoom.
@@ -38,7 +41,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // A finished task no longer needs its kept answers.
   if (!document.querySelector("form[data-keep]")) {
     const id = location.pathname.split("/").pop();
-    for (const k of Object.keys(localStorage)) if (k === "write-" + id || k.startsWith(`news-${id}-`)) localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) if (k === "write-" + id || k.startsWith(`write-${id}-`) || k.startsWith(`news-${id}-`)) localStorage.removeItem(k);
   }
   const box = document.querySelector("textarea[autofocus]");
   if (box) box.setSelectionRange(box.value.length, box.value.length);

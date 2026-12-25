@@ -10,10 +10,10 @@
 {% if it.state == 'todo' %}{{ task_error(w) }}{% endif %}
 
 {% macro side_question() %}
-  <section>
-      <form method="post" action="/items/{{ it.id }}/task/ask" class="inline grow"><input name="text" required aria-label="Question" placeholder="How do I…?"><button class="btn">Ask</button></form>
-      {% if w.asked %}<p class="small muted">{{ w.asked.q }}</p><div class="md">{{ w.asked.a }}</div>{% endif %}
-  </section>
+  <div class="ask">
+    <form method="post" action="/items/{{ it.id }}/task/ask" class="inline grow" data-wait="…"><input name="text" required aria-label="Question" autocomplete="off"><button class="btn">Ask</button></form>
+    {% if w.asked %}<p class="small muted">{{ w.asked.q }}</p><div class="md">{{ w.asked.a }}</div>{% endif %}
+  </div>
 {% endmacro %}
 
 {% if it.state == 'todo' and not w.step %}
@@ -23,14 +23,12 @@
 
 {% elif it.state == 'todo' and w.step == 'lines' %}
   {% set line = w.lines[w.i] %}
-<div class="cols">
-<div>
   {% if w.i %}
     {% set last = w.lines[w.i - 1] %}
     <section>
       <p class="{{ 'ok' if last.right else 'fixed' }}">{{ last.de }}</p>
       {% if last.slips %}<p class="small muted">Spelling: {{ last.slips|join(', ') }}</p>{% endif %}
-      {% if last.why %}<p class="small muted">{{ last.why }}</p>{% endif %}
+      {% if last.why %}<p class="small muted">{{ last.why|replace('*', '') }}</p>{% endif %}
     </section>
   {% endif %}
   <section class="next">
@@ -43,27 +41,21 @@
       <div class="md">{{ t.hint }}</div>
     </div>
     {% endif %}
-    <form method="post" action="/items/{{ it.id }}/task/answer" id="answer" class="stack" data-wait="Checking…">
+    <form method="post" action="/items/{{ it.id }}/task/answer" id="answer" class="stack" data-wait="Checking…" data-keep="write-{{ it.id }}-{{ w.i }}-{{ line.tries|length }}">
       <input type="hidden" name="i" value="{{ w.i }}">
-      <textarea name="text" rows="3" lang="{{ code }}" aria-label="In {{ L }}" placeholder="In {{ L }}" autofocus autocomplete="off" autocorrect="off" spellcheck="false">{{ w.draft.text if w.draft else line.tries[-1].mine if line.tries }}</textarea>
+      <textarea name="text" rows="3" required lang="{{ code }}" aria-label="In {{ L }}" placeholder="In {{ L }}" autofocus autocomplete="off" autocorrect="off" spellcheck="false">{{ w.draft.text if w.draft else line.tries[-1].mine if line.tries }}</textarea>
     </form>
     <div class="actions">
       <button class="btn primary" form="answer">Check</button>
     </div>
   </section>
-</div>
-<div class="side">
   {{ side_question() }}
-</div>
-</div>
 
 {% elif it.state == 'todo' and w.step == 'memory' %}
   {% set last = w.lines[-1] %}
-<div class="cols">
-<div>
   <section>
     <p class="{{ 'ok' if last.right else 'fixed' }}">{{ last.de }}</p>
-    {% if last.why %}<p class="small muted">{{ last.why }}</p>{% endif %}
+    {% if last.why %}<p class="small muted">{{ last.why|replace('*', '') }}</p>{% endif %}
   </section>
   <section class="next">
     <h2>Now all of it, from memory</h2>
@@ -73,11 +65,7 @@
     </form>
     <details><summary class="link">Show the English</summary><ol>{% for x in w.lines %}<li>{{ x.en }}</li>{% endfor %}</ol></details>
   </section>
-</div>
-<div class="side">
   {{ side_question() }}
-</div>
-</div>
 
 {% elif w.final %}
   <section>
