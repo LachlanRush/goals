@@ -73,7 +73,7 @@ def model(monkeypatch):
     monkeypatch.setattr(llm, "answer", answer)
     monkeypatch.setattr(llm, "json_answer", json_answer)
     monkeypatch.setattr(claude, "run", lambda prompt, *, system, schema, **k: (
-        marks(prompt) if schema is check.TOGETHER else {"answer": "Although, or anyway."} if schema is check.ASKED else one(prompt) if schema is check.LINE else
+        marks(prompt) if schema is check.TOGETHER else {"rule": "", "answer": "Although, or anyway."} if schema is check.ASKED else one(prompt) if schema is check.LINE else
         {"minutes": 40, "questions": [{"prompt": "Fill in", "answer": "x", "rubric": "x", "points": 1, "skill": "s"}]}
         if schema is coach.TEST else
         {"marks": [{"score": 1, "feedback": "Right.", "weak_point": None}], "summary": "Ready for B1."}, "sid"))
@@ -201,8 +201,9 @@ def test_paragraph(client, german, model):   # noqa: F811
     assert "What comes after trotzdem?" in page and "Trotzdem gehe ich" not in page           # a hint, not the answer
     assert "Trotzdem <mark>ich<sup>1</sup></mark> gehe." in page                               # numbered like the hint's points
     say("answer", i="0", text="an old form sent again")
-    page = say("ask", text="What does trotzdem mean?")
-    assert "2 of 3" in page and "Although, or anyway." in page
+    assert client.post(f"/items/{i}/ask", data={"text": "What does trotzdem mean?"}).text == "Although, or anyway."
+    page = client.get(f"/items/{i}").text
+    assert "2 of 3" in page and "Although, or anyway." not in page                             # not kept
     page = say("answer", i="1", text="Trotzdem ich gehe.")
     assert "3 of 3" in page and "Trotzdem gehe ich" in page                                    # second miss: the answer
     model["down"] = True

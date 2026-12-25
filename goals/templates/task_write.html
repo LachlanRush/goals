@@ -11,8 +11,8 @@
 
 {% macro side_question() %}
   <div class="ask">
-    <form method="post" action="/items/{{ it.id }}/task/ask" class="inline grow" data-wait="…"><input name="text" required aria-label="Question" autocomplete="off"><button class="btn">Ask</button></form>
-    {% if w.asked %}<p class="small muted">{{ w.asked.q }}</p><div class="md">{{ w.asked.a }}</div>{% endif %}
+    <form method="post" action="/items/{{ it.id }}/ask" class="inline grow"><input name="text" required aria-label="Question" autocomplete="off"><button class="btn">Ask</button></form>
+    <div class="answer" aria-live="polite"></div>
   </div>
 {% endmacro %}
 

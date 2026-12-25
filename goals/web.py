@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -246,6 +246,18 @@ def create_app() -> FastAPI:
                     job=jobs.state(c, key),
                     minutes=sprint.MINUTES[it["task"]], nav="today")
 
+    @app.post("/items/{item_id}/ask", response_class=PlainTextResponse)
+    def ask(item_id: int, text: str = Form(...)):
+        """A side question while writing: only the answer, shown until the next question or sentence (task.js)."""
+        c = db.connect()
+        it = found(core.item(c, item_id))
+        if it["task"] != "write" or sprint.work(it).get("step") not in ("lines", "memory"):
+            raise HTTPException(409, "Nothing is being written.")
+        try:
+            return sprint.ask(c, it, text)
+        except llm.Unavailable as e:
+            return PlainTextResponse(f"That didn't work: {e}", 503)
+
     @app.post("/items/{item_id}/task/{action}")
     async def task(request: Request, item_id: int, action: str):
         """One step of a task. What was typed is kept if the model isn't answering."""
@@ -266,8 +278,6 @@ def create_app() -> FastAPI:
                 return back(f"/items/{n['id']}" if n else "/")
             elif step == ("write", "lines", "answer") and text and str(form.get("i")) == str(w["i"]):
                 sprint.answer_line(c, it, text)
-            elif it["task"] == "write" and w.get("step") in ("lines", "memory") and action == "ask" and text:
-                sprint.ask(c, it, text)
             elif step == ("write", "memory", "finish") and text:
                 sprint.finish_writing(c, it, text, d)
             elif it["task"] == "news" and w.get("step") in ("watch", "quiz") and action == "answer":

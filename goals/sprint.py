@@ -369,13 +369,11 @@ def answer_line(c: sqlite3.Connection, it: sqlite3.Row, mine: str) -> None:
     put(c, it["id"], w)
 
 
-def ask(c: sqlite3.Connection, it: sqlite3.Row, question: str) -> None:
-    """A side question: at most three lines, and never the sentence they're on."""
+def ask(c: sqlite3.Connection, it: sqlite3.Row, question: str) -> str:
+    """A side question: a one-line answer, and never the sentence they're on. Not kept."""
     w, lang = work(it), get(c, it["goal_id"])["language"]
     now = w["lines"][w["i"]]["en"] if w["step"] == "lines" else ""
-    said = check.question(lang, question.strip(), now)
-    w["asked"] = {"q": question.strip(), "a": said}
-    put(c, it["id"], w)
+    return check.question(lang, question.strip(), now)
 
 
 def finish_writing(c: sqlite3.Connection, it: sqlite3.Row, text: str, today: date) -> None:

@@ -53,6 +53,26 @@ document.addEventListener("DOMContentLoaded", () => {
     document.body.append(d);
     d.showModal();
   });
+  // A side question: its answer stays until the next one, or the next sentence.
+  for (const form of document.querySelectorAll(".ask form")) form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const out = form.parentElement.querySelector(".answer"), button = form.querySelector("button"), q = form.elements.text.value;
+    if (button.disabled) return;
+    button.disabled = true;
+    out.innerHTML = '<p class="small muted">…</p>';
+    try {
+      const r = await fetch(form.action, {method: "POST", body: new URLSearchParams({text: q})}), said = await r.text();
+      const asked = document.createElement("p");
+      asked.className = "small muted";
+      asked.textContent = q;
+      out.innerHTML = md(said);
+      out.prepend(asked);
+      if (r.ok) form.elements.text.value = "";
+    } catch {
+      out.textContent = "That didn't work. Try again.";
+    }
+    button.disabled = false;
+  });
   // A finished task no longer needs its kept answers.
   if (!document.querySelector("form[data-keep]")) {
     const id = location.pathname.split("/").pop();

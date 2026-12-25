@@ -190,13 +190,17 @@ def _marked(mine: str, points: list[list[str]]) -> list[dict]:
             for k, run in itertools.groupby(zip(words, ns), key=lambda x: x[1])]
 
 
-ASKED = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}
+ASKED = {"type": "object", "properties": {   # `rule` first and never shown: a bare short answer was wrong too often
+    "rule": {"type": "string"}, "answer": {"type": "string"}}, "required": ["rule", "answer"]}
 
 
 def question(language: str, asked: str, now: str = "") -> str:
     """A side question while writing. By Claude; the local model if it can't. `now`: the English line they're on."""
-    system = (f"An A2 {language.capitalize()} learner is writing a text and has a side question. Answer in plain English "
-              "in at most 3 short lines, with one example if it helps."
+    system = (f"An A2 {language.capitalize()} learner is writing a text and has a side question. rule: first work it "
+              "out for yourself: the rule, and it applied to their words. answer: what they see, agreeing with it. Answer only what "
+              "they asked, in plain English, in one short sentence of at most 15 words. For a word, just the word, with its "
+              "article if it's a noun. For a choice between two forms, the right one together with the word that decides it (mit "
+              "dir, not only dir). They may leave out umlauts (fur is für). No example, no alternatives, nothing extra."
               + (f" They're putting this sentence into {language.capitalize()}, so don't translate it: \"{now}\"" if now else ""))
     try:
         got, _ = claude.run(asked, system=system, schema=ASKED, model=claude.MARKER, timeout=30)
@@ -204,7 +208,8 @@ def question(language: str, asked: str, now: str = "") -> str:
             return got["answer"].strip()
     except (claude.Failed, OSError):
         pass
-    return llm.answer([{"role": "system", "content": system}, {"role": "user", "content": asked}], max_tokens=160, **EXACT)
+    return llm.json_answer([{"role": "system", "content": system}, {"role": "user", "content": asked}], ASKED, think=False,
+                           max_tokens=300, **EXACT)["answer"].strip()
 
 
 TOGETHER = {"type": "object", "properties": {"answers": {"type": "array", "items": {"type": "object", "properties": {
