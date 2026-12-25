@@ -252,7 +252,7 @@ section.next .label.warn { color: var(--warn); }
 .sentence .why { font-size: .9rem; color: var(--muted); }
 video, img.book { display: block; width: 100%; border-radius: 10px; background: var(--field); }
 dialog.full { padding: 0; border: 0; background: none; max-width: none; max-height: none; }
-dialog.full::backdrop { background: rgb(0 0 0 / .75); }
+dialog.full::backdrop { background: #000; }
 dialog.full img { width: auto; max-width: 96vw; max-height: 96dvh; }
 dialog.full button { position: fixed; top: 12px; right: 16px; width: 44px; height: 44px; border: 0; background: none; color: #fff; font-size: 30px; line-height: 1; cursor: pointer; }
 .mono { font: .8rem/1.5 ui-monospace, monospace; }
