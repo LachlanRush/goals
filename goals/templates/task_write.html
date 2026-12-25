@@ -10,7 +10,7 @@
 {% if it.state == 'todo' %}{{ task_error(w) }}{% endif %}
 
 {% macro side_question() %}
-  <div class="ask">
+  <div class="side-question">
     <form method="post" action="/items/{{ it.id }}/ask" class="inline grow"><input name="text" required aria-label="Question" autocomplete="off"><button class="btn">Ask</button></form>
     <div class="answer" aria-live="polite"></div>
   </div>
@@ -61,7 +61,7 @@
     <h2>Now all of it, from memory</h2>
     <p>{{ w.lines|map(attribute='en')|join(' ') }}</p>
     <form method="post" action="/items/{{ it.id }}/task/finish" class="stack" data-wait="Checking each sentence…" data-keep="write-{{ it.id }}">
-      <textarea name="text" rows="9" required lang="{{ code }}" aria-label="The whole text" autocomplete="off" autocorrect="off" spellcheck="false">{{ w.draft.text if w.draft }}</textarea>
+      <textarea name="text" rows="9" required enterkeyhint="send" lang="{{ code }}" aria-label="The whole text" autocomplete="off" autocorrect="off" spellcheck="false">{{ w.draft.text if w.draft }}</textarea>
       <button class="btn primary">Check</button>
     </form>
   </section>

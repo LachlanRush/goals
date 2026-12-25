@@ -16,8 +16,12 @@ document.addEventListener("DOMContentLoaded", () => {
       button.textContent = form.dataset.wait;
     });
     addEventListener("pageshow", () => { button.disabled = false; button.textContent = label; });
-    // Enter sends one sentence; in a longer text it's a new line, and Ctrl+Enter sends. A phone's keyboard may only say
-    // that a line break is coming.
+    // Enter sends, or goes to the next empty box if there is one; Shift+Enter is a new line. A phone's keyboard may only
+    // say that a line break is coming.
+    const send = b => {
+      const next = boxes.find(x => x !== b && !x.value.trim());
+      if (next && b.value.trim()) next.focus(); else form.requestSubmit();
+    };
     for (const b of boxes) {
       let shift = false;
       if (form.id === "answer" && !CSS.supports("field-sizing", "content")) {   // a browser that can't grow it by itself
@@ -27,14 +31,14 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       b.addEventListener("keydown", e => {
         shift = e.shiftKey;
-        if (e.key !== "Enter" || e.isComposing || shift || !(form.id === "answer" || e.ctrlKey || e.metaKey)) return;
+        if (e.key !== "Enter" || e.isComposing || shift) return;
         e.preventDefault();
-        form.requestSubmit();
+        send(b);
       });
-      if (form.id === "answer") b.addEventListener("beforeinput", e => {
+      b.addEventListener("beforeinput", e => {
         if (shift || !["insertLineBreak", "insertParagraph"].includes(e.inputType)) return;
         e.preventDefault();
-        form.requestSubmit();
+        send(b);
       });
     }
   }
@@ -55,7 +59,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   // A side question: its answer stays until the next one, or the next sentence.
   let before = "";   // the last question and answer, so the next can be about them
-  for (const form of document.querySelectorAll(".ask form")) form.addEventListener("submit", async e => {
+  for (const form of document.querySelectorAll(".side-question form")) form.addEventListener("submit", async e => {
     e.preventDefault();
     const out = form.parentElement.querySelector(".answer"), button = form.querySelector("button"), q = form.elements.text.value;
     if (button.disabled) return;

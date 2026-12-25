@@ -62,7 +62,7 @@ document.addEventListener("DOMContentLoaded", () => {
     send(text);
   });
   box.addEventListener("keydown", e => {
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) form.requestSubmit();
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
   });
   if (chat.dataset.start === "1") send("");
   else bottom();
