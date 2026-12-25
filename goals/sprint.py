@@ -5,7 +5,7 @@ show them as one run, done one after the other:
 - cards: flashcards done elsewhere, ticked off here
 - page:  grammar tables written from memory on paper, then checked against the book page
 - write: a paragraph, one sentence at a time, then all of it from memory
-- news:  the day's Tagesschau in Einfacher Sprache, and three questions on it
+- news:  the day's Tagesschau in Einfacher Sprache, and a question on each story
 
 A light day has only cards and news. The days left are planned again from what's been done, so a missed day takes days
 off the groups still to come rather than piling up."""
@@ -206,7 +206,7 @@ def ensure_items(c: sqlite3.Connection, today: date) -> None:
                 t = _due_text(c, g["id"], today)
                 item(task, "Rewrite an old text" if t else topic, {"text": t["id"]} if t else None)
             elif task == "news":
-                item(task, "Watch it and answer three questions")
+                item(task, "Watch it and answer the questions")
 
 
 # --- how far a task has got --------------------------------------------------------------------------------------------
@@ -417,63 +417,68 @@ def add_text(c: sqlite3.Connection, goal_id: int, text: str, today: date) -> Non
 
 # --- news: the Tagesschau quiz ------------------------------------------------------------------------------------------
 
-QUIZ = {"type": "object", "properties": {
+_LINE = {"type": "string", "description": "The transcript sentence with the answer, copied exactly"}
+QUIZ = {   # a question's kind -> what the model writes for it
     "choice": {"type": "object", "properties": {
-        "story": {"type": "integer"},
-        "question": {"type": "string", "description": "On the story's main point, at most 12 words"},
+        "question": {"type": "string", "description": "At most 12 words"},
         "right": {"type": "string", "description": "The right answer, at most 10 words"},
         "wrong": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "string"},
-                  "description": "Two answers that sound likely but are clearly false by the transcript, as long as the "
-                                 "right one"},
-        "line": {"type": "string", "description": "The transcript sentence that proves it, copied exactly"}},
-        "required": ["story", "question", "right", "wrong", "line"]},
+                  "description": "Two answers that sound likely but are clearly false by the transcript, each about "
+                                 "something different, as long as the right one"},
+        "line": _LINE}, "required": ["question", "right", "wrong", "line"]},
     "short": {"type": "object", "properties": {
-        "story": {"type": "integer"},
         "question": {"type": "string", "description": "Answerable in one short sentence, at most 12 words"},
         "answer": {"type": "string", "description": "A model answer, at most 12 words"},
-        "line": {"type": "string", "description": "The transcript sentence with the answer, copied exactly"}},
-        "required": ["story", "question", "answer", "line"]},
+        "line": _LINE}, "required": ["question", "answer", "line"]},
     "write": {"type": "object", "properties": {
-        "story": {"type": "integer"},
-        "about": {"type": "string", "description": "Which story, as a short noun phrase (Das Foto des Jahres), at "
-                                                   "most 6 words, without saying what happened"},
-        "answer": {"type": "string", "description": "A model answer: two simple sentences"}},
-        "required": ["story", "about", "answer"]}},
-    "required": ["choice", "short", "write"]}
+        "about": {"type": "string", "description": "The story as a short noun phrase (Das Foto des Jahres), at most 6 words, "
+                                                   "without saying what happened (Ein berühmter Sänger, not: ist gestorben)"},
+        "answer": {"type": "string", "description": "What's new, so why it's in the news today: two simple sentences"}},
+        "required": ["about", "answer"]}}
 
 
-def make_quiz(stories: list[str], lang: str = "german") -> dict:
-    """Three questions on (where there are enough) three stories. The quoted lines must really be in the transcript."""
-    everything = check.norm(" ".join(stories)).lower()
-    prompt = "\n\n".join(f"Story {i}:\n{s}" for i, s in enumerate(stories, 1))
+def kinds(n: int) -> list[str]:
+    """One question a story: the last is told in their own words, one is a short answer, the rest a choice."""
+    out = ["choice"] * n
+    out[-1] = "write"
+    if n > 1:
+        out[min(1, n - 2)] = "short"
+    return out
+
+
+def make_quiz(stories: list[str], lang: str = "german") -> list[dict]:
+    """A question on each story, in their order: [{kind, question, answer or options and right, line}]."""
+    return [_question(kind, s, lang) for kind, s in zip(kinds(len(stories)), stories)]
+
+
+def _question(kind: str, story: str, lang: str) -> dict:
     for attempt in range(3):
         q = llm.json_answer([
-            {"role": "system", "content": "You write a three-question listening quiz on a news programme in simple German, "
-                                          "for an A2 learner to answer while watching. Use a different story for each question. "
-                                          "Ask about the main point of a story, not numbers or names. Every answer must be "
-                                          "in the transcript. A question mustn't give away another's answer.\n\n"
+            {"role": "system", "content": "You write one question for a listening quiz on a news programme in simple German, "
+                                          "for an A2 learner to answer while watching. Ask one concrete thing about the news itself: "
+                                          "what happened, why, or what someone wants or says. Name the topic in the question "
+                                          "(Warum sind die Arbeiter bei VW wütend?), and never ask what the story is about. "
+                                          "Not about numbers or names. The question mustn't give its answer away. The answer must be in the transcript.\n\n"
                                           "Write everything in German, for someone who has just finished A2: only everyday "
                                           "words and words from the transcript, in the wrong answers too; no names of people "
                                           "in questions; short main clauses, at most one simple weil, dass or wenn clause; no "
                                           "Genitiv, no Konjunktiv I, no long compound nouns. Correct, natural German. Say du "
                                           "to the learner."},
-            {"role": "user", "content": prompt}], QUIZ, think=False, max_tokens=1200, temperature=0.3 + 0.2 * attempt,
-            presence_penalty=0.0)
-        mixed = len({q[k]["story"] for k in q}) == min(3, len(stories)) or attempt == 2   # else one gives away another
-        if mixed and all(check.norm(q[k]["line"]).lower() in everything for k in ("choice", "short")):
+            {"role": "user", "content": f"The story:\n{story}"}], QUIZ[kind], think=False, max_tokens=500,
+            temperature=0.3 + 0.2 * attempt, presence_penalty=0.0)
+        if kind == "write" or check.norm(q["line"]).lower() in check.norm(story).lower():   # the quoted line is really there
             break
     else:
-        raise llm.Unavailable("The quiz didn't come out right. Try again.")
-    for k in ("choice", "short"):   # where the line really is: the questions are shown in the stories' order
-        q[k]["story"] = next((i for i, s in enumerate(stories, 1) if check.norm(q[k]["line"]).lower() in
-                              check.norm(s).lower()), q[k]["story"])
-    for k in ("short", "write"):   # its own German slips too
-        q[k]["answer"] = " ".join(check.fix(lang, s) for s in check.sentences(q[k]["answer"]))
-    options = [q["choice"]["right"], *q["choice"]["wrong"]]
-    random.shuffle(options)
-    q["choice"] |= {"options": options, "right": options.index(q["choice"]["right"])}
-    del q["choice"]["wrong"]
-    return q
+        raise llm.Unavailable("The questions didn't come out right. Try again.")
+    if kind == "write":
+        q["question"] = f"{q.pop('about')}: Was ist passiert?"
+    if kind == "choice":
+        options = [q["right"], *q.pop("wrong")]
+        random.shuffle(options)
+        q |= {"options": options, "right": options.index(q["right"])}
+    else:   # its own German slips too
+        q["answer"] = " ".join(check.fix(lang, x) for x in check.sentences(q["answer"]))
+    return {"kind": kind} | q
 
 
 def prepare_news(c: sqlite3.Connection, item_id: int, today: date) -> None:
@@ -495,19 +500,22 @@ def prepare_news(c: sqlite3.Connection, item_id: int, today: date) -> None:
     put(c, item_id, w | {"step": "watch", "episode": e, "stories": stories, "quiz": quiz})
 
 
-def finish_news(c: sqlite3.Connection, it: sqlite3.Row, choice: int, short: str, text: str, today: date) -> None:
+def finish_news(c: sqlite3.Connection, it: sqlite3.Row, said: list[str], today: date) -> None:
+    """`said`: an answer to each question; a choice's is its number. The result has the same order."""
     w, lang = work(it), get(c, it["goal_id"])["language"] or "german"
-    q, stories = w["quiz"], w["stories"]
-    asked = {k: {"question": question, "story": stories[min(max(1, q[k]["story"]), len(stories)) - 1], "learner": said}
-             for k, question, said in (("short", q["short"]["question"], short),
-                                       ("write", f"{q['write']['about']}: Was ist passiert?", text)) if check.norm(said)}
+    asked = {i: {"question": q["question"], "story": story, "learner": x}
+             for i, (q, story, x) in enumerate(zip(w["quiz"], w["stories"], said)) if q["kind"] != "choice" and check.norm(x)}
     marked = dict(zip(asked, check.together(lang, list(asked.values())) if asked else []))
-    w["result"] = {"choice": choice}
-    for k in ("short", "write"):
-        m = marked.get(k, {"sentences": [], "understood": False, "note": ""})
-        w["result"] |= {k: m["sentences"], f"{k}_ok": m["understood"], f"{k}_note": m["note"]}
+    w["result"] = []
+    for i, (q, x) in enumerate(zip(w["quiz"], said)):
+        if q["kind"] == "choice":
+            n = int(x) if x.isdigit() and int(x) < len(q["options"]) else -1
+            w["result"].append({"choice": n, "ok": n == q["right"]})
+        else:
+            m = marked.get(i, {"sentences": [], "understood": False, "note": ""})
+            w["result"].append({"sentences": m["sentences"], "ok": m["understood"], "note": m["note"]})
+            _said_checked(c, it["id"], m["sentences"])
     w["step"] = "done"
-    _said_checked(c, it["id"], w["result"]["short"] + w["result"]["write"])
     put(c, it["id"], w)
     _finish(c, it, today)
 

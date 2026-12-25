@@ -19,7 +19,7 @@
   </section>
 
 {% elif it.state == 'todo' %}
-  {% set q = w.quiz %}{% set d = w.draft or {} %}
+  {% set d = w.draft or {} %}
   <div class="watch">
     <section class="next">
       {% if e.video %}<video controls preload="metadata" playsinline src="{{ e.video }}"></video>
@@ -27,16 +27,15 @@
     </section>
     <div class="quiz">
       <form method="post" action="/items/{{ it.id }}/task/answer" class="quiz" data-wait="Checking…" data-keep="news-{{ it.id }}-{{ e.date }}">
-        {% for kind, _ in q.items()|sort(attribute='1.story') %}
+        {% for q in w.quiz %}
+          {% set name = 'q%d' % loop.index0 %}
           <fieldset class="q" lang="de">
-            <legend><span class="n">Frage {{ loop.index }}</span>
-              <span class="ask">{% if kind == 'write' %}{{ q.write.about }}: Was ist passiert?{% else %}{{ q[kind].question }}{% endif %}</span></legend>
-            {% if kind == 'choice' %}
-              {% for o in q.choice.options %}<label class="check"><input type="radio" name="choice" value="{{ loop.index0 }}" required {% if d.choice == loop.index0|string %}checked{% endif %}><span>{{ o }}</span></label>{% endfor %}
-            {% elif kind == 'short' %}
-              <textarea name="short" rows="2" aria-label="Ein einfacher Satz" placeholder="Ein einfacher Satz" autocomplete="off" autocorrect="off" spellcheck="false">{{ d.short }}</textarea>
+            <legend><span class="n">Frage {{ loop.index }}</span> <span class="ask">{{ q.question }}</span></legend>
+            {% if q.kind == 'choice' %}
+              {% for o in q.options %}<label class="check"><input type="radio" name="{{ name }}" value="{{ loop.index0 }}" required {% if d[name] == loop.index0|string %}checked{% endif %}><span>{{ o }}</span></label>{% endfor %}
             {% else %}
-              <textarea name="text" rows="4" aria-label="Zwei Sätze" placeholder="Zwei Sätze, mit deinen eigenen Wörtern" autocomplete="off" autocorrect="off" spellcheck="false">{{ d.text }}</textarea>
+              {% set hint = 'Ein einfacher Satz' if q.kind == 'short' else 'Zwei Sätze, mit deinen eigenen Wörtern' %}
+              <textarea name="{{ name }}" rows="{{ 2 if q.kind == 'short' else 4 }}" aria-label="{{ hint }}" placeholder="{{ hint }}" autocomplete="off" autocorrect="off" spellcheck="false">{{ d[name] }}</textarea>
             {% endif %}
           </fieldset>
         {% endfor %}
@@ -46,25 +45,25 @@
   </div>
 
 {% elif w.result %}
-  {% set q = w.quiz %}{% set r = w.result %}
-  {% macro badge(ok, given=True) %}<span class="badge {{ 'yes' if ok else 'no' }}">{{ '✓ Richtig' if ok else '✗ Nicht richtig' if given else 'Keine Antwort' }}</span>{% endmacro %}
   <div class="quiz results">
-    {% for kind, _ in q.items()|sort(attribute='1.story') %}
+    {% for q in w.quiz %}
+      {% set r = w.result[loop.index0] %}
+      {% set given = r.sentences or q.kind == 'choice' %}
       <section class="result" lang="de">
         <header>
           <div><span class="n">Frage {{ loop.index }}</span>
-            <p class="ask">{% if kind == 'write' %}{{ q.write.about }}: Was ist passiert?{% else %}{{ q[kind].question }}{% endif %}</p></div>
-          {{ badge(r.choice == q.choice.right) if kind == 'choice' else badge(r[kind ~ '_ok'], r[kind]) }}
+            <p class="ask">{{ q.question }}</p></div>
+          <span class="badge {{ 'yes' if r.ok else 'no' }}">{{ '✓ Richtig' if r.ok else '✗ Nicht richtig' if given else 'Keine Antwort' }}</span>
         </header>
-        {% if kind == 'choice' %}
-          {% if r.choice != q.choice.right and r.choice >= 0 %}<p class="option wrong">{{ q.choice.options[r.choice] }}</p>{% endif %}
-          <p class="option right">{{ q.choice.options[q.choice.right] }}</p>
+        {% if q.kind == 'choice' %}
+          {% if not r.ok and r.choice >= 0 %}<p class="option wrong">{{ q.options[r.choice] }}</p>{% endif %}
+          <p class="option right">{{ q.options[q.right] }}</p>
         {% else %}
-          {% if not r[kind ~ '_ok'] and r[kind ~ '_note'] %}<p class="hint">{{ r[kind ~ '_note'] }}</p>{% endif %}
-          {% if r[kind] %}<div class="german"><p class="part">Dein Deutsch</p>{{ checked(r[kind], ticks=False) }}</div>{% endif %}
-          {% if not r[kind ~ '_ok'] %}<div><p class="part">Eine mögliche Antwort</p><p>{{ q[kind].answer }}</p></div>{% endif %}
+          {% if not r.ok and r.note %}<p class="hint">{{ r.note }}</p>{% endif %}
+          {% if r.sentences %}<div class="german"><p class="part">Dein Deutsch</p>{{ checked(r.sentences, ticks=False) }}</div>{% endif %}
+          {% if not r.ok %}<div><p class="part">Eine mögliche Antwort</p><p>{{ q.answer }}</p></div>{% endif %}
         {% endif %}
-        {% if q[kind].line %}<p class="quote">{{ q[kind].line }}</p>{% endif %}
+        {% if q.line %}<p class="quote">{{ q.line }}</p>{% endif %}
       </section>
     {% endfor %}
     <section class="result" lang="de"><details><summary class="label">Der ganze Text</summary>{% for s in w.stories %}<p class="small">{{ s }}</p>{% endfor %}</details></section>

@@ -51,13 +51,12 @@ def model(monkeypatch):
             return {"title": "A walk", "lines": ["It's raining.", "I'm going anyway.", "I have a dog."]}
         if schema is sprint.ENGLISH:
             return {"lines": ["EN " + s for s in json.loads(messages[1]["content"])]}
-        if schema is sprint.QUIZ:
-            return {"choice": {"story": 1, "question": "Why?", "right": "Old pipes", "wrong": ["Snow", "Strike"],
-                               "line": "Die Leitungen sind alt."},
-                    "short": {"story": 1, "question": "Was ist alt?", "answer": "Die Leitungen.",
-                              "line": "Die Leitungen sind alt."},
-                    "write": {"story": 1, "about": "The pipes",
-                              "answer": "Die Leitung ist kaputt."}}
+        if schema is sprint.QUIZ["choice"]:
+            return {"question": "Why?", "right": "Old pipes", "wrong": ["Snow", "Strike"], "line": "In Sofia ist es kalt."}
+        if schema is sprint.QUIZ["short"]:
+            return {"question": "Was ist alt?", "answer": "Die Leitungen.", "line": "Die Leitungen sind alt."}
+        if schema is sprint.QUIZ["write"]:
+            return {"about": "The pipes", "answer": "Die Leitung ist kaputt."}
         if schema is check.TOGETHER:
             return marks(messages[1]["content"])
         if schema is tutor.REVIEW_SCHEMA:
@@ -79,7 +78,7 @@ def model(monkeypatch):
         {"marks": [{"score": 1, "feedback": "Right.", "weak_point": None}], "summary": "Ready for B1."}, "sid"))
     monkeypatch.setattr(news, "latest", lambda seen: None if "2026-12-22" in seen else {
         "date": "2026-12-22", "minutes": 8, "about": "", "subtitles": "x", "video": "https://v/x.mp4",
-        "stories": ["In Sofia ist es kalt. Die Leitungen sind alt."]})
+        "stories": ["In Sofia ist es kalt.", "Die Leitungen sind alt.", "Alles ist kaputt."]})
     return calls
 
 
@@ -239,14 +238,11 @@ def test_news(client, german, now, monkeypatch):   # noqa: F811
     assert sprint.work(item(c, "news"))["quiz"]
     page = client.get(f"/items/{i}").text
     assert "<video" in page and "Was ist alt?" in page and "The pipes" in page and "Die Leitungen sind alt" not in page
-    w = sprint.work(item(c, "news"))
-    w["quiz"]["choice"]["story"] = 3
-    sprint.put(c, i, w)
-    page = client.get(f"/items/{i}").text                               # in the order the stories come
-    assert page.index("Was ist alt?") < page.index("The pipes") < page.index("Why?")
-    right = sprint.work(item(c, "news"))["quiz"]["choice"]["right"]
-    page = client.post(f"/items/{i}/task/answer", data={"choice": str(right), "short": "Die Leitungen.",
-                                                        "text": "Die Leitungen sind kaputt. Ich habe ein Hund."}).text
+    assert page.index("Why?") < page.index("Was ist alt?") < page.index("The pipes")   # one a story, in their order
+    right = sprint.work(item(c, "news"))["quiz"][0]["right"]
+    page = client.post(f"/items/{i}/task/answer", data={"q0": str(right), "q1": "Die Leitungen.",
+                                                        "q2": "Die Leitungen sind kaputt. Ich habe ein Hund."}).text
+    assert page.count("✓ Richtig") == 2
     assert "<mark>einen</mark>" in page and "Das ist nicht passiert." in page and "Die Leitungen sind alt." in page
     now["d"] = TUE + timedelta(days=1)
     client.get("/")
@@ -263,6 +259,11 @@ def test_news(client, german, now, monkeypatch):   # noqa: F811
     assert jobs.error(c, f"item:{j}")                                   # a failure is only tried again now and then
     jobs.tick(c, retry=True)
     assert "<video" in client.get(f"/items/{j}").text
+
+
+def test_one_question_a_story():
+    assert [sprint.kinds(n) for n in (1, 2, 3, 4)] == [["write"], ["short", "write"], ["choice", "short", "write"],
+                                                       ["choice", "short", "choice", "write"]]
 
 
 def test_final_test_and_carrying_on(client, german, now):   # noqa: F811

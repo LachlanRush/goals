@@ -281,7 +281,7 @@ def create_app() -> FastAPI:
             elif step == ("write", "memory", "finish") and text:
                 sprint.finish_writing(c, it, text, d)
             elif it["task"] == "news" and w.get("step") in ("watch", "quiz") and action == "answer":
-                sprint.finish_news(c, it, int(form.get("choice") or -1), str(form.get("short") or ""), text, d)
+                sprint.finish_news(c, it, [str(form.get(f"q{i}") or "").strip() for i in range(len(w["quiz"]))], d)
         except llm.Unavailable as e:
             c.close()   # nothing of the failed step is kept but what was typed
             c = db.connect()
