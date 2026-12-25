@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import job_status, refresh_if, weak_list, sheet_head %}
 {% block title %}{{ it.name }} · Goals{% endblock %}
-{% block head %}{% if it.state == 'done' %}{{ refresh_if(job) }}{% else %}<script src="/static/session.js" defer></script>{% endif %}{% endblock %}
+{% block head %}{% if it.state == 'done' %}{{ refresh_if(job) }}{% else %}<script src="/static/session.js?v={{ V }}" defer></script>{% endif %}{% endblock %}
 {% block page %}focus{{ ' chatting' if it.state == 'todo' }}{% endblock %}
 {% block body %}
 <header class="day">

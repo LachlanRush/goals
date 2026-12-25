@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import sheet_head %}
-{% block head %}<script src="/static/drag.js?v={{ DRAG }}" defer></script>
-<script src="/static/dayplan.js?v={{ DRAG }}" defer></script>{% endblock %}
+{% block head %}<script src="/static/drag.js?v={{ V }}" defer></script>
+<script src="/static/dayplan.js?v={{ V }}" defer></script>{% endblock %}
 {% block body %}
 {% if goals %}
 {% include "_dayplan.html" %}

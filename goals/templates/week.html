@@ -1,8 +1,8 @@
 {# This week: goals to drag onto the days they're expected on, or were done on. week.js drags, and swaps #week in after each change. #}
 {% extends "base.html" %}
 {% block title %}Week · Goals{% endblock %}
-{% block head %}<script src="/static/drag.js?v={{ DRAG }}" defer></script>
-<script src="/static/week.js?v={{ DRAG }}" defer></script>{% endblock %}
+{% block head %}<script src="/static/drag.js?v={{ V }}" defer></script>
+<script src="/static/week.js?v={{ V }}" defer></script>{% endblock %}
 {% macro token(t, fixed=False) %}<div class="chip{{ ' set' if fixed }}{{ ' done' if t.done }}" data-goal="{{ t.goal_id }}"><span class="grab"><span class="name">{{ t.title }}</span> <span class="when">{{ mins_short(t.minutes) }}</span></span></div>{% endmacro %}
 {% block body %}
 <div id="week">

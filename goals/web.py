@@ -21,8 +21,7 @@ templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals.update(amount_text=core.amount_text, mins_input=core.mins_input, mins_short=core.mins_short, DAYS=D.DAYS,
                              DAY_NAMES=D.DAY_NAMES, date=date, KINDS=ladder.KINDS,
                              # in their URLs, so an old cached one isn't used
-                             STYLE=int((HERE / "static/style.css").stat().st_mtime),
-                             DRAG=int(max((HERE / f"static/{f}.js").stat().st_mtime for f in ("drag", "dayplan", "week"))))
+                             V=int(max(f.stat().st_mtime for f in (HERE / "static").glob("*.*s"))))
 
 ERROR = "\x00"   # starts a streamed reply that failed; the rest is the reason
 

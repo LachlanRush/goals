@@ -16,12 +16,22 @@ document.addEventListener("DOMContentLoaded", () => {
       button.textContent = form.dataset.wait;
     });
     addEventListener("pageshow", () => { button.disabled = false; button.textContent = label; });
-    for (const b of boxes) b.addEventListener("keydown", e => {
-      // Enter sends one sentence; in a longer text it's a new line, and Ctrl+Enter sends.
-      if (e.key !== "Enter" || e.isComposing || e.shiftKey || !(form.id === "answer" || e.ctrlKey || e.metaKey)) return;
-      e.preventDefault();
-      form.requestSubmit();
-    });
+    // Enter sends one sentence; in a longer text it's a new line, and Ctrl+Enter sends. A phone's keyboard may only say
+    // that a line break is coming.
+    for (const b of boxes) {
+      let shift = false;
+      b.addEventListener("keydown", e => {
+        shift = e.shiftKey;
+        if (e.key !== "Enter" || e.isComposing || shift || !(form.id === "answer" || e.ctrlKey || e.metaKey)) return;
+        e.preventDefault();
+        form.requestSubmit();
+      });
+      if (form.id === "answer") b.addEventListener("beforeinput", e => {
+        if (shift || !["insertLineBreak", "insertParagraph"].includes(e.inputType)) return;
+        e.preventDefault();
+        form.requestSubmit();
+      });
+    }
   }
   // On a computer a book page opens over this one: Esc, the × or a press beside it closes it. A phone opens the picture, to zoom.
   for (const a of document.querySelectorAll("a.full")) a.addEventListener("click", e => {

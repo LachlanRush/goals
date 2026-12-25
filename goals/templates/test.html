@@ -2,7 +2,7 @@
 {% from "_macros.html" import job_status, refresh_if %}
 {% set name = KINDS[t.kind] %}
 {% block title %}{{ name }} · {{ g.name }}{% endblock %}
-{% block head %}{{ refresh_if(job) }}{% if t.state in ('due', 'error') and t.started_at %}<script src="/static/test.js" defer></script>{% endif %}{% endblock %}
+{% block head %}{{ refresh_if(job) }}{% if t.state in ('due', 'error') and t.started_at %}<script src="/static/test.js?v={{ V }}" defer></script>{% endif %}{% endblock %}
 {% block page %}{{ 'focus' if t.state in ('due', 'error') }}{% endblock %}
 {% block body %}
 <header class="day">

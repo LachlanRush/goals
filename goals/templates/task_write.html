@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import task_head, task_done, task_error, checked, job_status %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
-{% block head %}<script src="/static/task.js" defer></script>{% if job.busy and it.state == 'todo' and not w.step %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
+{% block head %}<script src="/static/task.js?v={{ V }}" defer></script>{% if job.busy and it.state == 'todo' and not w.step %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
 {% block page %}focus{% endblock %}
 {% block body %}
 {% set L = S.language|capitalize %}
@@ -43,7 +43,7 @@
     {% endif %}
     <form method="post" action="/items/{{ it.id }}/task/answer" id="answer" class="stack" data-wait="Checking…" data-keep="write-{{ it.id }}-{{ w.i }}-{{ line.tries|length }}">
       <input type="hidden" name="i" value="{{ w.i }}">
-      <textarea name="text" rows="3" required lang="{{ code }}" aria-label="In {{ L }}" placeholder="In {{ L }}" autofocus autocomplete="off" autocorrect="off" spellcheck="false">{{ w.draft.text if w.draft else line.tries[-1].mine if line.tries }}</textarea>
+      <textarea name="text" rows="3" required enterkeyhint="send" lang="{{ code }}" aria-label="In {{ L }}" placeholder="In {{ L }}" autofocus autocomplete="off" autocorrect="off" spellcheck="false">{{ w.draft.text if w.draft else line.tries[-1].mine if line.tries }}</textarea>
     </form>
     <div class="actions">
       <button class="btn primary" form="answer">Check</button>
