@@ -247,14 +247,14 @@ def create_app() -> FastAPI:
                     minutes=sprint.MINUTES[it["task"]], nav="today")
 
     @app.post("/items/{item_id}/ask", response_class=PlainTextResponse)
-    def ask(item_id: int, text: str = Form(...)):
+    def ask(item_id: int, text: str = Form(...), before: str = Form("")):
         """A side question while writing: only the answer, shown until the next question or sentence (task.js)."""
         c = db.connect()
         it = found(core.item(c, item_id))
         if it["task"] != "write" or sprint.work(it).get("step") not in ("lines", "memory"):
             raise HTTPException(409, "Nothing is being written.")
         try:
-            return sprint.ask(c, it, text)
+            return sprint.ask(c, it, text, before)
         except llm.Unavailable as e:
             return PlainTextResponse(f"That didn't work: {e}", 503)
 

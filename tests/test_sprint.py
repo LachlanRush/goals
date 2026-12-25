@@ -73,7 +73,7 @@ def model(monkeypatch):
     monkeypatch.setattr(llm, "answer", answer)
     monkeypatch.setattr(llm, "json_answer", json_answer)
     monkeypatch.setattr(claude, "run", lambda prompt, *, system, schema, **k: (
-        marks(prompt) if schema is check.TOGETHER else {"rule": "", "answer": "Although, or anyway."} if schema is check.ASKED else one(prompt) if schema is check.LINE else
+        marks(prompt) if schema is check.TOGETHER else {"answer": "Although, or anyway."} if schema is check.ASKED else one(prompt) if schema is check.LINE else
         {"minutes": 40, "questions": [{"prompt": "Fill in", "answer": "x", "rubric": "x", "points": 1, "skill": "s"}]}
         if schema is coach.TEST else
         {"marks": [{"score": 1, "feedback": "Right.", "weak_point": None}], "summary": "Ready for B1."}, "sid"))

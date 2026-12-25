@@ -361,7 +361,7 @@ def answer_line(c: sqlite3.Connection, it: sqlite3.Row, mine: str) -> None:
         line |= {"de": got["clean"], "right": True, "slips": got["slips"]}
         _next_line(c, it, w, "Right.")
     elif line["tries"]:
-        line |= {"de": got["clean"], "right": False, "why": got["why"]}
+        line |= {"de": got["clean"], "right": False, "why": got["why"], "last": mine}
         _next_line(c, it, w, f"Not quite. The answer: {got['clean']} ({got['why']})")
     else:
         _said(c, it["id"], "assistant", got["hint"])
@@ -369,11 +369,19 @@ def answer_line(c: sqlite3.Connection, it: sqlite3.Row, mine: str) -> None:
     put(c, it["id"], w)
 
 
-def ask(c: sqlite3.Connection, it: sqlite3.Row, question: str) -> str:
+def ask(c: sqlite3.Connection, it: sqlite3.Row, question: str, before: str = "") -> str:
     """A side question: a one-line answer, and never the sentence they're on. Not kept."""
     w, lang = work(it), get(c, it["goal_id"])["language"]
     now = w["lines"][w["i"]]["en"] if w["step"] == "lines" else ""
-    return check.question(lang, question.strip(), now)
+    so_far = []
+    for i, x in enumerate(w["lines"][:w["i"] + 1]):
+        so_far.append(f"{i + 1}. English: {x['en']}")
+        so_far += [f"   They wrote: {t['mine']}\n   Hint: {t['hint']}" for t in x["tries"]]
+        if x.get("de"):
+            last = x.get("last", "")
+            so_far.append((f"   Then they wrote: {last}\n" if last else "") + f"   Correct: {x['de']}" +
+                          (f" ({x['why']})" if x.get("why") else ""))
+    return check.question(lang, question.strip(), now, "\n".join(so_far), before)
 
 
 def finish_writing(c: sqlite3.Connection, it: sqlite3.Row, text: str, today: date) -> None:

@@ -251,7 +251,7 @@ section.next .label.warn { color: var(--warn); }
 .sentence .yours { background: none; padding: 0; color: var(--muted); }
 .sentence .clean { font-weight: 550; }
 .marked { color: var(--muted); font-size: 1.1em; line-height: 1.9; }
-.note .md em { color: var(--muted); font-style: normal; }
+.note .md em, .answer em { color: var(--muted); font-style: normal; }
 .marked mark { background: none; color: inherit; border-bottom: 2px solid var(--warn); }
 .marked sup { margin-left: 2px; color: var(--warn); font-size: .7em; line-height: 0; }
 .sentence mark { background: var(--ok-soft); color: var(--ok); border-radius: 5px; padding: 1px 4px; }
