@@ -20,6 +20,11 @@ document.addEventListener("DOMContentLoaded", () => {
     // that a line break is coming.
     for (const b of boxes) {
       let shift = false;
+      if (form.id === "answer" && !CSS.supports("field-sizing", "content")) {   // a browser that can't grow it by itself
+        const fit = () => { b.style.height = "auto"; b.style.height = b.scrollHeight + b.offsetHeight - b.clientHeight + "px"; };
+        b.addEventListener("input", fit);
+        fit();
+      }
       b.addEventListener("keydown", e => {
         shift = e.shiftKey;
         if (e.key !== "Enter" || e.isComposing || shift || !(form.id === "answer" || e.ctrlKey || e.metaKey)) return;

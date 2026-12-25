@@ -43,7 +43,7 @@
     {% endif %}
     <form method="post" action="/items/{{ it.id }}/task/answer" id="answer" class="stack" data-wait="Checking…" data-keep="write-{{ it.id }}-{{ w.i }}-{{ line.tries|length }}">
       <input type="hidden" name="i" value="{{ w.i }}">
-      <textarea name="text" rows="3" required enterkeyhint="send" lang="{{ code }}" aria-label="In {{ L }}" placeholder="In {{ L }}" autofocus autocomplete="off" autocorrect="off" spellcheck="false">{{ w.draft.text if w.draft else line.tries[-1].mine if line.tries }}</textarea>
+      <textarea name="text" rows="1" required enterkeyhint="send" lang="{{ code }}" aria-label="In {{ L }}" placeholder="In {{ L }}" autofocus autocomplete="off" autocorrect="off" spellcheck="false">{{ w.draft.text if w.draft else line.tries[-1].mine if line.tries }}</textarea>
     </form>
     <div class="actions">
       <button class="btn primary" form="answer">Check</button>

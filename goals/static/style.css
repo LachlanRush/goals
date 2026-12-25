@@ -125,6 +125,7 @@ body:has(.sheet:popover-open) { overflow: hidden; }
 
 /* forms */
 form.inline { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+#answer textarea { min-height: 0; resize: none; overflow: hidden; field-sizing: content; }   /* a line high, growing as it fills */
 .ask { margin-top: 14px; }
 form.grow { display: flex; margin-top: 8px; }
 form.grow input[name="text"] { flex: 1; }
