@@ -141,7 +141,7 @@ misspelling, even if it happens to be another {L} word (Statt for Stadt, den for
 verb form is not a misspelling. If a misspelled word also has a wrong ending, give its basic form.
 - hint: if you changed anything besides spelling, what they need to get it right on the next try: 1 to 3 separate points in plain English, \
 each one full, simple sentence of at most 20 words, the most important first. No questions, no brackets, no grammar jargon \
-beyond case names, verb and article. Put every {L} word you mention in *asterisks*, but not the case names.
+beyond case names, verb and article. Put every {L} word you mention in *asterisks*, but no case names and no English words.
   - A wrong or missing word: give the {L} word, because they can't guess it. For a verb give the infinitive, for a noun its article.
   - Grammar: say where it goes wrong and the rule that fixes it, but leave the finished form for them to write. If a noun's \
 gender matters, give its article.
@@ -167,8 +167,10 @@ Leave hint and why empty if it's right. Capitals and punctuation alone are not m
         got["spelling"] = [x for x in got["spelling"] if not bare(x["mine"]).startswith(bare(x["right"]))]   # ss for ß is fine
         at = [norm(w).lower() for w in mine.split()]
         first = lambda p: min((at.index(w) for w in norm(" ".join(p["words"])).lower().split() if w in at), default=len(at))
-        points = sorted(got["hint"] + [{"words": [x["mine"]], "text": f"Spelling: *{x['right']}*"} for x in got["spelling"]],
-                        key=first)   # numbered in the sentence's order
+        got["spelling"].sort(key=lambda x: first({"words": [x["mine"]]}))
+        spelled = {"words": [x["mine"] for x in got["spelling"]],
+                   "text": "Spelling: " + ", ".join(f"*{x['right']}*" for x in got["spelling"])}
+        points = sorted(got["hint"] + [spelled] * bool(got["spelling"]), key=first)   # numbered in the sentence's order
         got |= {"hint": "\n".join(f"{n}. {p['text']}" for n, p in enumerate(points, 1)),
                 "marked": _marked(mine, [p["words"] for p in points])}
     return got | _judge(mine, got["clean"], [x["right"] for x in got["spelling"]])

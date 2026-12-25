@@ -331,7 +331,7 @@ def test_spelling_is_no_mistake(monkeypatch):
     said |= {"clean": "Nächstes Jahr ziehe ich in die Stadt.", "spelling": [{"mine": "Statt", "right": "Stadt"}, {"mine": "Nachstes", "right": "Nächstes"}],
              "hint": [{"words": ["der"], "text": "Akkusativ."}]}
     got = check.line("german", "", "Nachstes Jahr ziehe ich in der Statt")
-    assert got["hint"] == "1. Spelling: *Nächstes*\n2. Akkusativ.\n3. Spelling: *Stadt*"                # in the sentence's order
+    assert got["hint"] == "1. Spelling: *Nächstes*, *Stadt*\n2. Akkusativ."                # in the sentence's order
 
 
 def test_check_compares_words():
