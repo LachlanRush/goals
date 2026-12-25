@@ -20,6 +20,21 @@ document.addEventListener("DOMContentLoaded", () => {
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) form.requestSubmit();
     });
   }
+  // On a computer a book page opens over this one: Esc, the × or a press beside it closes it. A phone opens the picture, to zoom.
+  for (const a of document.querySelectorAll("a.full")) a.addEventListener("click", e => {
+    if (!matchMedia("(min-width: 900px)").matches || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    const d = document.createElement("dialog"), img = a.querySelector("img").cloneNode(), x = document.createElement("button");
+    d.className = "full";
+    img.loading = "eager";
+    x.textContent = "×";
+    x.ariaLabel = "Close";
+    d.append(img, x);
+    d.addEventListener("click", e => { if (e.target !== img) d.close(); });
+    d.addEventListener("close", () => d.remove());
+    document.body.append(d);
+    d.showModal();
+  });
   // A finished task no longer needs its kept answers.
   if (!document.querySelector("form[data-keep]")) {
     const id = location.pathname.split("/").pop();

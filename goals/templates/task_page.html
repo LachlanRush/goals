@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import task_head, task_done %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
+{% block head %}<script src="/static/task.js" defer></script>{% endblock %}
 {% block page %}focus{% endblock %}
 {% block body %}
 {{ task_head(it, name, steps) }}
@@ -17,7 +18,7 @@
         <details>
           <summary class="label">Show the table</summary>
           <div class="against">
-          {% if p.image %}<a href="/book/{{ p.image }}"><img class="book" src="/book/{{ p.image }}" alt="{{ p.ref }}" loading="lazy"></a>{% endif %}
+          {% if p.image %}<a class="full" href="/book/{{ p.image }}"><img class="book" src="/book/{{ p.image }}" alt="{{ p.ref }}" loading="lazy"></a>{% endif %}
             <div class="stack">
           {% if p.parts %}
             <h3>Tick what you got wrong</h3>
