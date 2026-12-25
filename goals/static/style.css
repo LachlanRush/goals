@@ -458,6 +458,7 @@ form.grow input[name="name"] { flex: 1; }
   .watch > section { position: sticky; top: 76px; }
   .stack > .btn, .quiz > .btn { justify-self: start; }
   .pages, .test, .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px; align-items: start; }
+  .results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 24px; align-items: end; }
   .pages > section { margin: 0; }
   .pages > :only-child .against { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 28px; align-items: start; }

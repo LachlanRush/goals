@@ -238,7 +238,7 @@ def together(language: str, answers: list[dict]) -> list[dict]:
 
 - understood: does it answer the question? First work out what they meant, through any mistakes: this is never about \
 their {L}. True if what they meant is true by the story and answers the question, even if short or only part of it. \
-Without a question, true.
+False if it answers a different question (why, when it asks what). Without a question, true.
 - note: if not understood, what's missing or untrue, in one short sentence of simple A2 {L}, to them as du. Otherwise empty.
 - sentences: every sentence they wrote, in order. mine: copied unchanged. clean: corrected so that it says what they \
 meant: wrong words, word order and sentence structure, case, endings, verb forms, spelling, articles. Change only what is \
