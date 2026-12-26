@@ -142,7 +142,7 @@ def test_today_and_page(client, german, now):   # noqa: F811
     now["d"] = date(2026, 12, 24)
     client.get("/")
     assert {r["task"] for r in c.execute("SELECT task FROM items WHERE date = '2026-12-24'")} == {"cards", "news"}
-    now["d"] = date(2026, 12, 26)                                      # Saturday: no episode
+    now["d"] = date(2026, 12, 26)                                      # Saturday: news then too
     client.get("/")
     assert {r["task"] for r in c.execute("SELECT task FROM items WHERE date = '2026-12-26'")} == {"cards", "page", "write", "news"}
 
