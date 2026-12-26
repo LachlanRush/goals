@@ -144,7 +144,7 @@ def test_today_and_page(client, german, now):   # noqa: F811
     assert {r["task"] for r in c.execute("SELECT task FROM items WHERE date = '2026-12-24'")} == {"cards", "news"}
     now["d"] = date(2026, 12, 26)                                      # Saturday: no episode
     client.get("/")
-    assert {r["task"] for r in c.execute("SELECT task FROM items WHERE date = '2026-12-26'")} == {"cards", "page", "write"}
+    assert {r["task"] for r in c.execute("SELECT task FROM items WHERE date = '2026-12-26'")} == {"cards", "page", "write", "news"}
 
 
 def test_goals_beside_a_sprint(client, german):   # noqa: F811
@@ -155,7 +155,7 @@ def test_goals_beside_a_sprint(client, german):   # noqa: F811
     w = dayplan.week(c, TUE)
     assert [(d["date"].day, [(t["title"], t["minutes"]) for t in d["things"]]) for d in w["days"]] == [
         (21, []), (22, [("German", 75)]), (23, [("German", 75)]), (24, [("German", 25)]), (25, [("German", 75)]),
-        (26, [("German", 60)]), (27, [("German", 60)])]                 # where its plan has it; nothing past Sunday
+        (26, [("German", 75)]), (27, [("German", 75)])]                 # where its plan has it; nothing past Sunday
     assert client.post("/week", data={"goal_id": gid, "to": "2026-12-23"}).status_code == 400
 
 
@@ -259,6 +259,19 @@ def test_news(client, german, now, monkeypatch):   # noqa: F811
     assert jobs.error(c, f"item:{j}")                                   # a failure is only tried again now and then
     jobs.tick(c, retry=True)
     assert "<video" in client.get(f"/items/{j}").text
+
+
+def test_news_every_day(client, german, monkeypatch):   # noqa: F811
+    c, gid = german
+    S = sprint.get(c, gid)
+    assert all("news" in sprint.tasks_on(c, S, TUE + timedelta(days=n)) for n in range(6))     # the weekend too
+
+
+def test_an_earlier_episode_when_there_is_no_new_one(monkeypatch):
+    monkeypatch.setattr(news, "_get", lambda url: "")
+    monkeypatch.setattr(news, "episodes", lambda page: [{"date": f"2026-12-{d}", "subtitles": ""} for d in (23, 22, 21, 18, 17)])
+    monkeypatch.setattr(news, "stories", lambda xml: ["x"])
+    assert news.latest({"2026-12-23", "2026-12-22", "2026-12-21", "2026-12-18"})["date"] == "2026-12-17"
 
 
 def test_one_question_a_story():

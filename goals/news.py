@@ -70,8 +70,9 @@ def stories(xml: str) -> list[str]:
 
 
 def latest(seen: set[str]) -> dict | None:
-    """The newest episode not in `seen` (dates), with its stories; None when there's nothing new."""
-    for e in episodes(_get(INDEX))[:3]:   # older than that is no longer news
+    """The newest episode not in `seen` (dates), with its stories. There's none at weekends and on holidays, so then it's
+    an earlier one, as far back as the page goes (about two weeks); None when they've all been seen."""
+    for e in episodes(_get(INDEX)):
         if e["date"] not in seen:
             return e | {"stories": stories(_get(e["subtitles"]))}
     return None

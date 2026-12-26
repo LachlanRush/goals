@@ -112,7 +112,7 @@ out each day from it and what's been done:
 - **Tables**: copy a grammar table from the page's picture, close it, write it again from memory, tick the mistakes. Then straight on to the next step.
 - **Paragraph** (languages): English lines one at a time, on a topic the app picks, made to need the day's grammar and ready when the day starts. A mistake gets a hint (the words they need, and the rule to use), a
   second one the answer with a one-line reason. Then the whole text again from memory. About once a week an old corrected text comes back instead.
-- **News** (weekdays): the newest Tagesschau in Einfacher Sprache not done yet (it comes out in the evening, so
+- **News** (every day; an earlier one when there's no new one, as at weekends): the newest Tagesschau in Einfacher Sprache not done yet (it comes out in the evening, so
   usually the day before's), ready with its questions when the day starts at 04:00 (`jobs.run_daily`). The video
   and the questions, one a story and in their order, are on one page: choices, a short answer, and for
   the last story two sentences on what happened, in their own words, all in simple German. The transcript shows only afterwards.

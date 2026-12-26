@@ -79,7 +79,7 @@
       <label><span>Light days</span><textarea name="light" rows="2" placeholder="2026-12-24, 2026-12-25">{{ S.light|join(', ') }}</textarea></label>
       <label><span>Language</span><input name="language" value="{{ S.language|capitalize }}"></label>
       <label><span>Flashcards</span><input name="cards" value="{{ S.cards }}"></label>
-      <label class="check"><input type="checkbox" name="news" value="1" {% if S.news %}checked{% endif %}> Tagesschau quiz on weekdays</label>
+      <label class="check"><input type="checkbox" name="news" value="1" {% if S.news %}checked{% endif %}> Tagesschau quiz every day</label>
       <label><span>Plan</span><textarea name="plan" rows="16" class="mono" spellcheck="false" placeholder="## group (days)&#10;use: grammar&#10;- table | where | image | parts">{{ plan_text }}</textarea></label>
       <label class="check"><input type="checkbox" name="active" value="1" {% if g.active %}checked{% endif %}> Active</label>
       <button class="btn primary">Save</button>

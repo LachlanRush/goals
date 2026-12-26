@@ -159,7 +159,7 @@ def tasks_on(c: sqlite3.Connection, S: dict, d: date) -> list[str]:
         return []
     topic = schedule(c, S, d)[0]["topic"]
     return [task for task, on in (("cards", S["cards"]), ("page", topic and group(S, topic)["pages"]),
-                                  ("write", topic and S["language"]), ("news", S["news"] and d.weekday() < 5)) if on]
+                                  ("write", topic and S["language"]), ("news", S["news"])) if on]
 
 
 def run(c: sqlite3.Connection, goal_id: int, d: date) -> list[dict]:
