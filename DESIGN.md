@@ -115,7 +115,7 @@ out each day from it and what's been done:
 - **News** (every day; an earlier one when there's no new one, as at weekends): the newest Tagesschau in Einfacher Sprache not done yet (it comes out in the evening, so
   usually the day before's), ready with its questions when the day starts at 04:00 (`jobs.run_daily`). The video
   and the questions, one a story and in their order, are on one page: choices, a short answer, and for
-  the last story two sentences on what happened, in their own words, all in simple German. The transcript shows only afterwards.
+  the last story two sentences on what happened, in their own words, all in simple German. Ticking a question, or Enter in its box, folds it up. The transcript shows only afterwards.
 - **Flashcards**: a tick-off; the cards live in Anki.
 - **Final test**: Claude writes it two days ahead from the groups and the weak points, and marks it. Then the sprint
   can carry on as a learning goal, which starts with the weak points and the result.

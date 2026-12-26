@@ -16,12 +16,19 @@ document.addEventListener("DOMContentLoaded", () => {
       button.textContent = form.dataset.wait;
     });
     addEventListener("pageshow", () => { button.disabled = false; button.textContent = label; });
-    // Enter sends, or goes to the next empty box if there is one; Shift+Enter is a new line. A phone's keyboard may only
-    // say that a line break is coming.
+    // Enter sends; Shift+Enter is a new line. A phone's keyboard may only say that a line break is coming. In the news
+    // quiz it ticks that question, which folds it up, and sends once all are ticked.
+    const ticks = [...form.querySelectorAll(".shut input")];
     const send = b => {
-      const next = boxes.find(x => x !== b && !x.value.trim());
-      if (next && b.value.trim()) next.focus(); else form.requestSubmit();
+      const tick = b.closest(".q")?.querySelector(".shut input");
+      if (tick && b.value.trim()) { b.blur(); tick.checked = true; }
+      if (ticks.every(t => t.checked)) form.requestSubmit();
     };
+    // One without an answer that's needed opens again when it's sent.
+    form.addEventListener("invalid", e => {
+      const tick = e.target.closest(".q")?.querySelector(".shut input");
+      if (tick) tick.checked = false;
+    }, true);
     for (const b of boxes) {
       let shift = false;
       if (form.id === "answer" && !CSS.supports("field-sizing", "content")) {   // a browser that can't grow it by itself
@@ -42,6 +49,9 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     }
   }
+  // Back to the video from a box: leave the box, or a phone scrolls to it again when the keyboard goes.
+  for (const v of document.querySelectorAll("video")) for (const on of ["pointerdown", "play"])
+    v.addEventListener(on, () => { if (document.activeElement?.matches("textarea, input")) document.activeElement.blur(); });
   // On a computer a book page opens over this one: Esc, the × or a press beside it closes it. A phone opens the picture, to zoom.
   for (const a of document.querySelectorAll("a.full")) a.addEventListener("click", e => {
     if (!matchMedia("(min-width: 900px)").matches || e.ctrlKey || e.metaKey || e.shiftKey) return;

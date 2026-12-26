@@ -30,7 +30,8 @@
         {% for q in w.quiz %}
           {% set name = 'q%d' % loop.index0 %}
           <fieldset class="q" lang="de">
-            <legend><span class="n">Frage {{ loop.index }}</span> <span class="ask">{{ q.question }}</span></legend>
+            <legend><span><span class="n">Frage {{ loop.index }}</span> <span class="ask">{{ q.question }}</span></span>
+              <label class="shut"><input type="checkbox" aria-label="Fertig" autocomplete="off"></label></legend>
             {% if q.kind == 'choice' %}
               {% for o in q.options %}<label class="check"><input type="radio" name="{{ name }}" value="{{ loop.index0 }}" required {% if d[name] == loop.index0|string %}checked{% endif %}><span>{{ o }}</span></label>{% endfor %}
             {% else %}
