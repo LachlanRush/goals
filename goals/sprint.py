@@ -369,19 +369,39 @@ def answer_line(c: sqlite3.Connection, it: sqlite3.Row, mine: str) -> None:
     put(c, it["id"], w)
 
 
-def ask(c: sqlite3.Connection, it: sqlite3.Row, question: str, before: str = "") -> str:
-    """A side question: a one-line answer, and never the sentence they're on. Not kept."""
-    w, lang = work(it), get(c, it["goal_id"])["language"]
-    now = w["lines"][w["i"]]["en"] if w["step"] == "lines" else ""
-    so_far = []
+def ask(c: sqlite3.Connection, it: sqlite3.Row, question: str, before: str = "", i: int = 0) -> str:
+    """A side question: a one-line answer. Not kept. While writing, never the whole sentence they're on; after the news,
+    on question `i`."""
+    w, lang = work(it), get(c, it["goal_id"])["language"] or "german"
+    return check.question(lang, question.strip(), _news_so_far(w, i) if it["task"] == "news" else _text_so_far(w, lang), before)
+
+
+def _text_so_far(w: dict, lang: str) -> str:
+    out = ["They're writing a text, sentence by sentence, and it's usually about the sentence they're on or the one before. "
+           "The text so far, the last sentence at the end:"]
     for i, x in enumerate(w["lines"][:w["i"] + 1]):
-        so_far.append(f"{i + 1}. English: {x['en']}")
-        so_far += [f"   They wrote: {t['mine']}\n   Hint: {t['hint']}" for t in x["tries"]]
+        out.append(f"{i + 1}. English: {x['en']}")
+        out += [f"   They wrote: {t['mine']}\n   Hint: {t['hint']}" for t in x["tries"]]
         if x.get("de"):
-            last = x.get("last", "")
-            so_far.append((f"   Then they wrote: {last}\n" if last else "") + f"   Correct: {x['de']}" +
-                          (f" ({x['why']})" if x.get("why") else ""))
-    return check.question(lang, question.strip(), now, "\n".join(so_far), before)
+            out.append((f"   Then they wrote: {x['last']}\n" if x.get("last") else "") + f"   Correct: {x['de']}" +
+                       (f" ({x['why']})" if x.get("why") else ""))
+    if w["step"] == "lines":
+        out.append(f"\nThe sentence they're putting into {lang.capitalize()} now, so don't translate it whole: "
+                   f"\"{w['lines'][w['i']]['en']}\"")
+    return "\n".join(out)
+
+
+def _news_so_far(w: dict, i: int) -> str:
+    q, r = w["quiz"][i], w["result"][i]
+    out = [f"They've watched a news story and answered a question on it. It's usually about the answer, the corrections or a word "
+           f"in the story.\nThe story: {w['stories'][i]}\nThe question: {q['question']}"]
+    if q["kind"] == "choice":
+        out += [f"The choices: {' / '.join(q['options'])}",
+                f"They chose: {q['options'][r['choice']] if r['choice'] >= 0 else 'nothing'}", f"Right: {q['options'][q['right']]}"]
+    else:
+        out += [f"They wrote: {s['mine']}\nCorrect: {s['clean']}" + (f" ({s['why']})" if s["why"] else "") for s in r["sentences"]]
+        out += [f"A note they got: {r['note']}"] * bool(r["note"]) + [f"A possible answer: {q['answer']}"]
+    return "\n".join(out)
 
 
 def finish_writing(c: sqlite3.Connection, it: sqlite3.Row, text: str, today: date) -> None:

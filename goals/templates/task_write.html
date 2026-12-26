@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import task_head, task_done, task_error, checked, job_status %}
+{% from "_macros.html" import task_head, task_done, task_error, checked, job_status, side_question %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
 {% block head %}<script src="/static/task.js?v={{ V }}" defer></script>{% if job.busy and it.state == 'todo' and not w.step %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
 {% block page %}focus{% endblock %}
@@ -8,13 +8,6 @@
 {% set code = {'german': 'de', 'french': 'fr', 'spanish': 'es', 'italian': 'it'}.get(S.language, '') %}
 {{ task_head(it, name, steps) }}
 {% if it.state == 'todo' %}{{ task_error(w) }}{% endif %}
-
-{% macro side_question() %}
-  <div class="side-question">
-    <form method="post" action="/items/{{ it.id }}/ask" class="inline grow"><input name="text" required aria-label="Question" autocomplete="off"><button class="btn">Ask</button></form>
-    <div class="answer" aria-live="polite"></div>
-  </div>
-{% endmacro %}
 
 {% if it.state == 'todo' and not w.step %}
   <section class="next quiet">
@@ -49,7 +42,7 @@
       <button class="btn primary" form="answer">Check</button>
     </div>
   </section>
-  {{ side_question() }}
+  {{ side_question(it) }}
 
 {% elif it.state == 'todo' and w.step == 'memory' %}
   {% set last = w.lines[-1] %}
@@ -65,7 +58,7 @@
       <button class="btn primary">Check</button>
     </form>
   </section>
-  {{ side_question() }}
+  {{ side_question(it) }}
 
 {% elif w.final %}
   <section>

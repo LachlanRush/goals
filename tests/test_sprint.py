@@ -243,6 +243,9 @@ def test_news(client, german, now, monkeypatch):   # noqa: F811
     page = client.post(f"/items/{i}/task/answer", data={"q0": str(right), "q1": "Die Leitungen.",
                                                         "q2": "Die Leitungen sind kaputt. Ich habe ein Hund."}).text
     assert page.count("✓ Richtig") == 2
+    assert page.count('class="side-question"') == 3                      # one to ask about each
+    assert client.post(f"/items/{i}/ask", data={"text": "what is kaputt", "i": "2"}).text == "Although, or anyway."
+    assert client.post(f"/items/{i}/ask", data={"text": "x", "i": "3"}).status_code == 409
     assert "<mark>einen</mark>" in page and "Das ist nicht passiert." in page and "Die Leitungen sind alt." in page
     now["d"] = TUE + timedelta(days=1)
     client.get("/")

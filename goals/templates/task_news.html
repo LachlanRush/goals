@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import task_head, task_done, task_error, checked, job_status %}
+{% from "_macros.html" import task_head, task_done, task_error, checked, job_status, side_question %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
 {% block head %}<script src="/static/task.js?v={{ V }}" defer></script>{% if job.busy and it.state == 'todo' %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
 {% block page %}focus{% endblock %}
@@ -65,6 +65,7 @@
           {% if not r.ok %}<div><p class="part">Eine mögliche Antwort</p><p>{{ q.answer }}</p></div>{% endif %}
         {% endif %}
         {% if q.line %}<p class="quote">{{ q.line }}</p>{% endif %}
+        {{ side_question(it, loop.index0) }}
       </section>
     {% endfor %}
     <section class="result" lang="de"><details><summary class="label">Der ganze Text</summary>{% for s in w.stories %}<p class="small">{{ s }}</p>{% endfor %}</details></section>

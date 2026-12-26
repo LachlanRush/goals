@@ -68,7 +68,6 @@ document.addEventListener("DOMContentLoaded", () => {
     d.showModal();
   });
   // A side question: its answer stays until the next one, or the next sentence.
-  let before = "";   // the last question and answer, so the next can be about them
   for (const form of document.querySelectorAll(".side-question form")) form.addEventListener("submit", async e => {
     e.preventDefault();
     const out = form.parentElement.querySelector(".answer"), button = form.querySelector("button"), q = form.elements.text.value;
@@ -76,13 +75,13 @@ document.addEventListener("DOMContentLoaded", () => {
     button.disabled = true;
     out.innerHTML = '<p class="small muted">…</p>';
     try {
-      const r = await fetch(form.action, {method: "POST", body: new URLSearchParams({text: q, before})}), said = await r.text();
+      const r = await fetch(form.action, {method: "POST", body: new URLSearchParams([...new FormData(form), ["before", form.dataset.before || ""]])}), said = await r.text();
       const asked = document.createElement("p");
       asked.className = "small muted";
       asked.textContent = q;
       out.innerHTML = md(said);
       out.prepend(asked);
-      if (r.ok) { form.elements.text.value = ""; before = `Question: ${q}\nAnswer: ${said}`; }
+      if (r.ok) { form.elements.text.value = ""; form.dataset.before = `Question: ${q}\nAnswer: ${said}`; }
     } catch {
       out.textContent = "That didn't work. Try again.";
     }

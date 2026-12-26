@@ -193,20 +193,16 @@ def _marked(mine: str, points: list[list[str]]) -> list[dict]:
 ASKED = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}
 
 
-def question(language: str, asked: str, now: str = "", so_far: str = "", before: str = "") -> str:
-    """A side question while writing. By Claude; the local model if it can't. `now`: the English line they're on; `so_far`:
-    the text up to here, with their tries and the corrections; `before`: the last question and its answer."""
+def question(language: str, asked: str, about: str, before: str = "") -> str:
+    """A side question. By Claude; the local model if it can't. `about`: what they're working on, with their tries and the
+    corrections; `before`: the last question and its answer."""
     L = language.capitalize()
-    system = (f"An A2 {L} learner is writing a text, sentence by sentence, and has a side question. It's usually "
-              "about the sentence they're on or the one before. Answer only what they asked, in plain English, in one short sentence of at most 15 "
-              "words (25 for a why). For a word, just the word, with its article if it's a noun. For a choice between two "
+    system = (f"An A2 {L} learner has a side question while practising. Answer only what they asked, in plain English, in "
+              "one short sentence of at most 15 words (25 for a why). For how to say a word, just the word, with its article "
+              f"if it's a noun; for what a {L} word means, just the English. For a choice between two "
               "forms, the right one together with the word that decides it (mit dir, not only dir). For a why, the actual "
               "reason in their sentence, naming the word that causes it. They may leave out umlauts (fur is für). No example, "
-              "no alternatives, nothing extra. Never guess or say probably.")
-    if so_far:
-        system += f"\n\nTheir text so far, the last sentence at the end:\n{so_far}"
-    if now:
-        system += f"\n\nThe sentence they're putting into {L} now, so don't translate it whole: \"{now}\""
+              f"no alternatives, nothing extra. Never guess or say probably.\n\n{about}")
     if before:
         system += f"\n\nJust before this, they asked and were told:\n{before}"
     try:
