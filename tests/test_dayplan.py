@@ -31,7 +31,7 @@ def test_length_comes_from_the_goal(c):
     a, b, m = goal(c, "Gym", 75), goal(c, "Run", None), goal(c, "Music", None, "minutes", 120, "mon,tue")
     short = goal(c, "Cards", 10)
     lengths = {t["title"]: (t["minutes"], t["room"]) for t in dayplan.view(c, MON, MON)["tray"]}
-    assert lengths == {"Gym": (75, 75), "Run": (60, 60), "Music": (60, 60), "Cards": (10, 30)}
+    assert lengths == {"Gym": (75, 75), "Run": (60, 60), "Music": (60, 60), "Cards": (10, 40)}
     put(c, a, 600)
     core.day(c, MON)
     core.complete(c, c.execute("SELECT id FROM items").fetchone()[0], MON)
@@ -43,30 +43,30 @@ def test_blocks_slide_down_and_drop_before_or_after(c):
     put(c, a, 600)
     put(c, b, 660)
     put(c, x, 615)                                                # on A's first half: before it
-    assert at(c) == [("X", 600, 630), ("A", 630, 690), ("B", 690, 750)]
+    assert at(c) == [("X", 600, 640), ("A", 640, 700), ("B", 700, 760)]
     put(c, x, 675)                                                # on A's second half: after it
-    assert at(c) == [("A", 630, 690), ("X", 690, 720), ("B", 720, 780)]
+    assert at(c) == [("A", 640, 700), ("X", 700, 740), ("B", 740, 800)]
 
 
-def test_ends_at_eight(c):
+def test_ends_at_ten(c):
     a, b = goal(c, "A"), goal(c, "B")
     put(c, a, 23 * 60)
-    assert at(c) == [("A", 1140, 1200)]
+    assert at(c) == [("A", 1260, 1320)]
     with pytest.raises(dayplan.NoRoom):
-        put(c, b, 1175)
-    assert at(c) == [("A", 1140, 1200)]
+        put(c, b, 1295)
+    assert at(c) == [("A", 1260, 1320)]
     put(c, b, 0)
     assert at(c)[0] == ("B", 480, 540)
 
 
 def test_a_longer_goal_moves_the_rest_or_unplaces_it(c):
     a, b = goal(c, "A", 30), goal(c, "B", 60)
-    put(c, a, 1080)
-    put(c, b, 1110)
+    put(c, a, 1200)
+    put(c, b, 1230)
     c.execute("UPDATE goals SET session_minutes = 60 WHERE id = ?", (a,))
-    assert at(c) == [("A", 1080, 1140), ("B", 1140, 1200)]
+    assert at(c) == [("A", 1200, 1260), ("B", 1260, 1320)]
     c.execute("UPDATE goals SET session_minutes = 90 WHERE id = ?", (a,))
-    assert at(c) == [("A", 1080, 1170)]
+    assert at(c) == [("A", 1200, 1290)]
     assert [t["title"] for t in dayplan.view(c, MON, MON)["tray"]] == ["B"]
 
 
@@ -181,8 +181,8 @@ def test_page(client, c, now):   # noqa: F811
     page = slot(client, MON, 1, "place", start=600).text
     assert page.index('data-start="600"') < page.index('data-start="1050"')
     assert 'data-start="1050"' not in slot(client, MON, 2, "remove").text
-    slot(client, MON, 2, "place", start=1170)
-    assert "No room for it there before 8 pm." in slot(client, MON, 1, "place", start=1185).text
+    slot(client, MON, 2, "place", start=1290)
+    assert "No room for it there before 10 pm." in slot(client, MON, 1, "place", start=1305).text
     assert client.post("/slots", data={"day": "2026-12-13", "goal_id": 1, "do": "place"}).status_code == 400
     assert f'data-day="{MON}"' in client.get("/").text
     assert client.post("/slots", data={"day": f"{TUE}", "goal_id": 1, "do": "place"}).status_code == 400

@@ -302,7 +302,7 @@ form.grow input[name="name"] { flex: 1; }
 .time { font-size: .85rem; color: var(--accent); font-weight: 600; min-width: 4.6em; }
 .time.muted { color: var(--muted); font-weight: 400; }
 /* The hours fill what's left of the screen; --m is the least a minute takes. */
-.dayplan { --m: .75px; margin: 0; display: flex; flex-direction: column; min-height: calc(100dvh - 128px); }
+.dayplan { --m: .64px; margin: 0; display: flex; flex-direction: column; min-height: calc(100dvh - 128px); }
 .hours { margin-top: 18px; flex: 1; display: grid; }
 .chip, .block { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .grab { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
@@ -413,7 +413,7 @@ form.grow input[name="name"] { flex: 1; }
   .sheet > section:not(.next) > details > summary.label { min-height: 56px; }
 
   /* today: goals to place above the hours; a tapped block's buttons just above the tabs */
-  .dayplan { --m: .72px; min-height: calc(100dvh - 100px - env(safe-area-inset-bottom)); }
+  .dayplan { --m: .62px; min-height: calc(100dvh - 100px - env(safe-area-inset-bottom)); }
   .chip { padding: 10px 14px; }
   .on .btn { width: 100%; }
   .against > .stack { margin-top: 14px; }

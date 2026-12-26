@@ -34,10 +34,10 @@ The Today page (`dayplan.py`, `static/dayplan.js`):
 - **Tokens**: goals whose week isn't met, a sprint's run and tests. Each has a name, how long it takes and a tick box;
   what's done in the app also has Start.
   The + logs something else. Ticking is all that's needed; a time is optional.
-- **The hours**, 8 am to 8 pm. Drag a token to a time (hold first, by touch), or back off. A click on one with Start opens it. They fill
+- **The hours**, 8 am to 10 pm. Drag a token to a time (hold first, by touch), or back off. A click on one with Start opens it. They fill
   what's left of the screen.
 - A block is as long as the goal says one takes ("How long one takes"; an hour until it's set). It can be moved or taken
-  off, not resized. One put on another moves what's after it down; if that would pass 8 pm, it isn't placed.
+  off, not resized. One put on another moves what's after it down; if that would pass 10 pm, it isn't placed.
 - It's only a plan: progress is what's ticked off, whenever that was, and a time gone by is no fault.
 - **Reminders** are the phone app's own alarms (`android/…/Reminders.kt`), so nothing goes through a push service: one
   when each block starts. The app fetches `/reminders.json` when Today opens or the plan changes, and about every 15

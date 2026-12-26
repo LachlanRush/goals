@@ -1,9 +1,9 @@
-"""The day plan: when today's goals are meant to be done, as blocks from 08:00 to 20:00.
+"""The day plan: when today's goals are meant to be done, as blocks from 08:00 to 22:00.
 
 - Planned a day at a time, usually the night before or that morning. Only the week's amounts are set ahead (core.py).
 - A block (`slots`) is only a plan. Progress comes from what's ticked off, whenever that was. One a day per goal; a
   sprint's tasks are one block. How long it is comes from the goal, not the plan.
-- Blocks don't overlap: one put on another moves what's after it down. If that would pass 20:00, it isn't placed.
+- Blocks don't overlap: one put on another moves what's after it down. If that would pass 22:00, it isn't placed.
 - Placing something today puts it on today's list. Something not done by the day's end can be placed again.
 """
 from __future__ import annotations
@@ -15,9 +15,9 @@ from datetime import date, datetime, time, timedelta
 from . import core, db, ladder, sprint
 from . import days as D
 
-OPEN, CLOSE = 8 * 60, 20 * 60   # minutes after midnight
+OPEN, CLOSE = 8 * 60, 22 * 60   # minutes after midnight
 STEP = 5                        # starts are on these
-SHORTEST = 30                   # room a block takes at least, so a 10-minute one can still be read and tapped
+SHORTEST = 40                   # room a block takes at least, so a 10-minute one can still be read and tapped
 UNKNOWN = 60                    # a goal counted in times, until it says how long one takes
 
 
@@ -159,7 +159,7 @@ def place(c: sqlite3.Connection, d: date, goal_id: int, task: str, start: int, t
     moved = _slide([b for b in others if b["start"] < start] + [me | {"start": start}] +
                    [b for b in others if b["start"] >= start])
     if moved[-1]["end"] > CLOSE:
-        raise NoRoom("No room for it there before 8 pm.")
+        raise NoRoom("No room for it there before 10 pm.")
     _save(c, d, moved)
     if d == today:
         make_items(c, today)
