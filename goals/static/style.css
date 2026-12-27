@@ -162,6 +162,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 18
   border: 1px solid var(--line); font-size: .85rem; color: var(--muted); cursor: pointer; user-select: none;
 }
 .days input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.days input:disabled + span { opacity: .35; cursor: default; }
 .days input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .btn {
@@ -324,7 +325,7 @@ form.grow input[name="name"] { flex: 1; }
 .begin { flex: none; padding: 0 10px; border-radius: 7px; background: var(--accent); color: var(--accent-ink); font-size: .82rem; font-weight: 600; line-height: 22px; text-decoration: none; }
 .done > .begin { background: none; color: var(--muted); }
 .tray { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); line-height: 1.4; }
+.chip { display: flex; align-items: center; gap: 10px; max-width: 100%; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); line-height: 1.4; }
 .chip.done { cursor: default; opacity: .6; }
 .chip.done .name { text-decoration: line-through; }
 .plus { width: 38px; border: 1px dashed var(--line); border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 1.2rem; cursor: pointer; }
@@ -355,16 +356,18 @@ form.grow input[name="name"] { flex: 1; }
 .tray.over { outline: 2px dashed var(--line); outline-offset: 4px; border-radius: 6px; min-height: 48px; }
 /* the week: the same tokens, on days */
 #week .grab { flex-wrap: nowrap; }
+.chip .name { white-space: normal; overflow-wrap: anywhere; }   /* a typed task can be long */
 #week .when { margin-left: auto; }
 #week .chip.done:not(.set) { cursor: grab; }
-.many { display: flex; align-items: center; gap: 6px; }
-.many + .many { margin-left: 8px; }
+.many { display: flex; align-items: center; gap: 6px; margin-right: 8px; min-width: 0; }
 .day-col.past { background: none; }
 .week-days { display: grid; gap: 10px; margin-top: 18px; }
 .day-col { margin: 0; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
 .day-col h2 { margin: 0; font-size: 1rem; }
 .day-col.over { border-color: var(--accent); background: var(--soft); }
 #week .tray { min-height: 40px; }
+#week form.do { display: flex; margin: 0; }
+.off { margin: -5px -10px -5px -8px; padding: 5px 12px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 1.15rem; line-height: 1.3; cursor: pointer; }
 .chip.set { cursor: default; background: none; }
 .dayplan.busy { opacity: .7; }
 /* A phone: one column, one thing at a time. Tabs at the bottom, sheets for what's only sometimes needed, and room for a
@@ -433,7 +436,7 @@ form.grow input[name="name"] { flex: 1; }
   #week { display: flex; flex-direction: column; gap: 10px; min-height: calc(100dvh - 88px - env(safe-area-inset-bottom)); }
   #week .chip { padding: 5px 10px; }
   .week-days { flex: 1; gap: 6px; margin: 0; }
-  .day-col { display: grid; grid-template-columns: 3.4em 1fr; align-items: center; padding: 5px 10px; }
+  .day-col { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); align-items: center; padding: 5px 10px; }
   .day-col .rest { display: none; }
   .on-day { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip .begin { line-height: 30px; padding: 0 14px; }
@@ -461,7 +464,7 @@ form.grow input[name="name"] { flex: 1; }
   .sheet:not(.side)[popover] { width: 440px; max-height: 85vh; margin: auto; border-radius: var(--radius); padding: 0 22px 22px; }
 
   .week-days { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
-  .on-day { display: grid; gap: 8px; }
+  .on-day { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
   .day-col { display: grid; gap: 8px; padding: 10px 8px; align-content: start; min-height: 260px; }
 
   .watch { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }

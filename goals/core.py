@@ -18,7 +18,7 @@ from . import days as D
 
 
 def goals(c: sqlite3.Connection, active_only: bool = True) -> list[sqlite3.Row]:
-    """The tracked ones: not the one-offs logged with Today's +."""
+    """The tracked ones: not the one-offs typed into a +."""
     q = "SELECT * FROM goals WHERE kind != 'once'" + (" AND active = 1" if active_only else "") + " ORDER BY active DESC, position"
     return c.execute(q).fetchall()
 
@@ -165,13 +165,20 @@ def undo(c: sqlite3.Connection, item_id: int, today: date) -> None:
     if not it or it["state"] != "done":
         return
     c.execute("DELETE FROM entries WHERE item_id = ?", (item_id,))
-    if it["kind"] == "once":   # it was only there as done
-        c.execute("DELETE FROM items WHERE id = ?", (item_id,))
-        c.execute("DELETE FROM goals WHERE id = ?", (it["goal_id"],))
+    if it["kind"] == "once" and not goal(c, it["goal_id"])["weekly_amount"]:   # it was only there as done
+        remove_once(c, it["goal_id"])
         return
     c.execute("UPDATE items SET state = 'todo', done_at = NULL WHERE id = ?", (item_id,))
     if not it["task"]:
         _undrop(c, it["goal_id"], today)
+
+
+def remove_once(c: sqlite3.Connection, goal_id: int) -> None:
+    """A one-off, gone altogether."""
+    if (g := goal(c, goal_id)) and g["kind"] == "once":
+        for table in ("entries", "items", "slots", "week_days"):
+            c.execute(f"DELETE FROM {table} WHERE goal_id = ?", (goal_id,))
+        c.execute("DELETE FROM goals WHERE id = ?", (goal_id,))
 
 
 def _undrop(c: sqlite3.Connection, goal_id: int, today: date) -> None:

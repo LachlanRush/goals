@@ -216,3 +216,58 @@ def test_reminders(client, c, monkeypatch):   # noqa: F811
     assert datetime.fromtimestamp(r[0]["at"] / 1000) == datetime(day.year, day.month, day.day, 10)
     core.complete(c, c.execute("SELECT id FROM items").fetchone()[0], day)
     assert [x["title"] for x in client.get("/reminders.json").json()] == []
+
+
+def test_one_off_on_a_later_day(client, c, now):   # noqa: F811
+    add = lambda name, d, time="30": client.post("/week/add", data={"name": name, "time": time, "day": str(d)})
+    move = lambda was="", to="": client.post("/week", data={"goal_id": 1, "was": str(was), "to": str(to)}).status_code
+    week = lambda: ([(d["date"].day, t["title"], t["done"]) for d in dayplan.week(c, now["d"])["days"] for t in d["things"]],
+                    [t["title"] for t in dayplan.week(c, now["d"])["loose"]])
+    today = lambda: [(t["title"], t["done"]) for t in dayplan.view(c, now["d"], now["d"])["tray"]]
+    wed, thu = MON + timedelta(days=2), MON + timedelta(days=3)
+    assert "Post  the" not in add(" Post  the parcel ", wed).text
+    assert week() == ([(16, "Post the parcel", False)], []) and today() == []
+    assert "Post the parcel" not in client.get("/goals").text and "Remove" not in client.get("/week").text
+    assert [add("x", d).status_code for d in (MON - timedelta(days=1), MON + timedelta(days=7))] == [400, 400]
+    assert add(" ", wed).status_code == 400 and add("x", wed, "soon").status_code == 400
+    assert move(wed, thu) == 200 and week() == ([(17, "Post the parcel", False)], [])
+
+    now["d"] = thu                                                     # its day: ticked, and unticked it's still to do
+    page = client.get("/").text
+    assert "Post the parcel" in page and 'href="/run/' not in page and "30m" in page
+    client.post("/tick", data={"goal_id": 1, "on": "1"})
+    assert today() == [("Post the parcel", True)] and week() == ([(17, "Post the parcel", True)], [])
+    client.post("/tick", data={"goal_id": 1})
+    assert today() == [("Post the parcel", False)] and week() == ([(17, "Post the parcel", False)], [])
+    slot(client, thu, 1, "place", start=600)
+    assert at(c, thu, thu) == [("Post the parcel", 600, 640)]
+
+    now["d"] = MON + timedelta(days=8)                                 # missed: no day, even the week after, and still there
+    client.get("/")
+    assert week() == ([], ["Post the parcel"]) and today() == [("Post the parcel", False)]
+    assert move(to=MON + timedelta(days=7)) == 200                     # it was done yesterday
+    assert week() == ([(21, "Post the parcel", True)], []) and today() == []
+    assert move(MON + timedelta(days=7)) == 200 and week() == ([], ["Post the parcel"])
+    client.post("/tick", data={"goal_id": 1, "on": "1"})
+    now["d"] += timedelta(days=7)
+    assert week() == ([], []) and today() == []                        # done: gone the week after
+
+    add("Bank", now["d"])
+    gid = c.execute("SELECT id FROM goals WHERE name = 'Bank'").fetchone()[0]
+    slot(client, now["d"], gid)
+    client.post("/week", data={"goal_id": gid, "was": str(now["d"]), "to": ""})
+    assert "Remove Bank" in client.get("/week").text
+    client.post("/week/remove", data={"goal_id": gid})
+    assert week() == ([], []) and not core.goal(c, gid)
+
+
+def test_one_off_with_a_goals_name(client, c):   # noqa: F811
+    gid = goal(c, n=1)
+    days = lambda: [(d["date"].day, t["goal_id"]) for d in dayplan.week(c, MON)["days"] for t in d["things"]]
+    add = lambda d: client.post("/week/add", data={"name": "gym", "time": "30", "day": str(d)})
+    add(TUE), add(TUE)
+    assert days() == [(15, gid)]
+    add(MON)                                                           # it has no time left: one more, by itself
+    assert days() == [(14, gid + 1), (15, gid)]
+    client.post("/week/remove", data={"goal_id": gid})
+    assert core.goal(c, gid)                                           # only one-offs

@@ -1,18 +1,14 @@
 {% extends "base.html" %}
-{% from "_macros.html" import sheet_head %}
+{% from "_macros.html" import sheet_head, what_and_long %}
 {% block head %}<script src="/static/drag.js?v={{ V }}" defer></script>
 <script src="/static/dayplan.js?v={{ V }}" defer></script>{% endblock %}
 {% block body %}
-{% if goals %}
+{% if goals or plan.tray or plan.blocks %}
 {% include "_dayplan.html" %}
 <div class="sheet" id="log" popover>
   {{ sheet_head('log', 'Log something else') }}
   <form method="post" action="/log" class="stack">
-    <label>Goal <input name="name" required pattern=".*\S.*" autocomplete="off" autofocus></label>
-    <label>Time
-      <input name="time" required autocomplete="off" autocapitalize="off" title="Like 45, 1h30 or 1:30"
-             pattern="\s*(\d+:\d\d|\d+(\.\d+)?\s*[hH](rs?|ours?)?\s*(\d+\s*(m|mins?|minutes?)?)?|\d+\s*(m|mins?|minutes?)?)\s*">
-    </label>
+    {{ what_and_long('Goal', 'Time') }}
     <button class="btn primary">Log it</button>
   </form>
 </div>

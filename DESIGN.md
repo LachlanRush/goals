@@ -51,6 +51,9 @@ times are left beside it (×3); each drag puts one on a day (`week_days`) or bac
 week, spread out if there are more of them than times. A sprint's days and tests are where their plan has them.
 
 - Today then shows a goal on the days it has, and any with a time left that has no day, so the page can be ignored.
+- The + adds something to do once: a name, how long it takes, and a day from today to Sunday. It's a token on that day, and on
+  Today then, and isn't tracked. Not done, it has no day again and stays, into the next week too, until it's done or removed:
+  dragged off its day, it has a ×. A tracked goal's own name puts that goal on the day instead, if it has a time left.
 - Days gone by show what was done. A token dragged there is logged as done that day, for what was forgotten; dragged off,
   the log goes. What was planned there and not done has no day again.
 
@@ -59,7 +62,7 @@ week, spread out if there are more of them than times. A sprint's days and tests
 The same pages, laid out differently on purpose (the two blocks at the end of `static/style.css`, split at 900px):
 
 - **A phone** has one column and shows one thing at a time. Tabs are at the bottom. What's only sometimes needed (log
-  something else, add a goal, finish a session) is a sheet from the bottom:
+  something else, add a task or a goal, finish a session) is a sheet from the bottom:
   `.sheet`, a native popover. Sessions, tasks and tests (`focus` on the body) hide the tabs and keep the way back at the top.
 - **A desktop** uses the width: two columns, tabs at the top. A sheet that's also `.side` is simply the second column there.
 - `.phone` and `.desk` mark what only one of them shows.

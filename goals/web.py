@@ -58,6 +58,14 @@ def minutes(text: str) -> int:
         raise HTTPException(400, f"Couldn't read {text!r} as minutes")
 
 
+def typed(name: str, time: str) -> int:
+    """What's typed into a +, checked: how many minutes."""
+    n = minutes(time)
+    if not name.strip() or not 0 < n <= 24 * 60:
+        raise HTTPException(400, "It needs a name, and a time like 45 or 1h30")
+    return n
+
+
 def nice_date(s: str | None) -> str:
     if not s:
         return ""
@@ -171,9 +179,7 @@ def create_app() -> FastAPI:
     @app.post("/log")
     def log(name: str = Form(...), time: str = Form(...)):
         """Something done that wasn't on today, and how long it took."""
-        c, d, n = db.connect(), D.today(), minutes(time)
-        if not name.strip() or not 0 < n <= 24 * 60:
-            raise HTTPException(400, "It needs a goal, and a time like 45 or 1h30")
+        c, d, n = db.connect(), D.today(), typed(name, time)
         core.day(c, d)
         dayplan.log(c, d, name, n)
         jobs.kick(c)
@@ -353,7 +359,7 @@ def create_app() -> FastAPI:
     def week(request: Request):
         c, d = db.connect(), D.today()
         core.day(c, d)
-        return page(request, "week.html", week=dayplan.week(c, d), today=d, nav="week")
+        return page(request, "week.html", week=dayplan.week(c, d), today=d, later=min(d.weekday() + 1, 6), nav="week")
 
     @app.post("/week", response_class=HTMLResponse)
     def move(request: Request, goal_id: int = Form(...), was: str = Form(""), to: str = Form("")):
@@ -362,6 +368,22 @@ def create_app() -> FastAPI:
         except dayplan.NoRoom as e:
             raise HTTPException(400, str(e))
         return week(request)
+
+    @app.post("/week/add")
+    def week_add(name: str = Form(...), time: str = Form(...), day: str = Form(...)):
+        """Something to do once, on a day still to come."""
+        c, d, n = db.connect(), D.today(), typed(name, time)
+        core.day(c, d)
+        try:
+            dayplan.add(c, name, n, iso(day), d)
+        except dayplan.NoRoom as e:
+            raise HTTPException(400, str(e))
+        return back("/week")
+
+    @app.post("/week/remove")
+    def week_remove(goal_id: int = Form(...)):
+        core.remove_once(db.connect(), goal_id)
+        return back("/week")
 
     @app.post("/entries/{entry_id}/delete")
     def delete_entry(entry_id: int, to: str = Form("/")):
