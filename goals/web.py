@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from datetime import date
 from itertools import groupby
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -238,9 +239,10 @@ def create_app() -> FastAPI:
     def task_page(request: Request, c, it) -> HTMLResponse:
         key = f"item:{it['id']}"
         jobs.kick(c)
-        w = sprint.work(core.item(c, it["id"]))
+        now = core.item(c, it["id"])
         steps = sprint.run(c, it["goal_id"], date.fromisoformat(it["date"])) if it["date"] == D.today().isoformat() else []
-        return page(request, f"task_{it['task']}.html", it=it, w=w, steps=steps, name=sprint.STEPS[it["task"]],
+        return page(request, f"task_{it['task']}.html", it=it, w=sprint.work(now), keep=sprint.keep(now), kept=sprint.kept(c, now),
+                    steps=steps, name=sprint.STEPS[it["task"]],
                     after=sprint.after(steps, it["id"]), S=sprint.get(c, it["goal_id"]),
                     job=jobs.state(c, key),
                     minutes=sprint.MINUTES[it["task"]], nav="today")
@@ -259,6 +261,28 @@ def create_app() -> FastAPI:
         except llm.Unavailable as e:
             return PlainTextResponse(f"That didn't work: {e}", 503)
 
+    def answers(form) -> dict:
+        return {k: str(v)[:20000] for k, v in form.items() if re.fullmatch(r"text|q\d", k)}
+
+    @app.post("/items/{item_id}/draft")
+    async def draft(request: Request, item_id: int):
+        """What's typed so far, sent as it's typed (task.js). 409 from a page that's out of date."""
+        form = await request.form()
+        try:
+            at = int(str(form.get("at")))
+        except ValueError:
+            raise HTTPException(400)
+
+        def save() -> bool:
+            c = db.connect()
+            try:
+                found(core.item(c, item_id))
+                return sprint.save_draft(c, item_id, str(form.get("keep") or ""), at, answers(form))
+            finally:
+                c.close()
+
+        return Response(status_code=204 if await run_in_threadpool(save) else 409)
+
     @app.post("/items/{item_id}/task/{action}")
     async def task(request: Request, item_id: int, action: str):
         """One step of a task. What was typed is kept if the model isn't answering."""
@@ -269,7 +293,7 @@ def create_app() -> FastAPI:
         c, d = db.connect(), D.today()
         it = found(core.item(c, item_id))
         w, text = sprint.work(it), str(form.get("text") or "").strip()
-        step = (it["task"], w.get("step"), action)
+        step, key = (it["task"], w.get("step"), action), sprint.keep(it)
         if it["state"] != "todo":
             return back(f"/items/{item_id}")
         try:
@@ -281,19 +305,23 @@ def create_app() -> FastAPI:
                 sprint.answer_line(c, it, text)
             elif step == ("write", "memory", "finish") and text and str(form.get("go") or 1) == ("2" if w.get("first") else "1"):
                 sprint.finish_writing(c, it, text, d)
-            elif (it["task"] == "news" and w.get("quiz") and w.get("step") in ("watch", "quiz") and action == "answer"
-                  and all(f"q{i}" in form for i in range(len(w["quiz"])))):   # not from a page with an older quiz
-                sprint.finish_news(c, it, [str(form.get(f"q{i}") or "").strip() for i in range(len(w["quiz"]))], d)
+            elif it["task"] == "news" and action == "answer":
+                if key and form.get("keep") == key:
+                    sprint.finish_news(c, it, [str(form.get(f"q{i}") or "").strip() for i in range(len(w["quiz"]))], d)
+                else:   # from a page with an older quiz
+                    sprint.save_draft(c, item_id, "", 0, answers(form))
         except llm.Unavailable as e:
             c.close()   # nothing of the failed step is kept but what was typed
             c = db.connect()
-            sprint.put(c, item_id, w | {"error": str(e), "draft": {k: str(v) for k, v in form.items()}})
+            sprint.put(c, item_id, w | {"error": str(e)})
+            sprint.save_draft(c, item_id, key, int(time.time() * 1000), answers(form))
             return back(f"/items/{item_id}")
         jobs.kick(c)
         now = sprint.work(core.item(c, item_id))
-        if now.pop("error", None) or now.pop("draft", None):
-            now.pop("draft", None)
+        if now.pop("error", None):
             sprint.put(c, item_id, now)
+        if now.get("step") == "done":
+            db.kv_set(c, f"draft:{item_id}", None)
         return back(f"/items/{item_id}")
 
     @app.get("/book/{name}")

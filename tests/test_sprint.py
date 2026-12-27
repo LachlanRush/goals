@@ -281,7 +281,7 @@ def test_news(client, german, now, monkeypatch):   # noqa: F811
     assert "<video" in page and "Was ist alt?" in page and "The pipes" in page and "Die Leitungen sind alt" not in page
     assert page.index("Why?") < page.index("Was ist alt?") < page.index("The pipes")   # one a story, in their order
     right = sprint.work(item(c, "news"))["quiz"][0]["right"]
-    page = client.post(f"/items/{i}/task/answer", data={"q0": str(right), "q1": "Die Leitungen.",
+    page = client.post(f"/items/{i}/task/answer", data={"keep": sprint.keep(item(c, "news")), "q0": str(right), "q1": "Die Leitungen.",
                                                         "q2": "Die Leitungen sind kaputt. Ich habe ein Hund."}).text
     assert page.count("✓ Richtig") == 2
     assert page.count('class="side-question"') == 3                      # one to ask about each
@@ -311,13 +311,88 @@ def test_a_quiz_short_a_question_is_made_again(client, german):   # noqa: F811
     i = item(c, "news")["id"]
     w, long = sprint.work(item(c, "news")), "Das ist ein Satz mit vielen Wörtern. " * 5
     sprint.put(c, i, w | {"quiz": w["quiz"][1:], "stories": [f"{long}Darum geht es auch in der nächsten Nachricht. {long}", long]})
+    old = sprint.keep(item(c, "news"))
+    assert client.post(f"/items/{i}/draft", data={"keep": old, "at": "5", "q0": "Meine Antwort."}).status_code == 204
+    jobs.kick(c)
+    assert sprint.keep(item(c, "news")) == old and "Meine Antwort." in client.get(f"/items/{i}").text   # not once it's begun
+    client.post(f"/items/{i}/draft", data={"keep": old, "at": "6", "q0": " "})
     jobs.kick(c)
     w = sprint.work(item(c, "news"))
     assert len(w["quiz"]) == 3 and len(w["stories"]) == 3
-    client.post(f"/items/{i}/task/answer", data={"q0": "Die Leitungen.", "q1": "Alles."})   # a page still open with two
-    assert item(c, "news")["state"] == "todo"
+    page = client.post(f"/items/{i}/task/answer", data={"keep": old, "q0": "Die Leitungen.", "q1": "Alles."}).text   # a page still open with two
+    assert item(c, "news")["state"] == "todo" and "Die Leitungen." in page and "Alles." in page   # what it had is shown
+    assert client.post(f"/items/{i}/draft", data={"keep": old, "at": "7", "q1": "Noch etwas."}).status_code == 409
+    client.post(f"/items/{i}/draft", data={"keep": sprint.keep(item(c, "news")), "at": "8", "q2": "Neu."})
+    page = client.get(f"/items/{i}").text
+    assert all(x in page for x in ("Alles.", "Noch etwas.", "Neu."))
     jobs.kick(c)
     assert sprint.work(item(c, "news")) == w                             # once
+
+
+def test_answers_begun_while_a_quiz_is_made_again(client, german, monkeypatch):   # noqa: F811
+    c, gid = german
+    jobs.tick(c)
+    i, make = item(c, "news")["id"], sprint.make_quiz
+    w, long = sprint.work(item(c, "news")), "Das ist ein Satz mit vielen Wörtern. " * 5
+    sprint.put(c, i, w | {"stories": [f"{long}Darum geht es auch in der nächsten Nachricht. {long}", long]})
+    key = sprint.keep(item(c, "news"))
+
+    def meanwhile(*a):
+        assert sprint.save_draft(c, i, key, 5, {"q1": "Meine Antwort."})
+        return make(*a)
+    monkeypatch.setattr(sprint, "make_quiz", meanwhile)
+    jobs.kick(c)
+    assert sprint.work(item(c, "news"))["quiz"] == w["quiz"] and sprint.kept(c, item(c, "news"))["said"] == {"q1": "Meine Antwort."}
+
+
+def test_what_is_typed_is_kept_until_checked(client, german, model):   # noqa: F811
+    c, gid = german
+    jobs.tick(c)
+    i = item(c, "news")["id"]
+    form = {"keep": sprint.keep(item(c, "news")), "q0": "1", "q1": "Die Leitungen.", "q2": "Sie sind <alt>."}
+    assert client.post(f"/items/{i}/draft", data=form | {"at": "x"}).status_code == 400
+    assert client.post(f"/items/{i}/draft", data=form | {"at": "5"}).status_code == 204
+    page = client.get(f"/items/{i}").text
+    assert "Sie sind &lt;alt&gt;." in page and 'value="1" required checked' in page and 'data-at="5"' in page
+    assert "data-checked" not in page
+    model["down"] = True
+    page = client.post(f"/items/{i}/task/answer", data=form | {"q1": "Alte Leitungen."}).text
+    assert "Alte Leitungen." in page and "That didn't work" in page and item(c, "news")["state"] == "todo"
+    client.post("/tick", data={"goal_id": gid, "on": "1"})              # ticked by hand, not checked: still there if it's unticked
+    assert "data-checked" not in client.get(f"/items/{i}").text
+    assert client.post(f"/items/{i}/draft", data=form | {"at": "6"}).status_code == 409
+    client.post("/tick", data={"goal_id": gid})
+    assert "Alte Leitungen." in client.get(f"/items/{i}").text
+    model["down"] = False
+    assert "data-checked" in client.post(f"/items/{i}/task/answer", data=form).text
+    assert db.kv_get(c, f"draft:{i}") is None
+
+    j = item(c, "write")["id"]
+    key = sprint.keep(item(c, "write"))
+    client.post(f"/items/{j}/draft", data={"keep": key, "at": "5", "text": "Trotz"})
+    assert ">Trotz</textarea>" in client.get(f"/items/{j}").text
+    page = client.post(f"/items/{j}/task/answer", data={"i": "0", "text": "Es regnet."}).text
+    assert "Trotz<" not in page and sprint.keep(item(c, "write")) != key   # the next sentence starts empty
+
+
+@pytest.mark.parametrize("late", [False, True])
+def test_the_one_ended_for_161(client, german, now, late):   # noqa: F811
+    c, gid = german
+    d = now["d"] = date(2026, 12, 27)
+    client.get("/")
+    i = item(c, "news", d)["id"]
+    if late:
+        now["d"] = d + timedelta(days=1)
+        client.get("/")
+        assert item(c, "news", d)["state"] == "dropped"
+    jobs.tick(c)
+    assert item(c, "news", d)["state"] == "done" and item(c, "write", d)["state"] == ("dropped" if late else "todo")
+    assert [tuple(r) for r in c.execute("SELECT date, amount FROM entries WHERE item_id = ?", (i,))] == [("2026-12-27", 15)]
+    page = client.get(f"/items/{i}").text
+    assert "Nicht richtig" not in page and "Keine Antwort" not in page and "data-checked" in page
+    core.undo(c, i, now["d"])
+    jobs.tick(c)
+    assert item(c, "news", d)["state"] != "done"                        # once
 
 
 def test_news_every_day(client, german, monkeypatch):   # noqa: F811

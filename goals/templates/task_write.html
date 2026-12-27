@@ -34,9 +34,10 @@
       <div class="md">{{ t.hint }}</div>
     </div>
     {% endif %}
-    <form method="post" action="/items/{{ it.id }}/task/answer" id="answer" class="stack" data-wait="Checking…" data-keep="write-{{ it.id }}-{{ w.i }}-{{ line.tries|length }}">
+    <form method="post" action="/items/{{ it.id }}/task/answer" id="answer" class="stack" data-wait="Checking…" data-keep="{{ keep }}" data-at="{{ kept.at }}">
+      <input type="hidden" name="keep" value="{{ keep }}">
       <input type="hidden" name="i" value="{{ w.i }}">
-      <textarea name="text" rows="1" required enterkeyhint="send" lang="{{ code }}" aria-label="In {{ L }}" placeholder="In {{ L }}" autofocus autocomplete="off" autocorrect="off" spellcheck="false">{{ w.draft.text if w.draft else line.tries[-1].mine if line.tries }}</textarea>
+      <textarea name="text" rows="1" required enterkeyhint="send" lang="{{ code }}" aria-label="In {{ L }}" placeholder="In {{ L }}" autofocus autocomplete="off" autocorrect="off" spellcheck="false">{{ kept.said.text if 'text' in kept.said else line.tries[-1].mine if line.tries }}</textarea>
     </form>
     <div class="actions">
       <button class="btn primary" form="answer">Check</button>
@@ -64,9 +65,10 @@
     <h2>Now all of it, from memory</h2>
     {% endif %}
     <p>{{ w.lines|map(attribute='en')|join(' ') }}</p>
-    <form method="post" action="/items/{{ it.id }}/task/finish" class="stack" data-wait="Checking each sentence…" data-keep="write-{{ it.id }}{{ '-again' if first }}">
+    <form method="post" action="/items/{{ it.id }}/task/finish" class="stack" data-wait="Checking each sentence…" data-keep="{{ keep }}" data-at="{{ kept.at }}">
+      <input type="hidden" name="keep" value="{{ keep }}">
       <input type="hidden" name="go" value="{{ 2 if first else 1 }}">
-      <textarea name="text" rows="9" required enterkeyhint="send" lang="{{ code }}" aria-label="The whole text" autocomplete="off" autocorrect="off" spellcheck="false">{{ w.draft.text if w.draft else first.text if first }}</textarea>
+      <textarea name="text" rows="9" required enterkeyhint="send" lang="{{ code }}" aria-label="The whole text" autocomplete="off" autocorrect="off" spellcheck="false">{{ kept.said.text if 'text' in kept.said else first.text if first }}</textarea>
       <button class="btn primary">Check</button>
     </form>
   </section>
@@ -83,8 +85,8 @@
     <div class="card">{% for s in w.missing %}<div class="sentence"><p>{{ s }}</p></div>{% endfor %}</div>
   </section>
   {% endif %}
-  {{ task_done(after) }}
+  {{ task_done(after, w.step == 'done') }}
 {% else %}
-  {{ task_done(after) }}
+  {{ task_done(after, w.step == 'done') }}
 {% endif %}
 {% endblock %}

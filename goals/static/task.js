@@ -1,17 +1,57 @@
-// Tasks: one press per form while the model works, and long answers kept in this browser as they're typed.
+// Tasks: one press per form while the model works, and answers kept as they're given: in the app (/items/{id}/draft), and in
+// this browser for when there's no connection. The newer of the two is shown.
+function keepAnswers(form, key) {
+  const read = () => Object.fromEntries([...new FormData(form)].filter(([k]) => /^(text|q\d)$/.test(k)));
+  let unsent = false, timer;
+  const send = async () => {
+    clearTimeout(timer);
+    if (!unsent) return;
+    unsent = false;
+    let status = 0;
+    try {
+      const body = new URLSearchParams({...read(), keep: key, at: Date.now()});
+      status = (await fetch(form.action.replace(/\/task\/\w+$/, "/draft"), {method: "POST", body, keepalive: true})).status;
+    } catch {}
+    if (status === 409 && !form.querySelector(".outdated")) {
+      const p = document.createElement("p");
+      p.className = "error outdated";
+      p.textContent = "This task has changed since you opened the page. Copy what you've typed, then reload.";
+      form.prepend(p);
+    } else if (status !== 204 && status !== 409) { unsent = true; clearTimeout(timer); timer = setTimeout(send, 10000); }
+  };
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch {}
+  const said = saved.said || saved;   // kept before it had a time: only the boxes
+  if (Object.keys(said).length && (saved.at || 1) > Number(form.dataset.at)) {
+    for (const b of form.elements) {
+      if (!(b.name in said)) continue;
+      if (b.type === "radio") b.checked = b.value === said[b.name];
+      else b.value = said[b.name];
+    }
+    unsent = true;
+    send();
+  }
+  form.addEventListener("input", e => {
+    if (!e.target.name) return;   // a question's tick
+    try { localStorage.setItem(key, JSON.stringify({at: Date.now(), said: read()})); } catch {}
+    unsent = true;
+    clearTimeout(timer);
+    timer = setTimeout(send, 800);
+  });
+  form.addEventListener("focusout", send);
+  addEventListener("pagehide", send);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) send(); });
+  return () => { unsent = false; clearTimeout(timer); };   // being checked: that sends them too
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   for (const form of document.querySelectorAll("form[data-wait]")) {
     const button = [...form.elements].find(x => x.type === "submit"), label = button.textContent, key = form.dataset.keep;
     const boxes = [...form.querySelectorAll("textarea")];
-    if (key) {
-      const saved = JSON.parse(localStorage.getItem(key) || "{}");
-      for (const b of boxes) {
-        if (saved[b.name]) b.value = saved[b.name];
-        b.addEventListener("input", () => { saved[b.name] = b.value; localStorage.setItem(key, JSON.stringify(saved)); });
-      }
-    }
+    const sent = key ? keepAnswers(form, key) : () => {};
     form.addEventListener("submit", e => {
       if (button.disabled) { e.preventDefault(); return; }
+      sent();
       button.disabled = true;
       button.textContent = form.dataset.wait;
     });
@@ -87,8 +127,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     button.disabled = false;
   });
-  // A finished task no longer needs its kept answers.
-  if (!document.querySelector("form[data-keep]")) {
+  // Answers that have been checked needn't be kept. Only then: a page without the form may just be waiting for something.
+  if (document.querySelector("[data-checked]")) {
     const id = location.pathname.split("/").pop();
     for (const k of Object.keys(localStorage)) if (k === "write-" + id || k.startsWith(`write-${id}-`) || k.startsWith(`news-${id}-`)) localStorage.removeItem(k);
   }

@@ -67,8 +67,9 @@
   {% if w.error %}<div class="error"><p>That didn't work: {{ w.error }}. What you typed is still here; send it again.</p></div>{% endif %}
 {%- endmacro %}
 
-{% macro task_done(after) -%}
-  <p class="on">{% if after %}<a class="btn primary" href="/items/{{ after.id }}">Next: {{ after.name }} →</a>{% else %}<a class="btn primary" href="/">Done</a>{% endif %}</p>
+{# checked: its answers have been, so the browser needn't keep them (task.js). #}
+{% macro task_done(after, checked=False) -%}
+  <p class="on"{% if checked %} data-checked{% endif %}>{% if after %}<a class="btn primary" href="/items/{{ after.id }}">Next: {{ after.name }} →</a>{% else %}<a class="btn primary" href="/">Done</a>{% endif %}</p>
 {%- endmacro %}
 
 {# A question on what's here, answered in place and not kept (task.js). i: which question of the news it's about. #}

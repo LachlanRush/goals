@@ -10,7 +10,7 @@ import threading
 import time
 import traceback
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import date, timedelta
 
 from . import db
 from . import days as D
@@ -91,8 +91,7 @@ def pending(c: sqlite3.Connection) -> list[tuple[str, Callable, tuple]]:
             out.append((f"goal:{g['goal_id']}", coach.write_sprint_test, (g["goal_id"],)))
     for it in c.execute("SELECT * FROM items WHERE task = 'news' AND state = 'todo' AND date = ?",
                         (today.isoformat(),)).fetchall():
-        w = sprint.work(it)
-        if sprint.needs_news(w) and not w.get("none"):
+        if sprint.needs_news(c, it) and not sprint.work(it).get("none"):
             out.append((f"item:{it['id']}", sprint.prepare_news, (it["id"],)))
     for it in c.execute("SELECT * FROM items WHERE task = 'write' AND state = 'todo' AND date = ?",
                         (today.isoformat(),)).fetchall():
@@ -123,11 +122,27 @@ def kick(c: sqlite3.Connection) -> None:
         seen.add(key)
 
 
+def _end_news(c: sqlite3.Connection) -> None:
+    """Once, for #161: the Tagesschau of 27 December 2026 is done, without its answers. Can go once it has run."""
+    from . import core, sprint
+    d, flag = date(2026, 12, 27), "ended:news-2026-12-27"
+    rows = c.execute("SELECT * FROM items WHERE task = 'news' AND date = ?", (d.isoformat(),)).fetchall()
+    if not rows or db.kv_get(c, flag):
+        return
+    for it in rows:
+        if it["state"] in ("todo", "dropped"):   # dropped: it's already the next day
+            sprint.put(c, it["id"], sprint.work(it) | {"step": "done"})
+            c.execute("UPDATE items SET state = 'todo' WHERE id = ?", (it["id"],))
+            core.complete(c, it["id"], d, sprint.MINUTES["news"], source="session", note=sprint.NAMES["news"])
+    db.kv_set(c, flag, "1")
+
+
 def tick(c: sqlite3.Connection, retry: bool = False) -> None:
     """Make today's list and start its work without anyone opening the app, so the day's news quiz and
     paragraph are ready. `retry`: try again what failed (the network, the model), and news that had no new episode."""
     from . import core, sprint
     today = D.today()
+    _end_news(c)
     core.day(c, today)
     if retry:
         for it in c.execute("SELECT * FROM items WHERE task IN ('news', 'write') AND state = 'todo' AND date = ?",

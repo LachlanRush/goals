@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import task_head, task_done, task_error, checked, job_status, side_question %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
-{% block head %}<script src="/static/task.js?v={{ V }}" defer></script>{% if job.busy and it.state == 'todo' %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
+{% block head %}<script src="/static/task.js?v={{ V }}" defer></script>{% if job.busy and it.state == 'todo' and not w.quiz %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
 {% block page %}focus{% endblock %}
 {% block body %}
 {% set e = w.episode %}
@@ -19,14 +19,16 @@
   </section>
 
 {% elif it.state == 'todo' %}
-  {% set d = w.draft or {} %}
+  {% set d = kept.said %}
   <div class="watch">
     <section class="next">
       {% if e.video %}<video controls preload="metadata" playsinline src="{{ e.video }}"></video>
       {% else %}<a class="btn" href="https://www.tagesschau.de/einfache-sprache" target="_blank" rel="noopener">Auf tagesschau.de ansehen</a>{% endif %}
     </section>
     <div class="quiz">
-      <form method="post" action="/items/{{ it.id }}/task/answer" class="quiz" data-wait="Checking…" data-keep="news-{{ it.id }}-{{ e.date }}-{{ w.quiz|length }}">
+      <form method="post" action="/items/{{ it.id }}/task/answer" class="quiz" data-wait="Checking…" data-keep="{{ keep }}" data-at="{{ kept.at }}">
+        <input type="hidden" name="keep" value="{{ keep }}">
+        {% if kept.earlier %}<div class="note"><p class="small muted">You typed this for questions that have since changed:</p>{% for x in kept.earlier %}<p lang="de">{{ x }}</p>{% endfor %}</div>{% endif %}
         {% for q in w.quiz %}
           {% set name = 'q%d' % loop.index0 %}
           <fieldset class="q" lang="de">
@@ -70,8 +72,8 @@
     {% endfor %}
     <section class="result" lang="de"><details><summary class="label">Der ganze Text</summary>{% for s in w.stories %}<p class="small">{{ s }}</p>{% endfor %}</details></section>
   </div>
-  {{ task_done(after) }}
+  {{ task_done(after, w.step == 'done') }}
 {% else %}
-  {{ task_done(after) }}
+  {{ task_done(after, w.step == 'done') }}
 {% endif %}
 {% endblock %}

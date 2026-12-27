@@ -16,6 +16,7 @@ import math
 import random
 import re
 import sqlite3
+import zlib
 from datetime import date, timedelta
 
 from . import check, core, db, llm, news
@@ -218,6 +219,52 @@ def work(it: sqlite3.Row | dict) -> dict:
 
 def put(c: sqlite3.Connection, item_id: int, w: dict) -> None:
     c.execute("UPDATE items SET work = ? WHERE id = ?", (json.dumps(w, ensure_ascii=False), item_id))
+
+
+def keep(it: sqlite3.Row) -> str:
+    """What's being answered now: what was typed is kept under this name, here and in the browser (task.js). '' for nothing."""
+    w, i = work(it), it["id"]
+    if it["state"] != "todo":
+        return ""
+    if it["task"] == "news" and w.get("quiz") and w.get("step") != "done":
+        return f"news-{i}-{zlib.crc32(json.dumps(w['quiz']).encode()):x}"   # other questions, another name
+    if it["task"] == "write" and w.get("step") == "lines":
+        return f"write-{i}-{w['i']}-{len(w['lines'][w['i']]['tries'])}"
+    if it["task"] == "write" and w.get("step") == "memory":
+        return f"write-{i}" + ("-again" if w.get("first") else "")
+    return ""
+
+
+def kept(c: sqlite3.Connection, it: sqlite3.Row) -> dict:
+    """What's typed and not checked yet: {key, at (ms, the browser's clock), said: {box: text}, earlier: what was typed
+    for questions a news quiz no longer has}."""
+    d = json.loads(db.kv_get(c, f"draft:{it['id']}") or "{}")
+    key = keep(it)
+    if d.get("key") == key:
+        return d
+    return {"key": key, "at": 0, "said": {}, "earlier": _earlier(d.get("said", {}), d) if it["task"] == "news" else []}
+
+
+def _earlier(said: dict, d: dict) -> list[str]:
+    old = d.get("earlier", [])
+    return old + [x for x in said.values() if x.strip() and not x.isdigit() and x not in old]   # a number: a choice
+
+
+def save_draft(c: sqlite3.Connection, item_id: int, key: str, at: int, said: dict) -> bool:
+    """Whether it was for what's being answered now. If not, what was typed for a news quiz is still kept, to be shown."""
+    with c:
+        c.execute("BEGIN IMMEDIATE")
+        it = core.item(c, item_id)
+        d = kept(c, it)
+        ok = bool(key) and key == d["key"]
+        if ok:
+            d |= {"at": at, "said": said}
+        elif it["task"] == "news" and it["state"] == "todo":
+            d["earlier"] = _earlier(said, d)
+        else:
+            return False
+        db.kv_set(c, f"draft:{item_id}", json.dumps(d, ensure_ascii=False))
+        return ok
 
 
 def _said(c: sqlite3.Connection, item_id: int, role: str, text: str) -> None:
@@ -523,20 +570,19 @@ def _question(kind: str, story: str, lang: str) -> dict:
     return {"kind": kind} | q
 
 
-def needs_news(w: dict) -> bool:
-    """No quiz yet, or one that's short a question because two stories were taken for one."""
-    return not w.get("quiz") or news.run_together(w["stories"])
+def needs_news(c: sqlite3.Connection, it: sqlite3.Row) -> bool:
+    """No quiz yet, or one that's short a question because two stories were taken for one. Never once something's been
+    answered in it."""
+    w = work(it)
+    return not w.get("quiz") or (news.run_together(w["stories"]) and not any(x.strip() for x in kept(c, it)["said"].values()))
 
 
 def prepare_news(c: sqlite3.Connection, item_id: int, today: date) -> None:
     """In the background, as soon as the day starts: the newest episode not done yet, and its quiz."""
     it = core.item(c, item_id)
     w = work(it)
-    if not needs_news(w):
+    if not needs_news(c, it):
         return
-    if w.pop("quiz", None):   # made again: not shown meanwhile
-        w.pop("draft", None)
-        put(c, item_id, w)
     w.pop("none", None)
     seen = {work(r).get("episode", {}).get("date") for r in
             c.execute("SELECT * FROM items WHERE goal_id = ? AND task = 'news' AND state = 'done'", (it["goal_id"],))}
@@ -547,7 +593,11 @@ def prepare_news(c: sqlite3.Connection, item_id: int, today: date) -> None:
     stories = e.pop("stories")
     del e["subtitles"]
     quiz = make_quiz(stories, get(c, it["goal_id"])["language"] or "german")
-    put(c, item_id, w | {"step": "watch", "episode": e, "stories": stories, "quiz": quiz})
+    with c:   # one it replaces was there to be answered meanwhile
+        c.execute("BEGIN IMMEDIATE")
+        it = core.item(c, item_id)
+        if it["state"] == "todo" and needs_news(c, it):
+            put(c, item_id, w | {"step": "watch", "episode": e, "stories": stories, "quiz": quiz})
 
 
 def finish_news(c: sqlite3.Connection, it: sqlite3.Row, said: list[str], today: date) -> None:
