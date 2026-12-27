@@ -23,7 +23,7 @@ RIGHT = {"trotzdem ich gehe": "Trotzdem gehe ich", "ich habe ein hund": "Ich hab
 def marks(prompt):
     fixed = lambda x: RIGHT.get(check.norm(x).lower(), x)
     return {"answers": [{"understood": "passiert" not in a.get("question", ""), "note": "Das ist nicht passiert.", "sentences": [
-        {"mine": x, "clean": fixed(x), "why": "Dative."} for x in check.sentences(a["learner"])]} for a in json.loads(prompt)]}
+        {"mine": x, "clean": fixed(x), "why": "Dative.", "mistakes": [{"words": ["ein"], "kind": "ending"}]} for x in check.sentences(a["learner"])]} for a in json.loads(prompt)]}
 
 
 @pytest.fixture
@@ -57,7 +57,7 @@ def model(monkeypatch):
             return {"question": "Was ist alt?", "answer": "Die Leitungen.", "line": "Die Leitungen sind alt."}
         if schema is sprint.QUIZ["write"]:
             return {"about": "The pipes", "answer": "Die Leitung ist kaputt."}
-        if schema is check.TOGETHER:
+        if schema in (check.TOGETHER, check.RECALLED):
             return marks(messages[1]["content"])
         if schema is tutor.REVIEW_SCHEMA:
             return {"summary": "Word order.", "missed": [], "right": [], "new": ["verb second after trotzdem"]}
@@ -69,10 +69,15 @@ def model(monkeypatch):
         mine = prompt.split("Learner: ")[1]
         return {"clean": RIGHT.get(check.norm(mine).lower(), mine), "spelling": [], "hint": [{"words": ["ich"], "text": "What comes after trotzdem?"}], "why": "Verb second."}
 
+    def whole(prompt):
+        if calls["down"]:
+            raise claude.Failed("no usage left")
+        return marks(prompt)
+
     monkeypatch.setattr(llm, "answer", answer)
     monkeypatch.setattr(llm, "json_answer", json_answer)
     monkeypatch.setattr(claude, "run", lambda prompt, *, system, schema, **k: (
-        marks(prompt) if schema is check.TOGETHER else {"answer": "Although, or anyway."} if schema is check.ASKED else one(prompt) if schema is check.LINE else
+        whole(prompt) if schema in (check.TOGETHER, check.RECALLED) else {"answer": "Although, or anyway."} if schema is check.ASKED else one(prompt) if schema is check.LINE else
         {"minutes": 40, "questions": [{"prompt": "Fill in", "answer": "x", "rubric": "x", "points": 1, "skill": "s"}]}
         if schema is coach.TEST else
         {"marks": [{"score": 1, "feedback": "Right.", "weak_point": None}], "summary": "Ready for B1."}, "sid"))
@@ -212,11 +217,47 @@ def test_paragraph(client, german, model):   # noqa: F811
     page = say("answer", i="2", text="Ich habe einen Hund.")
     assert "from memory" in page and "didn't work" not in page
     page = say("finish", text="Es regnet. Ich habe ein Hund.")
+    assert "1 of 2 right" in page and "<mark>ein<sup>1</sup></mark>" in page and "Wrong ending" in page   # where and what kind
+    assert "einen" not in page and "Trotzdem gehe ich" not in page and "Dative." not in page               # never the answer
+    assert "Es regnet. Ich habe ein Hund.</textarea>" in page and "Left out</b> I'm going anyway." in page
+    assert "1 of 2 right" in say("finish", text="Es regnet.", go="1") and item(c, "write")["state"] == "todo"   # an old form sent again
+    model["down"] = True
+    page = say("finish", text="Es regnet. Trotzdem gehe ich", go="2")
+    assert "That didn't work" in page and "Es regnet. Trotzdem gehe ich</textarea>" in page
+    model["down"] = False
+    page = say("finish", text="Es regnet. Ich habe ein Hund.", go="2")
     assert "1 of 2 right" in page and "<mark>einen</mark>" in page
     assert "Left out" in page and "Trotzdem gehe ich" in page
     client.get(f"/items/{i}")
     assert {w["text"] for w in core.weak_points(c, gid)} == {"verb second after trotzdem"}
     assert c.execute("SELECT source FROM sprint_texts").fetchone()[0] == "session"
+
+
+def test_whole_text_right_the_first_time(client, german):   # noqa: F811
+    c, gid = german
+    client.get("/")
+    i = item(c, "write")["id"]
+    text = ["Es regnet.", "Trotzdem gehe ich.", "Ich habe einen Hund."]
+    for n, x in enumerate(text):
+        client.post(f"/items/{i}/task/answer", data={"i": str(n), "text": x})
+    assert "3 of 3 right" in client.post(f"/items/{i}/task/finish", data={"text": " ".join(text)}).text
+    assert item(c, "write")["state"] == "done"                          # nothing to fix: no second go
+
+
+def test_clues_never_give_the_answer():
+    def clue(mine, clean, mistakes=(), spelling=()):
+        s = {"mine": mine, "clean": clean, "mistakes": list(mistakes)} | check._judge(mine, clean, list(spelling))
+        got = check.clues(s)
+        return got and ([(x["text"], x["n"]) for x in got["marked"] if x["n"]], got["clues"])
+    mine, clean = "Wir könnten die Elektronikgeschäft einmal weider gehen.", "Wir könnten einmal wieder ins Elektronikgeschäft gehen."
+    assert clue(mine, clean, [{"words": ["weider"], "kind": "spelling"}, {"words": ["die"], "kind": "word"}]) == (
+        [("die", "1"), ("weider", "2")], ["Wrong word", "Misspelled"])
+    assert clue("Ich gehe weider.", "Ich gehe wieder.", spelling=["wieder"]) == ([("weider.", "1")], ["Misspelled"])
+    assert clue("ich gehe nach hause", "Ich gehe nach Hause.") is None                          # capitals only
+    assert clue("Die Frau sieht die Mann.", "Die Frau sieht den Mann.", [{"words": ["die"], "kind": "article"}]) == (
+        [("die", "1")], ["Wrong article"])                                                      # the wrong one of the two
+    assert clue("Ich habe ein Hund.", "Ich habe einen Hund.") == ([("ein", "1")], ["Not right yet"])   # no kind given
+    assert clue("Ich freue auf morgen.", "Ich freue mich auf morgen.") == ([], ["A word is missing"])
 
 
 def test_old_text(client, german):   # noqa: F811

@@ -165,25 +165,30 @@ Leave hint and why empty if it's right. Capitals and punctuation alone are not m
     if isinstance(got["hint"], list):
         bare = lambda s: norm(s).lower().replace("ß", "ss")
         got["spelling"] = [x for x in got["spelling"] if not bare(x["mine"]).startswith(bare(x["right"]))]   # ss for ß is fine
-        at = [norm(w).lower() for w in mine.split()]
-        first = lambda p: min((at.index(w) for w in norm(" ".join(p["words"])).lower().split() if w in at), default=len(at))
-        got["spelling"].sort(key=lambda x: first({"words": [x["mine"]]}))
+        got["spelling"].sort(key=lambda x: _first(mine, [x["mine"]]))
         spelled = {"words": [x["mine"] for x in got["spelling"]],
                    "text": "Spelling: " + ", ".join(f"*{x['right']}*" for x in got["spelling"])}
-        points = sorted(got["hint"] + [spelled] * bool(got["spelling"]), key=first)   # numbered in the sentence's order
+        points = sorted(got["hint"] + [spelled] * bool(got["spelling"]), key=lambda p: _first(mine, p["words"]))   # numbered in the sentence's order
         got |= {"hint": "\n".join(f"{n}. {p['text']}" for n, p in enumerate(points, 1)),
                 "marked": _marked(mine, [p["words"] for p in points])}
     return got | _judge(mine, got["clean"], [x["right"] for x in got["spelling"]])
 
 
-def _marked(mine: str, points: list[list[str]]) -> list[dict]:
-    """The sentence in pieces, [{text, n}]: n the numbers of the points a piece is about ("1", "1, 2"), "" for the rest."""
+def _first(mine: str, words: list[str]) -> int:
+    """Where in the sentence the first of these words is; its end if none is there."""
+    at = [norm(w).lower() for w in mine.split()]
+    return min((at.index(w) for w in norm(" ".join(words)).lower().split() if w in at), default=len(at))
+
+
+def _marked(mine: str, points: list[list[str]], off: list[bool] | None = None) -> list[dict]:
+    """The sentence in pieces, [{text, n}]: n the numbers of the points a piece is about ("1", "1, 2"), "" for the rest.
+    `off`: which words the correction changed, so that of two the same, the wrong one is marked."""
     words = mine.split()
     plain = [norm(w).lower() for w in words]
     ns = [[] for _ in words]
     for n, about in enumerate(points, 1):
         for w in norm(" ".join(about)).lower().split():
-            i = next((i for i, x in enumerate(plain) if x == w and n not in ns[i]), None)
+            i = min((i for i, x in enumerate(plain) if x == w and n not in ns[i]), key=lambda i: bool(off) and not off[i], default=None)
             if i is not None:
                 ns[i].append(n)
     return [{"text": " ".join(w for w, _ in run), "n": ", ".join(map(str, k))}
@@ -215,21 +220,37 @@ def question(language: str, asked: str, about: str, before: str = "") -> str:
                            max_tokens=300, **EXACT)["answer"].strip()
 
 
-TOGETHER = {"type": "object", "properties": {"answers": {"type": "array", "items": {"type": "object", "properties": {
-    "understood": {"type": "boolean"},
-    "note": {"type": "string"},
-    "sentences": {"type": "array", "items": {"type": "object", "properties": {
-        "mine": {"type": "string"}, "clean": {"type": "string"},
-        "spelling": {"type": "array", "items": {"type": "string"}}, "why": {"type": "string"}},
-        "required": ["mine", "clean", "spelling", "why"]}}},
-    "required": ["understood", "note", "sentences"]}}}, "required": ["answers"]}
+# What a mistake is called before the second try at a whole text: the model only picks a kind, so it can't give the answer away.
+KINDS = {"spelling": "Misspelled", "ending": "Wrong ending", "article": "Wrong article", "case": "Wrong case",
+         "verb": "Wrong verb form", "word": "Wrong word", "order": "Wrong place in the sentence",
+         "missing": "Word missing after this", "extra": "Not needed"}
+
+
+def _answers(**more: dict) -> dict:
+    """The schema for marked texts; `more`: extra fields for each sentence."""
+    sentence = {"mine": {"type": "string"}, "clean": {"type": "string"},
+                "spelling": {"type": "array", "items": {"type": "string"}}, "why": {"type": "string"}} | more
+    return {"type": "object", "properties": {"answers": {"type": "array", "items": {"type": "object", "properties": {
+        "understood": {"type": "boolean"},
+        "note": {"type": "string"},
+        "sentences": {"type": "array", "items": {"type": "object", "properties": sentence, "required": list(sentence)}}},
+        "required": ["understood", "note", "sentences"]}}}, "required": ["answers"]}
+
+
+TOGETHER = _answers()
+RECALLED = _answers(mistakes={"type": "array", "items": {"type": "object", "properties": {
+    "words": {"type": "array", "items": {"type": "string"}}, "kind": {"type": "string", "enum": list(KINDS)}},
+    "required": ["words", "kind"]}})
 
 
 def together(language: str, answers: list[dict]) -> list[dict]:
-    """Finished texts, read whole and with what they're about: [{question, story, meant, learner}] (all but `learner`
-    optional) -> [{understood, note, sentences: [{mine, clean, right, why}]}]. One sentence alone can be good German and
-    still say the wrong thing (danken for denken). By Claude, in about 5 seconds; the local model if Claude can't."""
+    """Finished texts, read whole and with what they're about: [{question, story, meant, practised, learner}] (all but
+    `learner` optional) -> [{understood, note, sentences: [{mine, clean, right, why}]}]. One sentence alone can be good
+    German and still say the wrong thing (danken for denken). `practised`: the correct text they're writing from memory;
+    each sentence then has its `mistakes` too, for `clues`. By Claude, in about 5 seconds; the local model if Claude can't."""
     L = language.capitalize()
+    recalled = any(a.get("practised") for a in answers)
+    schema = RECALLED if recalled else TOGETHER
     system = f"""You mark what an A2 {L} learner wrote. Read each answer whole, with its question, story or intended meaning.
 
 - understood: does it answer the question? First work out what they meant, through any mistakes: this is never about \
@@ -245,15 +266,27 @@ for Stadt). A wrong ending, case, article or verb form is not a misspelling.
 - why: if you changed something, the one or two most important reasons, in plain English, at most 30 words in all, \
 simple enough for A2. For a wrong word, say what it means ("danken = to thank, denken = to think"). Don't mention capitals \
 or commas unless nothing else is wrong. If nothing changed, empty."""
+    if recalled:
+        system += f"""
+
+practised is the correct text they worked out sentence by sentence just before, and are now writing from memory. Another \
+wording that is correct {L} is right: repeat it. But when a sentence has a mistake, correct it to the practised wording and \
+word order wherever theirs doesn't work, never to a third version, and don't move words that can stay where they put them.
+
+- mistakes: for each sentence you changed, every mistake on its own, in the sentence's order. words: their wrong words, \
+copied exactly from mine, each on its own, and no others; for a missing word, the one before the gap. kind: spelling (a word \
+they know, misspelled), ending (wrong ending on an adjective or noun), article (wrong article or gender), case (right article \
+or pronoun, wrong case), verb (wrong verb form), word (wrong word or preposition), order (in the wrong place), missing (a word \
+is missing), extra (doesn't belong). Empty if nothing changed."""
     prompt = json.dumps(answers, ensure_ascii=False, indent=1)
     whole = lambda d: (len(d["answers"]) == len(answers) and
                        all(a["sentences"] or not norm(x["learner"]) for a, x in zip(d["answers"], answers)))
     try:
-        got, _ = claude.run(prompt, system=system, schema=TOGETHER, model=claude.MARKER, timeout=60)
+        got, _ = claude.run(prompt, system=system, schema=schema, model=claude.MARKER, timeout=60)
         if not whole(got):
             raise claude.Failed("some answers weren't marked")
     except (claude.Failed, OSError):
-        got = llm.json_answer([{"role": "system", "content": system}, {"role": "user", "content": prompt}], TOGETHER,
+        got = llm.json_answer([{"role": "system", "content": system}, {"role": "user", "content": prompt}], schema,
                               think=False, max_tokens=2500, **EXACT)
         if not whole(got):
             raise llm.Unavailable("Some answers weren't marked")
@@ -262,6 +295,25 @@ or commas unless nothing else is wrong. If nothing changed, empty."""
             x |= _judge(x["mine"], x["clean"], x.get("spelling", []))
             x["why"] = "" if x["right"] else x["why"]
     return got["answers"]
+
+
+def clues(s: dict) -> dict | None:
+    """A checked sentence before the second try: {marked, clues}, where it's wrong and what kind of mistake each is, numbered,
+    without the right form. None if there's nothing to fix (capitals and umlauts alone aren't worth another go)."""
+    mine, clean = s["mine"], s["clean"]
+    if s["right"]:
+        a, b = norm(mine).split(), norm(clean).split()
+        points = [{"words": [x], "kind": "spelling"} for x, y in zip(a, b) if len(a) == len(b) and not same(x, y)]
+        if not points:
+            return None
+    else:
+        points = [p for p in s.get("mistakes", []) if _first(mine, p["words"]) < len(mine.split())]
+    off = [new for _, new in changed(clean, mine)]
+    if not points:   # the model didn't say: the words its correction changed
+        points = [{"words": [w for w, new in zip(mine.split(), off) if new], "kind": ""}]
+    points.sort(key=lambda p: _first(mine, p["words"]))
+    return {"marked": _marked(mine, [p["words"] for p in points], off),
+            "clues": [KINDS.get(p["kind"], "Not right yet" if p["words"] else "A word is missing") for p in points]}
 
 
 def changed(mine: str, clean: str) -> list[tuple[str, bool]]:

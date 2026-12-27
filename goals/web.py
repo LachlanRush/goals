@@ -279,7 +279,7 @@ def create_app() -> FastAPI:
                 return back(f"/items/{n['id']}" if n else "/")
             elif step == ("write", "lines", "answer") and text and str(form.get("i")) == str(w["i"]):
                 sprint.answer_line(c, it, text)
-            elif step == ("write", "memory", "finish") and text:
+            elif step == ("write", "memory", "finish") and text and str(form.get("go") or 1) == ("2" if w.get("first") else "1"):
                 sprint.finish_writing(c, it, text, d)
             elif it["task"] == "news" and w.get("step") in ("watch", "quiz") and action == "answer":
                 sprint.finish_news(c, it, [str(form.get(f"q{i}") or "").strip() for i in range(len(w["quiz"]))], d)

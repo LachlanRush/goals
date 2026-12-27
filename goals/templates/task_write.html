@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import task_head, task_done, task_error, checked, job_status, side_question %}
+{% from "_macros.html" import task_head, task_done, task_error, checked, marked, job_status, side_question %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
 {% block head %}<script src="/static/task.js?v={{ V }}" defer></script>{% if job.busy and it.state == 'todo' and not w.step %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
 {% block page %}focus{% endblock %}
@@ -30,7 +30,7 @@
     {% if line.tries %}
     {% set t = line.tries[-1] %}
     <div class="note">
-      {% if t.marked %}<p class="marked">{% for x in t.marked %}{% if x.n %}<mark>{{ x.text }}<sup>{{ x.n }}</sup></mark>{% else %}{{ x.text }}{% endif %} {% endfor %}</p>{% endif %}
+      {% if t.marked %}{{ marked(t.marked) }}{% endif %}
       <div class="md">{{ t.hint }}</div>
     </div>
     {% endif %}
@@ -45,16 +45,28 @@
   {{ side_question(it) }}
 
 {% elif it.state == 'todo' and w.step == 'memory' %}
-  {% set last = w.lines[-1] %}
+  {% set last, first = w.lines[-1], w.first %}
+  {% if not first %}
   <section>
     <p class="{{ 'ok' if last.right else 'fixed' }}">{{ last.de }}</p>
     {% if last.why %}<p class="small muted">{{ last.why|replace('*', '') }}</p>{% endif %}
   </section>
+  {% endif %}
   <section class="next">
+    {% if first %}
+    <p class="label">{{ first.sentences|length - first.again|length }} of {{ first.sentences|length }} right</p>
+    <h2>Fix these, then check again</h2>
+    <div class="again">
+      {% for s in first.again %}<div class="sentence">{{ marked(s.marked) }}<p class="small">{% for x in s.clues %}<span><b>{{ loop.index }}</b> {{ x }}</span> {% endfor %}</p></div>{% endfor %}
+      {% for en in first.left %}<div class="sentence"><p class="small"><b>Left out</b> {{ en }}</p></div>{% endfor %}
+    </div>
+    {% else %}
     <h2>Now all of it, from memory</h2>
+    {% endif %}
     <p>{{ w.lines|map(attribute='en')|join(' ') }}</p>
-    <form method="post" action="/items/{{ it.id }}/task/finish" class="stack" data-wait="Checking each sentence…" data-keep="write-{{ it.id }}">
-      <textarea name="text" rows="9" required enterkeyhint="send" lang="{{ code }}" aria-label="The whole text" autocomplete="off" autocorrect="off" spellcheck="false">{{ w.draft.text if w.draft }}</textarea>
+    <form method="post" action="/items/{{ it.id }}/task/finish" class="stack" data-wait="Checking each sentence…" data-keep="write-{{ it.id }}{{ '-again' if first }}">
+      <input type="hidden" name="go" value="{{ 2 if first else 1 }}">
+      <textarea name="text" rows="9" required enterkeyhint="send" lang="{{ code }}" aria-label="The whole text" autocomplete="off" autocorrect="off" spellcheck="false">{{ w.draft.text if w.draft else first.text if first }}</textarea>
       <button class="btn primary">Check</button>
     </form>
   </section>

@@ -35,6 +35,11 @@
   {% endif %}
 {%- endmacro %}
 
+{# What they wrote, with numbers on the words the clues are about. #}
+{% macro marked(pieces) -%}
+  <p class="marked">{% for x in pieces %}{% if x.n %}<mark>{{ x.text }}<sup>{{ x.n }}</sup></mark>{% else %}{{ x.text }}{% endif %} {% endfor %}</p>
+{%- endmacro %}
+
 {% macro checked(rows, ticks=True) -%}
   {% for s in rows %}
     <div class="sentence">

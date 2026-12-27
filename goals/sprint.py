@@ -4,7 +4,7 @@ show them as one run, done one after the other:
 
 - cards: flashcards done elsewhere, ticked off here
 - page:  grammar tables written from memory on paper, then checked against the book page
-- write: a paragraph, one sentence at a time, then all of it from memory
+- write: a paragraph, one sentence at a time, then all of it from memory, with a second go at what was wrong
 - news:  the day's Tagesschau in Einfacher Sprache, and a question on each story
 
 A light day has only cards and news. The days left are planned again from what's been done, so a missed day takes days
@@ -388,6 +388,11 @@ def _text_so_far(w: dict, lang: str) -> str:
     if w["step"] == "lines":
         out.append(f"\nThe sentence they're putting into {lang.capitalize()} now, so don't translate it whole: "
                    f"\"{w['lines'][w['i']]['en']}\"")
+    elif w.get("first"):
+        out.append("\nThen they wrote it all from memory. They see which words are wrong and what kind of mistake each is, and are fixing "
+                   "them now, so don't give a whole corrected sentence:")
+        out += [f"They wrote: {s['mine']}\n   Correct: {s['clean']}" + (f" ({s['why']})" if s["why"] else "")
+                for s in w["first"]["sentences"] if not s["right"]]
     return "\n".join(out)
 
 
@@ -405,15 +410,30 @@ def _news_so_far(w: dict, i: int) -> str:
 
 
 def finish_writing(c: sqlite3.Connection, it: sqlite3.Row, text: str, today: date) -> None:
-    """All of it from memory: checked as a whole, and what was left out."""
+    """All of it from memory: checked as a whole, and what was left out. The first time anything is wrong, only where and
+    what kind of mistake, and they go again; then the answers."""
     w, lang = work(it), get(c, it["goal_id"])["language"]
-    final = check.together(lang, [{"meant": " ".join(x["en"] for x in w["lines"]), "learner": text}])[0]["sentences"]
+    first = w.get("first")
+    if first and check.norm(text) == check.norm(first["text"]):
+        final = first["sentences"]
+    else:
+        final = check.together(lang, [{"meant": " ".join(x["en"] for x in w["lines"]),
+                                       "practised": " ".join(x["de"] for x in w["lines"]), "learner": text}])[0]["sentences"]
+        before = {check.norm(x["mine"]): x for x in first["sentences"]} if first else {}
+        final = [before.get(check.norm(x["mine"]), x) for x in final]   # a sentence left as it was is marked as it was
     left = list(range(len(w["lines"])))
     for x in final:
         best = max(left, key=lambda i: _alike(x["clean"], w["lines"][i]["de"]), default=None)
         if best is not None and _alike(x["clean"], w["lines"][best]["de"]) >= 0.45:
             left.remove(best)
+    if first:
+        _said(c, it["id"], "assistant", "Now again, with help: they saw where the mistakes were.")
     _said_checked(c, it["id"], final)
+    again = [x for s in final if (x := check.clues(s))]
+    if not first and (again or left):
+        w["first"] = {"text": text, "sentences": final, "again": again, "left": [w["lines"][i]["en"] for i in left]}
+        put(c, it["id"], w)
+        return
     w |= {"step": "done", "final": final, "missing": [w["lines"][i]["de"] for i in left]}
     put(c, it["id"], w)
     if not w.get("text"):
