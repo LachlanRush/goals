@@ -33,8 +33,8 @@ The Today page (`dayplan.py`, `static/dayplan.js`):
 
 - **Tokens**: goals whose week isn't met, a sprint's run and tests. Each has a name, how long it takes and a tick box;
   what's done in the app also has Start.
-  The + logs something else that was done: a name and how long it took, both typed. It's on that day only, ticked, and
-  unticking removes it; it isn't tracked. A tracked goal's own name counts towards that goal instead. Ticking is all that's needed; a time is optional.
+  The + plans something else for today, as the Week page's + does for a day (below): it's there to tick off, never ticked
+  already. Ticking is all that's needed; a time is optional.
 - **The hours**, 8 am to 10 pm. Drag a token to a time (hold first, by touch), or back off. A click on one with Start opens it. They fill
   what's left of the screen.
 - A block is as long as the goal says one takes ("How long one takes"; an hour until it's set). It can be moved or taken
@@ -53,7 +53,8 @@ week, spread out if there are more of them than times. A sprint's days and tests
 - Today then shows a goal on the days it has, and any with a time left that has no day, so the page can be ignored.
 - The + adds something to do once: a name, how long it takes, and a day from today to Sunday. It's a token on that day, and on
   Today then, and isn't tracked. Not done, it has no day again and stays, into the next week too, until it's done or removed:
-  dragged off its day, it has a ×. A tracked goal's own name puts that goal on the day instead, if it has a time left.
+  dragged off its day, it has a ×. A tracked goal's own name puts that goal on the day instead, if it has a time left
+  without one; today can also have one from a later day.
 - Days gone by show what was done. A token dragged there is logged as done that day, for what was forgotten; dragged off,
   the log goes. What was planned there and not done has no day again.
 
@@ -61,7 +62,7 @@ week, spread out if there are more of them than times. A sprint's days and tests
 
 The same pages, laid out differently on purpose (the two blocks at the end of `static/style.css`, split at 900px):
 
-- **A phone** has one column and shows one thing at a time. Tabs are at the bottom. What's only sometimes needed (log
+- **A phone** has one column and shows one thing at a time. Tabs are at the bottom. What's only sometimes needed (plan
   something else, add a task or a goal, finish a session) is a sheet from the bottom:
   `.sheet`, a native popover. Sessions, tasks and tests (`focus` on the body) hide the tabs and keep the way back at the top.
 - **A desktop** uses the width: two columns, tabs at the top. A sheet that's also `.side` is simply the second column there.

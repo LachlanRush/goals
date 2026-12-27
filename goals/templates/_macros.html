@@ -79,10 +79,10 @@
   <div class="sheet-head"><h2>{{ name }}</h2><button type="button" class="btn icon" popovertarget="{{ id }}" popovertargetaction="hide" aria-label="Close">×</button></div>
 {%- endmacro %}
 
-{# What a + asks for: a name and how many minutes, under these labels. #}
-{% macro what_and_long(name, time) -%}
+{# What a + asks for: a name and how many minutes, the name under this label. #}
+{% macro what_and_long(name) -%}
   <label>{{ name }} <input name="name" required pattern=".*\S.*" autocomplete="off" autofocus></label>
-  <label>{{ time }}
+  <label>Time (minutes)
     <input name="time" required autocomplete="off" autocapitalize="off" title="Like 45, 1h30 or 1:30"
            pattern="\s*(\d+:\d\d|\d+(\.\d+)?\s*[hH](rs?|ours?)?\s*(\d+\s*(m|mins?|minutes?)?)?|\d+\s*(m|mins?|minutes?)?)\s*">
   </label>

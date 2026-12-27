@@ -5,11 +5,11 @@
 {% block body %}
 {% if goals or plan.tray or plan.blocks %}
 {% include "_dayplan.html" %}
-<div class="sheet" id="log" popover>
-  {{ sheet_head('log', 'Log something else') }}
-  <form method="post" action="/log" class="stack">
-    {{ what_and_long('Goal', 'Time') }}
-    <button class="btn primary">Log it</button>
+<div class="sheet" id="add" popover>
+  {{ sheet_head('add', 'Plan something else') }}
+  <form method="post" action="/add" class="stack">
+    {{ what_and_long('Goal') }}
+    <button class="btn primary">Add</button>
   </form>
 </div>
 {% else %}

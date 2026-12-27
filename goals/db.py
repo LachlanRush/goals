@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS goals (
   name TEXT NOT NULL,
   kind TEXT NOT NULL,                  -- target | learning | sprint | once (typed into a +: not tracked)
   unit TEXT NOT NULL,                  -- times | minutes
-  weekly_amount INTEGER NOT NULL,      -- times, or minutes, per week; once: its minutes if it was planned, 0 if logged as done
+  weekly_amount INTEGER NOT NULL,      -- times, or minutes, per week; once: its minutes
   default_days TEXT NOT NULL DEFAULT '',   -- 'mon,wed,fri': offered first on those days
   session_minutes INTEGER,             -- how long doing it once takes: its block's length, and for minutes goals what it logs
   position REAL NOT NULL,
@@ -222,6 +222,8 @@ def connect() -> sqlite3.Connection:
     for table, col, decl in COLUMNS:
         if col not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
             c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+    if c.execute("SELECT 1 FROM goals WHERE kind = 'once' AND weekly_amount = 0").fetchone():   # logged as done, as Today's + did at first
+        c.execute("UPDATE goals SET weekly_amount = session_minutes WHERE kind = 'once' AND weekly_amount = 0")
     return c
 
 

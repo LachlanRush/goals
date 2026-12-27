@@ -176,15 +176,6 @@ def create_app() -> FastAPI:
         jobs.kick(c)
         return back()
 
-    @app.post("/log")
-    def log(name: str = Form(...), time: str = Form(...)):
-        """Something done that wasn't on today, and how long it took."""
-        c, d, n = db.connect(), D.today(), typed(name, time)
-        core.day(c, d)
-        dayplan.log(c, d, name, n)
-        jobs.kick(c)
-        return back()
-
     # --- a learning session with the local model -------------------------------------------------------------
 
     @app.get("/items/{item_id}", response_class=HTMLResponse)
@@ -369,16 +360,16 @@ def create_app() -> FastAPI:
             raise HTTPException(400, str(e))
         return week(request)
 
-    @app.post("/week/add")
-    def week_add(name: str = Form(...), time: str = Form(...), day: str = Form(...)):
-        """Something to do once, on a day still to come."""
+    @app.post("/add")
+    def add(name: str = Form(...), time: str = Form(...), day: str = Form("")):
+        """Something to do once: today, from Today's +, or on the day picked on the Week page."""
         c, d, n = db.connect(), D.today(), typed(name, time)
         core.day(c, d)
         try:
-            dayplan.add(c, name, n, iso(day), d)
+            dayplan.add(c, name, n, iso(day) if day else d, d)
         except dayplan.NoRoom as e:
             raise HTTPException(400, str(e))
-        return back("/week")
+        return back("/week" if day else "/")
 
     @app.post("/week/remove")
     def week_remove(goal_id: int = Form(...)):

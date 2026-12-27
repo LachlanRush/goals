@@ -21,8 +21,8 @@
 </div>
 <div class="sheet" id="add" popover>
   {{ sheet_head('add', 'Add a task') }}
-  <form method="post" action="/week/add" class="stack">
-    {{ what_and_long('Task', 'How long') }}
+  <form method="post" action="/add" class="stack">
+    {{ what_and_long('Task') }}
     <fieldset>
       <legend>Day</legend>
       <div class="days">

@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from goals import claude, coach, core, db, jobs, ladder, llm, tutor
+from goals import claude, coach, core, dayplan, db, jobs, ladder, llm, tutor
 from goals import days as D
 from goals.web import create_app
 
@@ -124,39 +124,40 @@ def test_goal_page_shows_its_week(client):
     assert client.get("/goals/1").status_code == 200
 
 
-def test_logging_something_else(client, now):
+def test_planning_something_else_today(client, now):
     client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "1"})
     c = db.connect()
     chips = lambda: re.findall(r'class="chip( done)?" data-goal="(\d+)"', client.get("/").text)
-    page = client.post("/log", data={"name": " Fix the  bike ", "time": "1 hour 15 mins"}).text
+    tick = lambda gid, **on: client.post("/tick", data={"goal_id": gid} | on)
+    page = client.post("/add", data={"name": " Fix the  bike ", "time": "1 hour 15 mins"}).text
     assert "Fix the bike" in page and "1h15" in page and 'href="/run/' not in page
-    assert chips() == [("", "1"), (" done", "2")]
+    assert chips() == [("", "1"), ("", "2")] and not c.execute("SELECT 1 FROM entries").fetchall()   # still to do
     assert "Fix the bike" not in client.get("/goals").text                   # not tracked
     assert "Fix the bike" in client.get("/week").text
-    assert client.post("/log", data={"name": "x", "time": "soon"}).status_code == 400
-    assert client.post("/log", data={"name": " ", "time": "5"}).status_code == 400
+    assert client.post("/add", data={"name": "x", "time": "soon"}).status_code == 400
+    assert client.post("/add", data={"name": " ", "time": "5"}).status_code == 400
+    tick(2, on="1")
+    assert chips() == [("", "1"), (" done", "2")] and core.progress(c, 2, MON) == 75
+    tick(2)
+    assert chips() == [("", "1"), ("", "2")]
 
-    # on the Week page the next day: to another day gone by or today, not ahead, and off
-    now["d"] = MON + timedelta(days=2)
-    move = lambda was, to="": client.post("/week", data={"goal_id": 2, "was": str(was), "to": str(to)}).status_code
-    assert chips() == [("", "1")] and "Fix the bike" in client.get("/week").text
-    tue = MON + timedelta(days=1)
-    assert move(MON, tue) == 200 and move(tue, MON + timedelta(days=3)) == 400
-    assert move(tue, now["d"]) == 200 and chips() == [("", "1"), (" done", "2")]
-    assert move(now["d"]) == 200 and "Fix the bike" not in client.get("/week").text
+    # a tracked goal's own name: that goal, even if it was meant for a later day
+    client.post("/week", data={"goal_id": 1, "was": "", "to": str(MON + timedelta(days=2))})
+    assert chips() == [("", "2")]
+    client.post("/add", data={"name": "gym", "time": "45"})
+    assert chips() == [("", "1"), ("", "2")] and len(core.goals(c, active_only=False)) == 1
+    tick(1, on="1")
+    assert core.progress(c, 1, MON) == 1
 
-    # unticking removes it
-    page = client.post("/log", data={"name": "Bike", "time": "20"}).text
-    gid = c.execute("SELECT id FROM goals WHERE kind = 'once'").fetchone()[0]
+
+def test_one_off_logged_before_they_were_planned(client):
+    c = db.connect()   # as Today's + left them at first: done, with no amount; unticked, it's still to do
+    gid = core.add_goal(c, name="Bike", kind="once", unit="minutes", weekly_amount=0, session_minutes=20)
+    c.execute("INSERT INTO items (date, goal_id, title) VALUES (?, ?, 'Bike')", (MON.isoformat(), gid))
+    core.complete(c, 1, MON, 20)
     client.post("/tick", data={"goal_id": gid})
-    assert chips() == [("", "1")] and not c.execute("SELECT 1 FROM entries").fetchall()
-
-    # a tracked goal's own name: that goal, once for each time it's logged
-    client.post("/log", data={"name": "gym", "time": "45"})
-    assert chips() == [(" done", "1")] and core.progress(c, 1, MON) == 1
-    client.post("/log", data={"name": "Gym", "time": "45"})
-    assert chips() == [(" done", "1")] and core.progress(c, 1, MON) == 2
-    assert len(core.goals(c, active_only=False)) == 1
+    t, = dayplan.view(c, MON, MON)["tray"]
+    assert (t["title"], t["minutes"], t["done"]) == ("Bike", 20, False)
 
 
 def test_learning_goal_from_setup_to_second_block(client, fake, now):

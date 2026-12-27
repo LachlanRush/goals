@@ -219,7 +219,7 @@ def test_reminders(client, c, monkeypatch):   # noqa: F811
 
 
 def test_one_off_on_a_later_day(client, c, now):   # noqa: F811
-    add = lambda name, d, time="30": client.post("/week/add", data={"name": name, "time": time, "day": str(d)})
+    add = lambda name, d, time="30": client.post("/add", data={"name": name, "time": time, "day": str(d)})
     move = lambda was="", to="": client.post("/week", data={"goal_id": 1, "was": str(was), "to": str(to)}).status_code
     week = lambda: ([(d["date"].day, t["title"], t["done"]) for d in dayplan.week(c, now["d"])["days"] for t in d["things"]],
                     [t["title"] for t in dayplan.week(c, now["d"])["loose"]])
@@ -264,10 +264,12 @@ def test_one_off_on_a_later_day(client, c, now):   # noqa: F811
 def test_one_off_with_a_goals_name(client, c):   # noqa: F811
     gid = goal(c, n=1)
     days = lambda: [(d["date"].day, t["goal_id"]) for d in dayplan.week(c, MON)["days"] for t in d["things"]]
-    add = lambda d: client.post("/week/add", data={"name": "gym", "time": "30", "day": str(d)})
+    add = lambda d: client.post("/add", data={"name": "gym", "time": "30", "day": str(d)})
     add(TUE), add(TUE)
     assert days() == [(15, gid)]
-    add(MON)                                                           # it has no time left: one more, by itself
-    assert days() == [(14, gid + 1), (15, gid)]
+    add(TUE + timedelta(days=1))                                       # it has no time left: one more, by itself
+    assert days() == [(15, gid), (16, gid + 1)]
+    add(MON)                                                           # but today it's done sooner instead
+    assert days() == [(14, gid), (16, gid + 1)]
     client.post("/week/remove", data={"goal_id": gid})
     assert core.goal(c, gid)                                           # only one-offs

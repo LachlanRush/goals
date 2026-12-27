@@ -165,9 +165,6 @@ def undo(c: sqlite3.Connection, item_id: int, today: date) -> None:
     if not it or it["state"] != "done":
         return
     c.execute("DELETE FROM entries WHERE item_id = ?", (item_id,))
-    if it["kind"] == "once" and not goal(c, it["goal_id"])["weekly_amount"]:   # it was only there as done
-        remove_once(c, it["goal_id"])
-        return
     c.execute("UPDATE items SET state = 'todo', done_at = NULL WHERE id = ?", (item_id,))
     if not it["task"]:
         _undrop(c, it["goal_id"], today)
