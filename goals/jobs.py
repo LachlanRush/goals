@@ -92,7 +92,7 @@ def pending(c: sqlite3.Connection) -> list[tuple[str, Callable, tuple]]:
     for it in c.execute("SELECT * FROM items WHERE task = 'news' AND state = 'todo' AND date = ?",
                         (today.isoformat(),)).fetchall():
         w = sprint.work(it)
-        if not w.get("quiz") and not w.get("none"):
+        if sprint.needs_news(w) and not w.get("none"):
             out.append((f"item:{it['id']}", sprint.prepare_news, (it["id"],)))
     for it in c.execute("SELECT * FROM items WHERE task = 'write' AND state = 'todo' AND date = ?",
                         (today.isoformat(),)).fetchall():

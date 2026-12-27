@@ -305,6 +305,21 @@ def test_news(client, german, now, monkeypatch):   # noqa: F811
     assert "<video" in client.get(f"/items/{j}").text
 
 
+def test_a_quiz_short_a_question_is_made_again(client, german):   # noqa: F811
+    c, gid = german
+    jobs.tick(c)
+    i = item(c, "news")["id"]
+    w, long = sprint.work(item(c, "news")), "Das ist ein Satz mit vielen Wörtern. " * 5
+    sprint.put(c, i, w | {"quiz": w["quiz"][1:], "stories": [f"{long}Darum geht es auch in der nächsten Nachricht. {long}", long]})
+    jobs.kick(c)
+    w = sprint.work(item(c, "news"))
+    assert len(w["quiz"]) == 3 and len(w["stories"]) == 3
+    client.post(f"/items/{i}/task/answer", data={"q0": "Die Leitungen.", "q1": "Alles."})   # a page still open with two
+    assert item(c, "news")["state"] == "todo"
+    jobs.kick(c)
+    assert sprint.work(item(c, "news")) == w                             # once
+
+
 def test_news_every_day(client, german, monkeypatch):   # noqa: F811
     c, gid = german
     S = sprint.get(c, gid)
@@ -413,6 +428,11 @@ def test_news_page_and_transcript():
            p("Eins. " + long) + p("Und nun zur nächsten Nachricht: Zwei. " + long) + p("Jetzt kommt das Wetter. Sonne.") + "</tt:tt>")
     s = news.stories(xml)
     assert len(s) == 2 and s[0].startswith("Eins.") and s[1].startswith("Zwei.") and "Sonne" not in s[1]
+    xml = ('<tt:tt xmlns:tt="http://www.w3.org/ns/ttml">' + p("Willkommen. Und nun zur ersten Nachricht. Eins. " + long) +
+           p("Um den Bundesrat geht es auch in der nächsten Nachricht. Zwei. " + long) + p("Nun zur nächsten Nachricht. Drei. " + long) +
+           p("Das waren unsere Nachrichten. Und jetzt kommt das Wetter. Sonne.") + "</tt:tt>")
+    s = news.stories(xml)                                               # announced in other words
+    assert [x.split()[0] for x in s] == ["Eins.", "Zwei.", "Drei."] and all(x.endswith("Wörtern.") for x in s)
     with pytest.raises(news.Unavailable):
         news._get("https://example.com/x.xml")
 

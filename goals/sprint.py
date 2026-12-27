@@ -523,12 +523,20 @@ def _question(kind: str, story: str, lang: str) -> dict:
     return {"kind": kind} | q
 
 
+def needs_news(w: dict) -> bool:
+    """No quiz yet, or one that's short a question because two stories were taken for one."""
+    return not w.get("quiz") or news.run_together(w["stories"])
+
+
 def prepare_news(c: sqlite3.Connection, item_id: int, today: date) -> None:
     """In the background, as soon as the day starts: the newest episode not done yet, and its quiz."""
     it = core.item(c, item_id)
     w = work(it)
-    if w.get("quiz"):
+    if not needs_news(w):
         return
+    if w.pop("quiz", None):   # made again: not shown meanwhile
+        w.pop("draft", None)
+        put(c, item_id, w)
     w.pop("none", None)
     seen = {work(r).get("episode", {}).get("date") for r in
             c.execute("SELECT * FROM items WHERE goal_id = ? AND task = 'news' AND state = 'done'", (it["goal_id"],))}

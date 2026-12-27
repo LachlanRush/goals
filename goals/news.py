@@ -11,6 +11,10 @@ from datetime import datetime
 
 INDEX = "https://www.tagesschau.de/multimedia/sendung/tagesschau_in_einfacher_sprache"
 
+# The sentence that leads to a story: "Und nun zur nächsten Nachricht.", "Darum geht es auch in der nächsten Nachricht."
+NEXT = re.compile(r"[^.!?:]*\b(?:ersten|nächsten|letzten) Nachricht\b\s*[:.]?")
+END = re.compile(r"(?:Und )?\b(?:(?:jetzt|nun) kommt das Wetter|das waren unsere Nachrichten)", re.I)
+
 
 class Unavailable(Exception):
     pass
@@ -64,9 +68,17 @@ def stories(xml: str) -> list[str]:
     """The transcript, split into its news stories (greeting, weather and goodbye left out)."""
     lines = [" ".join("".join(p.itertext()).split()) for p in ET.fromstring(xml).iter() if p.tag.endswith("}p")]
     text = re.sub(r"\*[^*]*\*", " ", " ".join(lines))
-    text = re.split(r"(?:Jetzt|Nun) kommt das Wetter|Und das waren unsere Nachrichten", text)[0]
-    parts = re.split(r"Und nun zu[rm] (?:ersten|nächsten|letzten) Nachricht\s*[:.]?", text)
-    return [" ".join(p.split()) for p in parts[1:] if len(p.split()) > 25] or [" ".join(text.split())]
+    text = END.split(text)[0]
+    return _long(NEXT.split(text)[1:]) or [" ".join(text.split())]
+
+
+def _long(parts: list[str]) -> list[str]:
+    return [" ".join(p.split()) for p in parts if len(p.split()) > 25]
+
+
+def run_together(kept: list[str]) -> bool:
+    """Whether one of these stories is really two, from before `stories` knew how the next one was announced."""
+    return any(len(_long(NEXT.split(s))) > 1 for s in kept)
 
 
 def latest(seen: set[str]) -> dict | None:

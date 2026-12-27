@@ -26,7 +26,7 @@
       {% else %}<a class="btn" href="https://www.tagesschau.de/einfache-sprache" target="_blank" rel="noopener">Auf tagesschau.de ansehen</a>{% endif %}
     </section>
     <div class="quiz">
-      <form method="post" action="/items/{{ it.id }}/task/answer" class="quiz" data-wait="Checking…" data-keep="news-{{ it.id }}-{{ e.date }}">
+      <form method="post" action="/items/{{ it.id }}/task/answer" class="quiz" data-wait="Checking…" data-keep="news-{{ it.id }}-{{ e.date }}-{{ w.quiz|length }}">
         {% for q in w.quiz %}
           {% set name = 'q%d' % loop.index0 %}
           <fieldset class="q" lang="de">

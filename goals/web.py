@@ -281,7 +281,8 @@ def create_app() -> FastAPI:
                 sprint.answer_line(c, it, text)
             elif step == ("write", "memory", "finish") and text and str(form.get("go") or 1) == ("2" if w.get("first") else "1"):
                 sprint.finish_writing(c, it, text, d)
-            elif it["task"] == "news" and w.get("step") in ("watch", "quiz") and action == "answer":
+            elif (it["task"] == "news" and w.get("quiz") and w.get("step") in ("watch", "quiz") and action == "answer"
+                  and all(f"q{i}" in form for i in range(len(w["quiz"])))):   # not from a page with an older quiz
                 sprint.finish_news(c, it, [str(form.get(f"q{i}") or "").strip() for i in range(len(w["quiz"]))], d)
         except llm.Unavailable as e:
             c.close()   # nothing of the failed step is kept but what was typed
