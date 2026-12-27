@@ -61,7 +61,9 @@ def things(c: sqlite3.Connection, d: date, today: date) -> dict[tuple[int, str],
             "room": min(CLOSE - OPEN, max(SHORTEST, math.ceil(minutes / STEP) * STEP)),
             "done": bool(it and it["state"] == "done"), "kind": g["kind"], "begun": False, "order": (1, 0)} | more
 
-    for g in core.goals(c):
+    once = c.execute("SELECT * FROM goals WHERE kind = 'once' AND id IN (SELECT goal_id FROM items WHERE date = ?) "
+                     "ORDER BY position", (d.isoformat(),)).fetchall() if d == today else []
+    for g in core.goals(c) + once:
         test = _due_test(c, g["id"], d, today)
         if g["kind"] == "sprint":
             S = sprint.get(c, g["id"])
@@ -195,6 +197,25 @@ def tick(c: sqlite3.Connection, today: date, goal_id: int, on: bool) -> None:
             core.undo(c, i, today)
 
 
+def log(c: sqlite3.Connection, today: date, name: str, minutes: int) -> None:
+    """Done today without having been on it, as typed. A tracked goal's own name counts towards that goal; anything else is
+    a one-off, only on that day."""
+    name = " ".join(name.split())
+    g = next((g for g in core.goals(c) if g["kind"] != "sprint" and g["name"].casefold() == name.casefold()), None)
+    if g:
+        gid, amount = g["id"], 1 if g["unit"] == "times" else minutes
+    else:
+        gid, amount = core.add_goal(c, name=name, kind="once", unit="minutes", weekly_amount=0, session_minutes=minutes), minutes
+        c.execute("UPDATE goals SET active = 0 WHERE id = ?", (gid,))
+    t = things(c, today, today).get((gid, ""))
+    if t and (t["done"] or t["kind"] == "test"):
+        core.log_extra(c, gid, amount, today)   # its token stands for something else already
+        return
+    if not t:
+        _open_item(c, today, {"goal_id": gid, "title": name if not g else g["name"]})
+    core.complete(c, item_for(c, today, gid), today, amount)
+
+
 def by_hand(c: sqlite3.Connection, item_id: int) -> bool:
     return bool(c.execute("SELECT 1 FROM entries WHERE item_id = ? AND source = 'manual' AND NOT EXISTS "
                           "(SELECT 1 FROM session_messages WHERE item_id = entries.item_id)", (item_id,)).fetchone())
@@ -290,6 +311,15 @@ def move(c: sqlite3.Connection, goal_id: int, was: date | None, to: date | None,
         raise NoRoom("That can't be moved there.")
     if was == to or (to and (_by_hand_on(c, goal_id, to) if to < today else to.isoformat() in spread(c, g, start, today)[1])):
         return   # there already
+    if g["kind"] == "once":   # only ever done: on another day, or not at all
+        if not was or not (e := _by_hand_on(c, goal_id, was)) or (to and to > today):
+            raise NoRoom("That can't be moved there.")
+        if to:
+            for table in ("entries", "items"):
+                c.execute(f"UPDATE {table} SET date = ? WHERE goal_id = ?", (to.isoformat(), goal_id))
+        else:
+            core.delete_entry(c, e["id"], today)
+        return
     if was and was < today:
         if not (e := _by_hand_on(c, goal_id, was)):
             raise NoRoom("That can't be moved there.")

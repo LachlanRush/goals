@@ -8,15 +8,11 @@
 <div class="sheet" id="log" popover>
   {{ sheet_head('log', 'Log something else') }}
   <form method="post" action="/log" class="stack">
-    <label>Goal
-      <select name="goal_id">
-        {% for g in goals %}<option value="{{ g.id }}">{{ g.name }}{{ ' (minutes)' if g.unit == 'minutes' }}</option>{% endfor %}
-      </select>
+    <label>Goal <input name="name" required pattern=".*\S.*" autocomplete="off" autofocus></label>
+    <label>Time
+      <input name="time" required autocomplete="off" autocapitalize="off" title="Like 45, 1h30 or 1:30"
+             pattern="\s*(\d+:\d\d|\d+(\.\d+)?\s*[hH](rs?|ours?)?\s*(\d+\s*(m|mins?|minutes?)?)?|\d+\s*(m|mins?|minutes?)?)\s*">
     </label>
-    <label><span>How much</span>
-      <input name="amount" value="1" inputmode="text">
-    </label>
-    <label><span>Note</span><input name="note"></label>
     <button class="btn primary">Log it</button>
   </form>
 </div>

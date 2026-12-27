@@ -114,13 +114,49 @@ def test_targets_and_week(client):
 
 def test_goal_page_shows_its_week(client):
     client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3"})
-    client.post("/log", data={"goal_id": 1, "amount": "2", "note": "Legs"})
+    client.get("/")
+    core.log_extra(db.connect(), 1, 2, MON, "Legs")
     page = client.get("/goals/1").text
     assert "<h2>2 of 3</h2>" in page and "Legs" in page
     page = client.post("/entries/1/delete", data={"to": "/goals/1"}).text
     assert "<h2>0 of 3</h2>" in page
     client.post("/goals/1", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3"})   # paused
     assert client.get("/goals/1").status_code == 200
+
+
+def test_logging_something_else(client, now):
+    client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "1"})
+    c = db.connect()
+    chips = lambda: re.findall(r'class="chip( done)?" data-goal="(\d+)"', client.get("/").text)
+    page = client.post("/log", data={"name": " Fix the  bike ", "time": "1 hour 15 mins"}).text
+    assert "Fix the bike" in page and "1h15" in page and 'href="/run/' not in page
+    assert chips() == [("", "1"), (" done", "2")]
+    assert "Fix the bike" not in client.get("/goals").text                   # not tracked
+    assert "Fix the bike" in client.get("/week").text
+    assert client.post("/log", data={"name": "x", "time": "soon"}).status_code == 400
+    assert client.post("/log", data={"name": " ", "time": "5"}).status_code == 400
+
+    # on the Week page the next day: to another day gone by or today, not ahead, and off
+    now["d"] = MON + timedelta(days=2)
+    move = lambda was, to="": client.post("/week", data={"goal_id": 2, "was": str(was), "to": str(to)}).status_code
+    assert chips() == [("", "1")] and "Fix the bike" in client.get("/week").text
+    tue = MON + timedelta(days=1)
+    assert move(MON, tue) == 200 and move(tue, MON + timedelta(days=3)) == 400
+    assert move(tue, now["d"]) == 200 and chips() == [("", "1"), (" done", "2")]
+    assert move(now["d"]) == 200 and "Fix the bike" not in client.get("/week").text
+
+    # unticking removes it
+    page = client.post("/log", data={"name": "Bike", "time": "20"}).text
+    gid = c.execute("SELECT id FROM goals WHERE kind = 'once'").fetchone()[0]
+    client.post("/tick", data={"goal_id": gid})
+    assert chips() == [("", "1")] and not c.execute("SELECT 1 FROM entries").fetchall()
+
+    # a tracked goal's own name: that goal, once for each time it's logged
+    client.post("/log", data={"name": "gym", "time": "45"})
+    assert chips() == [(" done", "1")] and core.progress(c, 1, MON) == 1
+    client.post("/log", data={"name": "Gym", "time": "45"})
+    assert chips() == [(" done", "1")] and core.progress(c, 1, MON) == 2
+    assert len(core.goals(c, active_only=False)) == 1
 
 
 def test_learning_goal_from_setup_to_second_block(client, fake, now):

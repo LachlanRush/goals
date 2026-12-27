@@ -11,7 +11,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS goals (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
-  kind TEXT NOT NULL,                  -- target | learning | sprint
+  kind TEXT NOT NULL,                  -- target | learning | sprint | once (typed into Today's +: done that day, not tracked)
   unit TEXT NOT NULL,                  -- times | minutes
   weekly_amount INTEGER NOT NULL,      -- times, or minutes, per week
   default_days TEXT NOT NULL DEFAULT '',   -- 'mon,wed,fri': offered first on those days

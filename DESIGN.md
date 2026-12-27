@@ -33,7 +33,8 @@ The Today page (`dayplan.py`, `static/dayplan.js`):
 
 - **Tokens**: goals whose week isn't met, a sprint's run and tests. Each has a name, how long it takes and a tick box;
   what's done in the app also has Start.
-  The + logs something else. Ticking is all that's needed; a time is optional.
+  The + logs something else that was done: a name and how long it took, both typed. It's on that day only, ticked, and
+  unticking removes it; it isn't tracked. A tracked goal's own name counts towards that goal instead. Ticking is all that's needed; a time is optional.
 - **The hours**, 8 am to 10 pm. Drag a token to a time (hold first, by touch), or back off. A click on one with Start opens it. They fill
   what's left of the screen.
 - A block is as long as the goal says one takes ("How long one takes"; an hour until it's set). It can be moved or taken

@@ -108,6 +108,7 @@ def test_minutes_parsing():
     assert minutes("1h30") == 90
     assert minutes("1.5h") == 90
     assert minutes("5h") == 300
+    assert [minutes(t) for t in ("90m", "30 mins", "1 hour", "2 hrs 5 min", "1 hour 15 minutes")] == [90, 30, 60, 125, 75]
     assert core.mins_input(90) == "1h30" and core.mins_input(300) == "5h" and core.mins_input(45) == "45"
 
 

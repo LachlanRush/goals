@@ -44,8 +44,8 @@ def iso(text: str) -> date:
 
 
 def minutes(text: str) -> int:
-    """'45', '1:30', '1h30', '1.5h', '90m' -> minutes."""
-    t = text.strip().lower().replace(" ", "")
+    """'45', '1:30', '1h30', '1.5h', '90m', '1 hour 30 mins' -> minutes."""
+    t = re.sub(r"hours?|hrs?", "h", re.sub(r"(minutes?|mins)$", "m", text.strip().lower().replace(" ", "")))
     try:
         if ":" in t:
             h, m = t.split(":", 1)
@@ -169,12 +169,14 @@ def create_app() -> FastAPI:
         return back()
 
     @app.post("/log")
-    def log(goal_id: int = Form(...), amount: str = Form("1"), note: str = Form("")):
-        c = db.connect()
-        g = found(core.goal(c, goal_id))
-        n = 1 if g["unit"] == "times" and not amount.strip() else (
-            int(amount) if g["unit"] == "times" else minutes(amount))
-        core.log_extra(c, goal_id, n, D.today(), note.strip())
+    def log(name: str = Form(...), time: str = Form(...)):
+        """Something done that wasn't on today, and how long it took."""
+        c, d, n = db.connect(), D.today(), minutes(time)
+        if not name.strip() or not 0 < n <= 24 * 60:
+            raise HTTPException(400, "It needs a goal, and a time like 45 or 1h30")
+        core.day(c, d)
+        dayplan.log(c, d, name, n)
+        jobs.kick(c)
         return back()
 
     # --- a learning session with the local model -------------------------------------------------------------

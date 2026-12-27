@@ -18,7 +18,8 @@ from . import days as D
 
 
 def goals(c: sqlite3.Connection, active_only: bool = True) -> list[sqlite3.Row]:
-    q = "SELECT * FROM goals" + (" WHERE active = 1" if active_only else "") + " ORDER BY active DESC, position"
+    """The tracked ones: not the one-offs logged with Today's +."""
+    q = "SELECT * FROM goals WHERE kind != 'once'" + (" AND active = 1" if active_only else "") + " ORDER BY active DESC, position"
     return c.execute(q).fetchall()
 
 
@@ -164,6 +165,10 @@ def undo(c: sqlite3.Connection, item_id: int, today: date) -> None:
     if not it or it["state"] != "done":
         return
     c.execute("DELETE FROM entries WHERE item_id = ?", (item_id,))
+    if it["kind"] == "once":   # it was only there as done
+        c.execute("DELETE FROM items WHERE id = ?", (item_id,))
+        c.execute("DELETE FROM goals WHERE id = ?", (it["goal_id"],))
+        return
     c.execute("UPDATE items SET state = 'todo', done_at = NULL WHERE id = ?", (item_id,))
     if not it["task"]:
         _undrop(c, it["goal_id"], today)
