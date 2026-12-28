@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS entries (   -- everything logged; all progress is cou
   goal_id INTEGER NOT NULL REFERENCES goals(id),
   date TEXT NOT NULL,
   amount INTEGER NOT NULL,
-  source TEXT NOT NULL DEFAULT 'manual',   -- manual | session | test | tick (a goal's parts: parts.py) | later: activitywatch
+  source TEXT NOT NULL DEFAULT 'manual',   -- manual | session | test | tick (a goal's parts: parts.py)
   item_id INTEGER REFERENCES items(id),
   note TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))

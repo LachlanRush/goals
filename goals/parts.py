@@ -60,15 +60,20 @@ def week(c: sqlite3.Connection, g: sqlite3.Row, start: date) -> list[dict]:
     return sorted(out, key=lambda p: p["done"] / p["minutes"] if p["minutes"] else float("inf"))
 
 
+def share(g: sqlite3.Row, amount: int, rest: int) -> int:
+    """A day's part of a week of `amount`, with `rest` of it left when the day began: at most that, if there's any."""
+    each = core.per_item(g, amount)
+    return min(each, rest) if rest > 0 else each
+
+
 def day(c: sqlite3.Connection, g: sqlite3.Row, d: date) -> dict:
     """A day's share of the week (at most what the week still had left), and how much of it is logged."""
     start = D.week_start(d)
     amount = core.amount_for(c, g, start)
     logged, ticked = c.execute("SELECT COALESCE(SUM(amount), 0), COALESCE(SUM(source = ?), 0) FROM entries WHERE goal_id = ? AND date = ?",
                                (TICK, g["id"], d.isoformat())).fetchone()
-    share, rest = core.per_item(g, amount), amount - (core.progress(c, g["id"], start) - logged)
-    share = min(share, rest) if rest > 0 else share
-    return {"share": share, "logged": logged, "left": max(0, share - logged), "done": logged >= share, "ticked": bool(ticked)}
+    n = share(g, amount, amount - (core.progress(c, g["id"], start) - logged))
+    return {"share": n, "logged": logged, "left": max(0, n - logged), "done": logged >= n, "ticked": bool(ticked)}
 
 
 def session_minutes(parts: list[sqlite3.Row], share: int) -> int:

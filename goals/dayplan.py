@@ -66,6 +66,11 @@ def _spread_parts(c, g, start: date, today: date, amount: int, span: tuple) -> t
     return to_go, sorted(on)[:to_go]
 
 
+def _length(c: sqlite3.Connection, g: sqlite3.Row, start: date) -> int:
+    """How many minutes doing a goal once takes. Not for one with parts (parts.day), or a sprint."""
+    return g["session_minutes"] or (core.per_item(g, core.amount_for(c, g, start)) if g["unit"] == "minutes" else UNKNOWN)
+
+
 def _open_once(c: sqlite3.Connection) -> list[sqlite3.Row]:
     """One-offs not done yet, however long ago they were added."""
     return c.execute("SELECT * FROM goals WHERE kind = 'once' AND id NOT IN (SELECT goal_id FROM entries) ORDER BY position").fetchall()
@@ -131,8 +136,7 @@ def things(c: sqlite3.Connection, d: date, today: date) -> dict[tuple[int, str],
             to_go, when = spread(c, g, start, today)
             if (g["id"], "") not in items and d.isoformat() not in when and to_go <= len(when):
                 continue   # done for the week, or the rest is on other days
-            each = core.per_item(g, core.amount_for(c, g, start))
-            add(g, "", g["name"], g["session_minutes"] or (each if g["unit"] == "minutes" else UNKNOWN),
+            add(g, "", g["name"], _length(c, g, start),
                 order=(2 if D.day_key(d) in D.parse_days(g["default_days"]) else 3, left - to_go))
     return out
 
@@ -152,13 +156,17 @@ def _save(c: sqlite3.Connection, d: date, blocks: list[dict]) -> None:
                   [(d.isoformat(), b["goal_id"], b["task"], b["start"]) for b in blocks])
 
 
+def _put_on(c: sqlite3.Connection, goal_id: int, d: date) -> None:
+    c.execute("INSERT OR IGNORE INTO week_days (date, goal_id) VALUES (?, ?)", (d.isoformat(), goal_id))
+
+
 def _remove(c: sqlite3.Connection, d: date, b: dict) -> None:
     c.execute("DELETE FROM slots WHERE date = ? AND goal_id = ? AND task = ?", (d.isoformat(), b["goal_id"], b["task"]))
 
 
 def blocks(c: sqlite3.Connection, d: date, today: date, all_: dict | None = None) -> list[dict]:
     """The day's blocks in order. Kept in step with the goals: if one takes longer now, what's after it moves down, and
-    what no longer fits is unplaced. Done ones give way to those still to do."""
+    what no longer fits is unplaced. Done ones give way to those still to do. Either way it's still on that day."""
     all_ = things(c, d, today) if all_ is None else all_
     placed = [all_[k] | {"start": s["start_min"], "was": s["start_min"]}
               for s in c.execute("SELECT * FROM slots WHERE date = ? ORDER BY start_min, rowid", (d.isoformat(),)).fetchall()
@@ -169,6 +177,8 @@ def blocks(c: sqlite3.Connection, d: date, today: date, all_: dict | None = None
     clear = [b for b in done if not any(b["start"] < t["end"] and t["start"] < b["end"] for t in fit)]
     for b in todo + done:
         if b not in fit and b not in clear:
+            if not b["task"] and b["kind"] not in ("test", "sprint"):
+                _put_on(c, b["goal_id"], d)
             _remove(c, d, b)
     _save(c, d, [b for b in fit if b["start"] != b["was"]])
     return sorted(fit + clear, key=lambda b: b["start"])
@@ -356,9 +366,8 @@ def week(c: sqlite3.Connection, today: date) -> dict:
         days.append({"date": d, "things": [t for t in here if t["fixed"] or d.isoformat() in when[t["goal_id"]][1]]})
     for g in goals:
         to_go, on = when.get(g["id"], (0, []))
-        minutes = g["session_minutes"] or (core.per_item(g, core.amount_for(c, g, start)) if g["unit"] == "minutes" else UNKNOWN)
         if to_go > len(on):
-            loose.append({"goal_id": g["id"], "title": g["name"], "minutes": minutes, "times": to_go - len(on), "kind": g["kind"]})
+            loose.append({"goal_id": g["id"], "title": g["name"], "minutes": _length(c, g, start), "times": to_go - len(on), "kind": g["kind"]})
     return {"days": days, "loose": loose}
 
 
@@ -391,28 +400,39 @@ def edit(c: sqlite3.Connection, goal_id: int, name: str, minutes: int, d: date |
         move(c, goal_id, date.fromisoformat(on[0]) if on else None, d, today)
 
 
+def _fill_key(g: sqlite3.Row, start: date) -> str:
+    return f"filled:{g['id']}:{start.isoformat()}"
+
+
+def _to_fill(c: sqlite3.Connection, g: sqlite3.Row, start: date, today: date) -> list[date]:
+    """The usual days a goal is still to be put on that week: none once `fill` has done it. With more usual days than times,
+    they're spread out."""
+    usual = D.parse_days(g["default_days"])
+    if g["kind"] == "sprint" or not usual or db.kv_get(c, _fill_key(g, start)):
+        return []
+    to_go, on = spread(c, g, start, today)
+    done = c.execute("SELECT 1 FROM entries WHERE goal_id = ? AND date = ?", (g["id"], today.isoformat())).fetchone()
+    free = [d for d in D.week_dates(start) if D.day_key(d) in usual and d >= today
+            and d.isoformat() not in on and not (done and d == today)]
+    n = min(to_go - len(on), len(free))
+    return [free[round(i * (len(free) - 1) / (n - 1)) if n > 1 else 0] for i in range(n)]
+
+
 def fill(c: sqlite3.Connection, today: date) -> None:
-    """Goals with usual days are put on them, once for each week; what's moved after that stays moved. With more usual days
-    than times, they're spread out."""
+    """Goals with usual days are put on them, once for each week; what's moved after that stays moved."""
     start = D.week_start(today)
     for g in core.goals(c):
-        key = f"filled:{g['id']}:{start.isoformat()}"
-        if g["kind"] == "sprint" or not D.parse_days(g["default_days"]) or db.kv_get(c, key):
+        if g["kind"] == "sprint" or not D.parse_days(g["default_days"]) or db.kv_get(c, _fill_key(g, start)):
             continue
-        to_go, on = spread(c, g, start, today)
-        done = c.execute("SELECT 1 FROM entries WHERE goal_id = ? AND date = ?", (g["id"], today.isoformat())).fetchone()
-        free = [d for d in D.week_dates(start) if D.day_key(d) in D.parse_days(g["default_days"]) and d >= today
-                and d.isoformat() not in on and not (done and d == today)]
-        n = min(to_go - len(on), len(free))
-        for i in range(n):
-            d = free[round(i * (len(free) - 1) / (n - 1)) if n > 1 else 0]
-            c.execute("INSERT OR IGNORE INTO week_days (date, goal_id) VALUES (?, ?)", (d.isoformat(), g["id"]))
-        db.kv_set(c, key, "1")
+        for d in _to_fill(c, g, start, today):
+            _put_on(c, g["id"], d)
+        db.kv_set(c, _fill_key(g, start), "1")
 
 
 def refill(c: sqlite3.Connection, goal_id: int, today: date) -> None:
-    """Its usual days were changed: from today on, they're filled in again."""
-    c.execute("DELETE FROM week_days WHERE goal_id = ? AND date >= ?", (goal_id, today.isoformat()))
+    """Its usual days were changed: from today on, they're filled in again. Today stays if something of it is done."""
+    begun = c.execute("SELECT 1 FROM entries WHERE goal_id = ? AND date = ?", (goal_id, today.isoformat())).fetchone()
+    c.execute(f"DELETE FROM week_days WHERE goal_id = ? AND date {'>' if begun else '>='} ?", (goal_id, today.isoformat()))
     c.execute("DELETE FROM kv WHERE key LIKE ?", (f"filled:{goal_id}:%",))
 
 
@@ -439,7 +459,59 @@ def move(c: sqlite3.Connection, goal_id: int, was: date | None, to: date | None,
     elif to and to < today:
         core.log_extra(c, goal_id, core.per_item(g, core.amount_for(c, g, start)), to)
     elif to:
-        c.execute("INSERT OR IGNORE INTO week_days (date, goal_id) VALUES (?, ?)", (to.isoformat(), goal_id))
+        _put_on(c, goal_id, to)
+
+
+# --- what was planned (/plan.json, for the focus app) -------------------------------------------------------------------
+
+
+def planned(c: sqlite3.Connection, d: date, today: date) -> list[dict]:
+    """What today or tomorrow is meant to have, {name, minutes} for each goal on it. Unlike `things`, it doesn't change as
+    things get done: only when something is moved, removed or made another length. Reads only: for today, after core.day."""
+    goals = c.execute("SELECT * FROM goals WHERE active = 1 OR kind = 'once' OR id IN "   # a sprint carried on after its test
+                      "(SELECT goal_id FROM items WHERE date = ? AND test_id IS NOT NULL AND state = 'done') ORDER BY position",
+                      (d.isoformat(),)).fetchall()
+    return [{"name": g["name"], "minutes": n} for g in goals if (n := _planned_minutes(c, g, d, today))]
+
+
+def _planned_minutes(c: sqlite3.Connection, g: sqlite3.Row, d: date, today: date) -> int:
+    """A goal's whole day, done or not. 0: it isn't on that day."""
+    test, start = _planned_test(c, g["id"], d, today), D.week_start(d)
+    if g["kind"] == "sprint":
+        S = sprint.get(c, g["id"])
+        steps = ([s["minutes"] for s in sprint.run(c, g["id"], d)] if d == today else
+                 [sprint.MINUTES[t] for t in sprint.tasks_on(c, S, d)] if S else [])
+        return sum(steps) + test
+    amount = core.amount_for(c, g, start)
+    rest = amount - _before(c, g["id"], d)
+    if d == today:
+        # not its items: one is also made by starting or ticking something that had no day
+        on = amount and rest > 0 and c.execute(
+            "SELECT 1 FROM week_days WHERE goal_id = ? AND date = ? UNION ALL "
+            "SELECT 1 FROM slots WHERE goal_id = ? AND date = ? AND task = ''", (g["id"], d.isoformat()) * 2).fetchone()
+    else:
+        on = d.isoformat() in spread(c, g, start, today)[1] or d in _to_fill(c, g, start, today)
+    if not (on or test):
+        return 0
+    if parts.of(c, g["id"]):   # the test is in the app's part
+        return parts.share(g, amount, rest)
+    return test or _length(c, g, start)
+
+
+def _planned_test(c: sqlite3.Connection, goal_id: int, d: date, today: date) -> int:
+    """The minutes of the tests on that day; today's are the ones on its list, also once they're taken."""
+    if d == today:
+        q = ("SELECT SUM(t.minutes) FROM items i JOIN tests t ON t.id = i.test_id WHERE i.goal_id = ? AND i.date = ? "
+             "AND (i.state = 'done' OR i.state = 'todo' AND t.date <= i.date)")
+    else:
+        q = "SELECT SUM(minutes) FROM tests WHERE goal_id = ? AND date = ? AND kind != 'diagnostic' AND state IN ('due', 'error')"
+    return c.execute(q, (goal_id, d.isoformat())).fetchone()[0] or 0
+
+
+def _before(c: sqlite3.Connection, goal_id: int, d: date) -> int:
+    """What the goal's week had when the day began. Something forgotten on an earlier day, logged since, isn't in it."""
+    return c.execute("SELECT COALESCE(SUM(amount), 0) FROM entries WHERE goal_id = ? AND date >= ? AND date < ? AND created_at < ?",
+                     (goal_id, D.week_start(d).isoformat(), d.isoformat(), D.begins(d))).fetchone()[0]
 
 
 # --- reminders (the phone app fetches these and sets its own alarms) ---------------------------------------------------

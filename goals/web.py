@@ -4,11 +4,11 @@ from __future__ import annotations
 import json
 import re
 import time
-from datetime import date
+from datetime import date, timedelta
 from itertools import groupby
 from pathlib import Path
 
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, Form, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -147,6 +147,17 @@ def create_app() -> FastAPI:
         c, d = db.connect(), D.today()
         core.day(c, d)
         return dayplan.reminders(c, d)
+
+    @app.get("/plan.json")
+    def plan(day: str = Query("", alias="date")):
+        """For the focus app: which goals today or tomorrow has, and for how long. Names and minutes only."""
+        c, today = db.connect(), D.today()
+        d = iso(day) if day.strip() else today
+        if d not in (today, today + timedelta(days=1)):
+            raise HTTPException(404, "Only today and tomorrow")
+        if d == today:
+            core.day(c, d)
+        return {"date": d.isoformat(), "goals": dayplan.planned(c, d, today)}
 
     @app.post("/items/{item_id}/done")
     def done(item_id: int, amount: str = Form(""), note: str = Form(""), to: str = Form("/")):

@@ -2,7 +2,7 @@
 it belongs to. Weeks start on Monday."""
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 
 DAY_STARTS_HOUR = 4
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -12,6 +12,11 @@ DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
 def today(now: datetime | None = None) -> date:
     now = now or datetime.now()
     return (now - timedelta(hours=DAY_STARTS_HOUR)).date()
+
+
+def begins(d: date) -> str:
+    """The moment a day starts, as SQLite's datetime('now') writes it."""
+    return datetime.combine(d, time(DAY_STARTS_HOUR)).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def week_start(d: date) -> date:

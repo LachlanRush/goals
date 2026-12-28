@@ -10,7 +10,7 @@ teaching (German, career prep). Designed 2026-12-19. How a learning goal is set 
 - **Amounts are weekly, days are planned one at a time.** Each week has a handful of countable goals ("Gym ×3", "German
   5 hrs", "2 writing pieces"). The day plan, the night before or that morning, says which of them today has, and when.
 - **Goals are things you add in the app, not things built into it.** German, career, gym and music are data.
-  Tracking time automatically (phone and PC) is a later addition (see "Later").
+  Tracking time automatically is the focus project's (see "Later").
 
 ## Goal-setting rules the app follows
 
@@ -43,6 +43,10 @@ The Today page (`dayplan.py`, `static/dayplan.js`):
 - **Reminders** are the phone app's own alarms (`android/…/Reminders.kt`), so nothing goes through a push service: one
   when each block starts. The app fetches `/reminders.json` when Today opens or the plan changes, and about every 15
   minutes for plans made on the PC.
+- **`/plan.json?date=YYYY-MM-DD`** is what today or tomorrow is meant to have, for the focus app: each goal's name and its minutes for
+  the whole day (`dayplan.planned`). It has only what's on that day: put there, given a time, a sprint's run, a test. **Getting things done
+  never changes it**, or it would look like the plan was cut; moving, removing or resizing something does. A goal whose week was met before the
+  day began isn't on it, as on the Week page. Asking about tomorrow writes nothing; on a Sunday that's next week, from the usual days.
 
 ## The week
 
@@ -202,8 +206,7 @@ it makes in that language, found by testing it. Pictures of book pages are in `p
 
 ## Data (SQLite)
 
-All in `db.py`, with what each column is for. Progress comes from `entries` only (automatic tracking later just
-adds rows with another `source`). Goals, each week's amounts (`week_goals`), the days they're on (`week_days`), the day plan (`slots`) and the day's list
+All in `db.py`, with what each column is for. Progress comes from `entries` only. Goals, each week's amounts (`week_goals`), the days they're on (`week_days`), the day plan (`slots`) and the day's list
 (`items`) are the checklist; `learning`, `skills`, `stages`, `blocks`, `block_weeks` and `tests` are a learning goal's ladder, and `parts` what its week is split into;
 `milestones`, `project_chats` and `decisions` are its project;
 `sprints` and `sprint_texts` are a sprint's plan and texts, and an item's `task` and `work` its daily task;
@@ -244,5 +247,5 @@ Work that takes a while (Claude, marking, noting a session) runs in a background
 
 ## Later
 
-- Automatic time tracking: ActivityWatch on the phone and PC, its hours turned into `entries` for matching goals.
-  Run it on its own for a few weeks first, to see the real numbers before deciding on any enforcement.
+- Automatic tracking and enforcement now live in the focus project, which reads what's planned from `/plan.json` (see "The day
+  plan").
