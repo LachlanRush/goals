@@ -170,6 +170,7 @@ out each day from it and what's been done:
 - A missed day isn't carried over; the days left are planned again. If they run out, groups get fewer days and
   the last ones drop off. Spare days before the test mix all the groups. Light days have only the short daily tasks.
 - **Tables**: copy a grammar table from the page's picture, close it, write it again from memory, tick the mistakes. Then straight on to the next step.
+  When the day's group has none left to write, the next one comes from another group. Only once the whole plan's are done does one repeat, the one with the most mistakes last time, and it says so.
 - **Paragraph** (languages): English lines one at a time, on a topic the app picks, made to need the day's grammar and ready when the day starts. A mistake gets a hint (the words they need, and the rule to use), as
   many times as it takes, or they ask for the answer, which comes with a one-line reason. It never moves on by itself: the correct sentence stays, to
   ask about, until Next. Then the whole text again from memory: the first check only marks what's wrong, with the kind of mistake (misspelled, wrong ending)

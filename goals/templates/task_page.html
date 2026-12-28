@@ -15,6 +15,7 @@
       <section class="next">
         <h2>{{ p.title }}</h2>
         {% if p.ref %}<p class="muted">{{ p.ref }}</p>{% endif %}
+        {% if p.again %}<p class="muted">Repeat: {% if p.again.missed %}{{ p.again.missed }} wrong on{% else %}last done{% endif %} {{ p.again.date|nice_date }}</p>{% endif %}
         <details>
           <summary class="label">Show the table</summary>
           <div class="against">

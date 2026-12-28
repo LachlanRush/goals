@@ -127,21 +127,27 @@ def group(S: dict, topic: str) -> dict:
 
 
 def _pick_pages(c: sqlite3.Connection, S: dict, topic: str, days_left: int) -> list[dict]:
-    """Tables not written yet, enough a day to get through them; after that, the one with the most missed last time."""
-    g = group(S, topic)
-    seen = {}   # title -> how much was missed the last time
+    """Tables not written yet: the group's, enough a day to get through them, then one at a time from the groups after it
+    and before it. Once the whole plan's are done, the group's with the most missed last time, but not the last day's
+    again if there's another; it has `again`: {date, missed} from that last time."""
+    pages = group(S, topic)["pages"]
+    seen, last = {}, set()   # title -> the last time it was done, the longest ago first; the last day's titles
     for it in c.execute("SELECT * FROM items WHERE goal_id = ? AND task = 'page' AND state = 'done' ORDER BY date, id",
                         (S["goal_id"],)):
         w = work(it)
         for p in w.get("pages", []):
             seen.pop(p["title"], None)
-            seen[p["title"]] = sum(1 for m in w.get("missed", []) if m["page"] == p["title"])
-    new = [p for p in g["pages"] if p["title"] not in seen]
-    if new and topic != MIXED:
-        return new[:max(1, math.ceil(len(new) / max(1, days_left)))]
+            seen[p["title"]] = {"date": it["date"], "missed": sum(1 for m in w.get("missed", []) if m["page"] == p["title"])}
+        last = {p["title"] for p in w.get("pages", [])} or last
+    if new := [p for p in pages if p["title"] not in seen]:
+        return new[:1 if topic == MIXED else max(1, math.ceil(len(new) / max(1, days_left)))]
+    at = next((i for i, g in enumerate(S["plan"]) if g["name"] == topic), 0)
+    if new := [p for g in S["plan"][at:] + S["plan"][:at] for p in g["pages"] if p["title"] not in seen]:
+        return new[:1]
     old = list(seen)
-    return sorted(g["pages"], key=lambda p: (-seen.get(p["title"], 99), old.index(p["title"])
-                                             if p["title"] in seen else -1))[:1]
+    again = sorted([p for p in pages if p["title"] not in last] or pages,
+                   key=lambda p: (-seen[p["title"]]["missed"], old.index(p["title"])))
+    return [p | {"again": seen[p["title"]]} for p in again[:1]]
 
 
 def _due_text(c: sqlite3.Connection, goal_id: int, today: date) -> sqlite3.Row | None:

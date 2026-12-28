@@ -152,6 +152,50 @@ def test_today_and_page(client, german, now):   # noqa: F811
     assert {r["task"] for r in c.execute("SELECT task FROM items WHERE date = '2026-12-26'")} == {"cards", "page", "write", "news"}
 
 
+def test_no_table_repeats_until_all_are_done(client, now, model):   # noqa: F811
+    now["d"] = TUE
+    c = db.connect()
+    plan = sprint.parse_plan("## A (4 days)\n- a1 | | | x; y\n- a2 | | | x\n\n## B (5 days)\n- b1\n- b2\n- b3")
+    gid = sprint.add(c, "German", TUE, TUE + timedelta(days=9), plan=plan)
+    got, pages = [], []
+    for i in range(9):
+        now["d"] = TUE + timedelta(days=i)
+        client.get("/")
+        it = item(c, "page", now["d"])
+        got.append([p["title"] for p in sprint.work(it)["pages"]])
+        pages.append(client.get(f"/items/{it['id']}").text)
+        assert ("Repeat: " in pages[-1]) == (i > 4)
+        client.post(f"/items/{it['id']}/task/done", data={"missed": ["0:0", "0:1"] if i == 2 else []})
+    assert got[:5] == [["a1"], ["a2"], ["b1"], ["b2"], ["b3"]]   # A's spare days take B's
+    assert got[5:] == [["b1"], ["b2"], ["b3"], ["b1"]]           # never the last day's again
+    assert "Repeat: last done Thu 24 Dec" in pages[5]
+    assert sprint.get(c, gid)["plan"] == plan
+
+
+def test_a_repeat_says_what_was_wrong(client, now, model):   # noqa: F811
+    now["d"] = TUE
+    c = db.connect()
+    sprint.add(c, "German", TUE, TUE + timedelta(days=4), plan=sprint.parse_plan("## A (4 days)\n- a1 | | | x; y\n- a2"))
+    for i, (title, line) in enumerate([("a1", ""), ("a2", ""), ("a1", "Repeat: 2 wrong on Tue 22 Dec"), ("a2", "Repeat: last done")]):
+        now["d"] = TUE + timedelta(days=i)
+        client.get("/")
+        it = item(c, "page", now["d"])
+        page = client.get(f"/items/{it['id']}").text
+        assert [p["title"] for p in sprint.work(it)["pages"]] == [title] and (line in page if line else "Repeat" not in page)
+        client.post(f"/items/{it['id']}/task/done", data={"missed": ["0:0", "0:1"] if title == "a1" else []})
+
+
+def test_a_plan_with_one_table_repeats_it(client, now, model):   # noqa: F811
+    c = db.connect()
+    sprint.add(c, "German", TUE, TUE + timedelta(days=3), plan=sprint.parse_plan("## A (2 days)\n- a1"))
+    for i in range(3):   # the third is a mixed day
+        now["d"] = TUE + timedelta(days=i)
+        client.get("/")
+        it = item(c, "page", now["d"])
+        assert [p["title"] for p in sprint.work(it)["pages"]] == ["a1"]
+        client.post(f"/items/{it['id']}/task/done")
+
+
 def test_goals_beside_a_sprint(client, german):   # noqa: F811
     c, gid = german
     client.post("/goals", data={"name": "Gym", "kind": "target", "unit": "times", "weekly_amount": "3"})
