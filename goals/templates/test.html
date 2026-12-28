@@ -20,12 +20,17 @@
 {% elif t.state in ('due', 'error') %}
   <form method="post" action="/tests/{{ t.id }}/submit" class="stack test" id="test" data-test="{{ t.id }}">
     {% for q in t.questions %}
-      <fieldset class="q">
-        <legend><span class="n">{{ loop.index }}.</span> <span class="md">{{ q.prompt }}</span> <span class="muted small">({{ q.points or 1 }} mark{{ 's' if (q.points or 1) > 1 }})</span></legend>
-        <textarea name="a{{ loop.index0 }}" rows="3" aria-label="Answer {{ loop.index }}" autocomplete="off" autocapitalize="sentences" spellcheck="false"></textarea>
-      </fieldset>
+      <div class="q" {{ 'hidden' if not loop.first }}>
+        <p class="label">{{ loop.index }} of {{ loop.length }} <span class="muted">· {{ q.points or 1 }} mark{{ 's' if (q.points or 1) > 1 }}</span></p>
+        <div class="md prompt" id="q{{ loop.index0 }}">{{ q.prompt }}</div>
+        <textarea name="a{{ loop.index0 }}" rows="4" aria-label="Your answer" aria-describedby="q{{ loop.index0 }}" autocomplete="off" autocapitalize="sentences" spellcheck="false"></textarea>
+      </div>
     {% endfor %}
-    <button class="btn primary">Hand it in</button>
+    <div class="actions">
+      <button type="button" class="btn primary" id="next" {{ 'hidden' if t.questions|length < 2 }}>Next →</button>
+      <button class="btn primary" id="hand-in" {{ 'hidden' if t.questions|length > 1 }}>Hand it in</button>
+      <button type="button" class="link" id="back" hidden>← Back</button>
+    </div>
   </form>
 
 {% elif t.state == 'marking' %}
@@ -62,8 +67,9 @@
       {% for q in t.questions %}
         {% set m = t.marks[loop.index0] if loop.index0 < t.marks|length else {} %}
         {% set pts = q.points or 1 %}
-        <li class="{{ 'full' if (m.score or 0) >= pts else 'part' if (m.score or 0) > 0 else 'none' }}">
-          <p><span class="score">{{ (m.score or 0)|round(1)|string|replace('.0', '') }}/{{ pts }}</span> <span class="md">{{ q.prompt }}</span></p>
+        <li class="{{ 'full' if (m.score or 0) >= pts else 'half' if (m.score or 0) > 0 else 'none' }}">
+          <p class="small muted">Question {{ loop.index }} · <span class="score">{{ (m.score or 0)|round(1)|string|replace('.0', '') }}/{{ pts }}</span></p>
+          <div class="md prompt">{{ q.prompt }}</div>
           <p class="yours">{{ t.answers.get(loop.index0|string) or '(blank)' }}</p>
           {% if m.feedback %}<div class="md small">{{ m.feedback }}</div>{% endif %}
           <details><summary class="small muted">Model answer</summary><div class="md small">{{ q.answer }}</div></details>

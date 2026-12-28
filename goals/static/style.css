@@ -278,10 +278,13 @@ summary.edit { color: var(--muted); text-decoration: underline; text-underline-o
 .milestone:first-child .up { visibility: hidden; }
 
 /* tests */
-.test .q { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; display: grid; gap: 8px; }
-.test .q legend { float: left; width: 100%; margin: 0; }
-.test .q legend .md, .answers .md { display: inline; }
-.test .q legend .md p, .answers p .md p { display: inline; margin: 0; }
+.test .q { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.test .q textarea { field-sizing: content; min-height: 7em; resize: none; margin-top: 8px; }   /* grows as it fills */
+.test .actions { margin-top: 0; }
+.prompt { margin: 6px 0 12px; }
+.prompt > * { margin: 0 0 .8em; }
+.prompt > :last-child { margin-bottom: 0; }
+.lettered { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 .5em; }   /* a), b): what wraps stays clear of the letter */
 .answers > li { padding: 12px 14px; }
 .answers .score { font-weight: 700; margin-right: 6px; }
 .answers li.full .score { color: var(--accent); }
@@ -526,14 +529,14 @@ form.grow input[name="name"] { flex: 1; }
   .watch { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
   .watch > section { position: sticky; top: 76px; }
   .stack > .btn, .quiz > .btn { justify-self: start; }
-  .pages, .test, .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px; align-items: start; }
+  .pages, .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px; align-items: start; }
   .results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 24px; align-items: end; }
   .pages > section { margin: 0; }
   .pages > :only-child .against { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 28px; align-items: start; }
   .pages > :only-child .against > .stack { position: sticky; top: 76px; }
-  .test { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .test > :not(.q), .fields > .btn, .results > :last-child { grid-column: 1 / -1; }
+  .test { max-width: 720px; }
+  .fields > .btn, .results > :last-child { grid-column: 1 / -1; }
   form.say textarea { min-height: 72px; }
 
   /* the tabs go to the top, like idle-code's */

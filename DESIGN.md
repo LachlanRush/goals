@@ -87,7 +87,8 @@ Setting one up (on the goal's page):
 3. **Plan.** Claude writes the rest of the ladder: the skill map, the method, 3-6 stages with checkpoint tests and
    dates, and the first block (2-4 weeks, one learning goal and a brief a week, ending in a test it writes with model answers
    and a marking guide). The plan sets the goal's weekly minutes and days, and its parts if you asked for them.
-4. **Approve.** Read it on the page; ask for changes in the same chat, or approve it. The goal goes on the list.
+4. **Approve.** Read it on the page; ask for changes in the same chat, or approve it. The goal goes on the list, and
+   its settings show from then on: before, the plan would replace what's typed there.
 
 Then, with no more setup:
 
@@ -105,6 +106,7 @@ Then, with no more setup:
 - **Tests** are on known dates (the goal's last day in the block's final week) and replace that day's session.
   Closed-book, typed, cumulative, feedback straight after, 80% to pass. Block tests are marked by the local model
   against Claude's marking guide; the diagnostic and stage tests by Claude. A test stays on Today until taken.
+  It shows one question at a time, with a way back, and any can be left blank; the answers and the place are kept in the browser.
 - **The next block** is planned by Claude as soon as a block's test is marked, and applied: passed, the next
   block (its test is the stage test when it ends the stage); missed, a 1-2 week block re-teaching what was missed,
   then a retest. Claude may move stage dates. Its note shows on the test's result and the goal page.

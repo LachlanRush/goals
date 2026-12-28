@@ -163,7 +163,8 @@ def test_one_off_logged_before_they_were_planned(client):
 def test_learning_goal_from_setup_to_second_block(client, fake, now):
     # added: set up with Claude first, off the list until approved
     r = client.post("/goals", data={"name": "German", "kind": "learning"})
-    assert "Set it up with Claude" in r.text
+    settings = 'name="session_minutes"'
+    assert "Set it up with Claude" in r.text and settings not in r.text       # the plan would replace them
     c = db.connect()
     assert core.goal(c, 1)["active"] == 0
 
@@ -178,14 +179,16 @@ def test_learning_goal_from_setup_to_second_block(client, fake, now):
     assert "Closed book" in client.get(f"/tests/{diag}").text
     page = client.post(f"/tests/{diag}/start").text
     assert 'name="a0"' in page and "Hand it in" in page
+    assert re.findall(r'<div class="q" (hidden)?>', page) == ["", "hidden"] and "2 of 2" in page   # one at a time
     r = client.post(f"/tests/{diag}/submit", data={"a0": "dem Mann", "a1": "weil ich bin"})
     assert "50%" in r.text and "See your plan" in r.text and "Verb second." in r.text
     assert [w["text"] for w in core.weak_points(c, 1)] == ["verb second"]
 
     page = client.get("/goals/1").text
     assert "Approve the plan" in page and "Solid A2" in page and "Dative after prepositions" in page
+    assert settings not in page
     assert ladder.learning(c, 1)["state"] == "review"
-    client.post("/goals/1/approve")
+    assert settings in client.post("/goals/1/approve").text
     g = core.goal(c, 1)
     assert g["active"] == 1 and g["weekly_amount"] == 300 and g["default_days"] == "mon,tue,wed,thu,fri"
 

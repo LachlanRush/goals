@@ -193,12 +193,14 @@
 {% endif %}
 
 {% if g.kind == 'learning' %}
+{% if L.state == 'active' %}{# before that, Claude's plan would replace what's set here #}
 <section>
   <details>
     <summary class="label">Settings</summary>
     {% include "_goal_form.html" %}
   </details>
 </section>
+{% endif %}
 </div>
 </div>
 {% else %}

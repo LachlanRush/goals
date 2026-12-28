@@ -27,7 +27,9 @@ ABOUT = ("You plan learning goals in a personal goals app. Follow this guide exa
          "to the learner directly (\"you\"), plainly and briefly.")
 
 QUESTION = {"type": "object", "properties": {
-    "prompt": {"type": "string", "description": "The question, as the learner sees it. Open answer, typed."},
+    "prompt": {"type": "string", "description": "The question, as the learner sees it. Open answer, typed. A scenario, "
+               "text or data it's about comes first, as its own paragraph, then a blank line, then what's asked. With several parts, "
+               "each is on its own line, starting a), b). No question number or marks: the page shows them."},
     "answer": {"type": "string", "description": "A model answer"},
     "rubric": {"type": "string", "description": "How to mark it, including part marks"},
     "points": {"type": "integer", "minimum": 1, "maximum": 5},
