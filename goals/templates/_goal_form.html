@@ -35,6 +35,9 @@
       <template>{{ part({}, False) }}</template>
       <button type="button" class="btn">+ Add a part</button>
     </fieldset>
+    <label>idle-code project
+      <input name="idle_project" value="{{ g.project }}" pattern="\s*[\w.\-]*\s*" title="One word, like bank-security" autocomplete="off" autocapitalize="none" spellcheck="false">
+    </label>
   {% endif %}
   <fieldset>
     <legend>Usual days</legend>

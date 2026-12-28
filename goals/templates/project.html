@@ -1,0 +1,139 @@
+{# A goal's project: the current milestone, a chat with Claude that settles how to build it, and the decisions. On a phone the
+   chat has the screen, and the milestones and decisions are a sheet. project.js sends, and swaps in what changes. #}
+{% extends "base.html" %}
+{% from "_macros.html" import job_status, sheet_head %}
+{% block title %}{{ now.title if now else 'Project' }} · {{ g.name }}{% endblock %}
+{% block head %}<script src="/static/project.js?v={{ V }}" defer></script>{% endblock %}
+{% block page %}focus chatting{% endblock %}
+{% set to = '/goals/%d/project' % g.id %}
+
+{% macro badge(d) %}<span class="badge {{ 'no' if d.ticket_state == 'waiting' else 'yes' if d.ticket_state == 'done' }}">{{ STATES.get(d.ticket_state, d.ticket_state) }}</span>{% endmacro %}
+{% macro opens(d, text, cls='') %}<a class="{{ cls }}" href="{{ ticket_link(d.project, d.ticket_id) }}" target="_blank" rel="noopener">{{ text }}</a>{% endmacro %}
+
+{# One that was sent: how it's going, what the build says, and what was agreed. #}
+{% macro one(d, where) %}
+  <details data-key="{{ where }}{{ d.id }}">
+    <summary><span class="title">{{ d.title }}</span>{{ badge(d) }}</summary>
+    {% if d.error %}<p class="small warned">{{ d.error }}</p>{% endif %}
+    {% if d.reply and d.ticket_state in ('done', 'waiting', 'discussing') %}<p class="label">{{ 'The question' if d.ticket_state == 'waiting' else 'The build says' }}</p><div class="md reply">{{ d.reply }}</div>{% endif %}
+    <p class="small">{{ opens(d, 'Answer on idle-code' if d.ticket_state == 'waiting' else 'Open on idle-code') }}</p>
+    {% for f, name in FIELDS.items() if f != 'title' and d[f] %}<p class="label">{{ name }}</p><p class="kept">{{ d[f] }}</p>{% endfor %}
+  </details>
+{% endmacro %}
+
+{% block body %}
+<header class="day">
+  <p class="back"><a href="{{ home }}">← {{ g.name }}</a>
+    <button type="button" class="btn phone" popovertarget="plan" aria-label="Milestones and decisions"><span>{{ now.title if now else 'Milestones' }}</span></button></p>
+  {% if milestones %}<p class="muted small">{% if now %}Milestone {{ milestones.index(now) + 1 }} of {{ milestones|length }}{% else %}{{ milestones|length }} of {{ milestones|length }}{% endif %}</p>{% endif %}
+  <h1>{{ now.title if now else 'All milestones finished' if milestones else 'Project' }}</h1>
+  {% if now and now.detail %}<p class="kept">{{ now.detail }}</p>{% elif not milestones %}<p class="muted">No milestones yet. <button type="button" class="link phone" popovertarget="plan">Add them</button></p>{% endif %}
+</header>
+
+<div class="cols">
+<div>
+<section id="live" data-busy="{{ 1 if busy else 0 }}" data-waits="{{ waits|length }}">
+  <div class="chat" id="chat">
+    {% for m in said %}
+      <div class="msg {{ 'me' if m.role == 'user' else 'them' }}"><div class="{{ 'md' if m.role != 'user' }}">{{ m.text }}</div></div>
+    {% else %}
+      <p class="muted">Settle how to build this with Claude. Say which decision you're on, paste what a command printed, or tell it how an attack went.</p>
+    {% endfor %}
+    {% if job.busy %}<div class="msg them"><p class="working">Claude is thinking…</p></div>
+    {% elif unanswered %}{{ job_status(job, '', to) }}{% endif %}
+  </div>
+
+  <div id="drafts">
+    {% for d in drafts %}
+      <form method="post" action="/decisions/{{ d.id }}/send" class="next stack draft" id="draft{{ d.id }}">
+        <p class="label">Decision to send</p>
+        <label>Name <input name="title" required pattern=".*\S.*" value="{{ d.title }}" autocomplete="off"></label>
+        {% for f, name in FIELDS.items() if f != 'title' %}
+          <label>{{ name }} <textarea name="{{ f }}" rows="2" {{ 'required' if f == 'build' }}>
+{{ d[f] }}</textarea></label>
+        {% endfor %}
+        {% if d.error %}<p class="warned">Not sent: {{ d.error }}. It's kept here, so you can send it again.</p>{% endif %}
+        <div class="actions">
+          {% if g.project %}<button class="btn primary">Send to {{ g.project }}</button>
+          {% else %}<p class="small">To send it, set this goal's idle-code project in <a href="/goals/{{ g.id }}">its settings</a>.</p>{% endif %}
+          <button class="link" formaction="/decisions/{{ d.id }}/discard" formnovalidate>Discard</button>
+        </div>
+      </form>
+    {% endfor %}
+  </div>
+
+  <div id="going">
+    {% for d in going %}
+      <div class="next notice">
+        <h2>{{ d.title }}</h2>
+        {% if d.state == 'sending' %}<p class="working">Sending…</p>
+        {% else %}
+          <p class="warned">idle-code didn't confirm this one, so it may have arrived. <a href="{{ ticket_link(d.project) }}" target="_blank" rel="noopener">Look on idle-code</a> before you send it again.</p>
+          {% if d.error %}<p class="warned small">{{ d.error }}.</p>{% endif %}
+          <div class="actions">
+            <form method="post" action="/decisions/{{ d.id }}/arrived" class="inline"><label class="inline">It's ticket <input name="ticket" size="5" inputmode="numeric" pattern="\s*\d+\s*" required autocomplete="off"></label><button class="btn">Save</button></form>
+            <form method="post" action="/decisions/{{ d.id }}/again" class="inline"><button class="btn">It isn't there: send again</button></form>
+          </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+    {% for d in waits if d.ticket_state == 'waiting' %}
+      <div class="next notice">
+        <p class="label warn">The build has a question</p>
+        <h2>{{ d.title }}</h2>
+        <div class="md reply">{{ d.reply or 'See it on idle-code.' }}</div>
+        {{ opens(d, 'Answer on idle-code', 'btn primary') }}
+      </div>
+    {% endfor %}
+    {% set last = (sent|rejectattr('ticket_state', 'equalto', 'waiting')|list)[:1] %}
+    {% if last %}<ul class="list phone">{% for d in last %}<li>{{ one(d, 'f') }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+</section>
+
+<form method="post" action="/goals/{{ g.id }}/project/say" id="say" class="say">
+  <textarea name="text" rows="1" placeholder="Write to Claude" aria-label="Write to Claude" required></textarea>
+  <button class="btn primary">Send</button>
+</form>
+</div>
+
+<div class="side stay sheet" id="plan" popover>
+<div class="phone">{{ sheet_head('plan', 'Project') }}</div>
+  <section>
+    <p class="label">Decisions</p>
+    <div id="decided">
+      {% if down and waits %}<p class="small warned">idle-code isn't answering, so this is from when it last did.</p>{% endif %}
+      {% if sent %}<ul class="list">{% for d in sent %}<li>{{ one(d, 's') }}</li>{% endfor %}</ul>
+      {% else %}<p class="muted small">None sent yet.</p>{% endif %}
+    </div>
+  </section>
+  <section>
+    <p class="label">Milestones</p>
+    {% if milestones %}
+      <ol class="list milestones">
+        {% for m in milestones %}
+          <li class="row {{ 'done' if m.done_at else 'current' if now and m.id == now.id }}">
+            <span class="title">{{ loop.index }}. {{ m.title }}</span>
+            {% if m.done_at or (now and m.id == now.id) %}<form method="post" action="/milestones/{{ m.id }}/done" class="inline">{% if m.done_at %}<button class="link">Not finished</button>{% else %}<input type="hidden" name="on" value="1"><button class="btn">Finished</button>{% endif %}</form>{% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    {% endif %}
+    <details {{ 'open' if not milestones }}>
+      <summary class="edit">{{ 'Edit' if milestones else 'Add them' }}</summary>
+      {% macro row(m) %}
+        <div class="milestone"><input type="hidden" name="m_id" value="{{ m.id }}">
+          <input name="m_title" value="{{ m.title }}" placeholder="Milestone" aria-label="Milestone" autocomplete="off">
+          <button type="button" class="off up" aria-label="Move it up">↑</button><button type="button" class="off gone" aria-label="Remove it">×</button>
+          <textarea name="m_detail" rows="1" placeholder="When it's finished" aria-label="When it's finished">
+{{ m.detail }}</textarea></div>
+      {% endmacro %}
+      <form method="post" action="/goals/{{ g.id }}/milestones" class="stack" id="milestones">
+        {% for m in milestones %}{{ row(m) }}{% else %}{{ row({}) }}{% endfor %}
+        <template>{{ row({}) }}</template>
+        <div class="actions"><button class="btn primary">Save</button><button type="button" class="btn more">+ Add one</button></div>
+      </form>
+    </details>
+  </section>
+</div>
+</div>
+{% endblock %}

@@ -24,5 +24,6 @@ Tailscale address. `goals.lachlanrush.com` reaches it through the Cloudflare Tun
   a time for them; the phone app then reminds you. When a goal's week is met, it drops off.
 - **Sprints**: a few weeks of set daily tasks up to a final test (grammar tables, a paragraph line by line, a news quiz),
   for revising something by a date.
+- **Project**: a learning goal can have one in idle-code. Settle its decisions in a chat with Claude, then send each to be built.
 - **Learning area**: tapping a learning item opens its session page, with the plan and weak points. The local model
   will write and run the sessions (DESIGN.md, build order 3–4).

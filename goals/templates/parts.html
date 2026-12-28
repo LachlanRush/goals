@@ -2,6 +2,11 @@
 {% extends "base.html" %}
 {% block title %}{{ g.name }} · Goals{% endblock %}
 {% block page %}focus{% endblock %}
+{% macro project() %}
+  <p class="small muted">{% if proj.asks %}<strong class="asks">The build has a question.</strong> {% elif proj.building %}Being built now. {% endif %}{% if proj.drafts %}A decision is ready to send.{% endif %}</p>
+  <p>{{ proj.now.title if proj.now else 'All milestones finished' if proj.milestones else 'No milestones yet' }}</p>
+  <a class="btn primary" href="/goals/{{ g.id }}/project">Open</a>
+{% endmacro %}
 {% block body %}
 <header class="day">
   <p class="back"><a href="/">← Today</a></p>
@@ -18,14 +23,16 @@
         {% if p.title or focus %}<p>{{ p.title or focus }}</p>{% endif %}
         <a class="btn{{ ' primary' if p.button != 'Look back' }}" href="/run/{{ g.id }}/session">{{ p.button }}</a>
       {% else %}
+        {% if proj and p.id == proj_part %}{{ project() }}{% endif %}
         <form method="post" action="/parts/{{ p.id }}" class="inline">
           <label>Minutes today <input name="amount" value="{{ p.suggest }}" size="5" inputmode="numeric" required autocomplete="off"></label>
-          <button class="btn{{ ' primary' if not p.said }}">{{ 'Change' if p.said else 'Done' }}</button>
+          <button class="btn{{ ' primary' if not p.said and not (proj and p.id == proj_part) }}">{{ 'Change' if p.said else 'Done' }}</button>
           {% if p.said %}<button class="link" form="undo{{ p.id }}">Undo</button>{% endif %}
         </form>
         {% if p.said %}<form id="undo{{ p.id }}" method="post" action="/parts/{{ p.id }}"><input type="hidden" name="amount" value="0"></form>{% endif %}
       {% endif %}
     </section>
   {% endfor %}
+  {% if proj and not proj_part %}<section class="next part-card"><h2>Project</h2>{{ project() }}</section>{% endif %}
 </div>
 {% endblock %}

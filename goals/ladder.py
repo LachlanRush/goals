@@ -8,7 +8,7 @@ import re
 import sqlite3
 from datetime import date, timedelta
 
-from . import core, parts
+from . import core, parts, project
 from . import days as D
 
 KINDS = {"diagnostic": "Diagnostic", "block": "Block test", "stage": "Stage test", "sprint": "Final test"}
@@ -108,6 +108,7 @@ def save_plan(c: sqlite3.Connection, goal_id: int, plan: dict, today: date) -> N
         split = [p for p in plan.get("parts") or [] if p["name"].strip() and p["minutes"] > 0]
         parts.save(c, goal_id, [{"name": p["name"].strip(), "minutes": p["minutes"]}
                                 for p in sorted(split, key=lambda p: not p["in_app"])])
+        project.from_plan(c, goal_id, plan.get("milestones") or [])
         add_block(c, goal_id, plan["first_block"], start=D.week_start(today) if today.weekday() < 4
                   else D.week_start(today) + timedelta(days=7))
         c.execute("COMMIT")
@@ -255,8 +256,9 @@ def next_block_start(c: sqlite3.Connection, goal_id: int, today: date) -> date:
 # --- what the tutor and Claude are told ------------------------------------------------------------------------------
 
 
-def summary(c: sqlite3.Connection, goal_id: int, today: date, full: bool = True) -> str:
-    """The plan as text, for prompts."""
+def summary(c: sqlite3.Connection, goal_id: int, today: date, full: bool = True,
+            about_project: str | None = None) -> str:
+    """The plan as text, for prompts. `about_project`: what to say of the goal's project, when that mustn't change."""
     g = core.goal(c, goal_id)
     L = learning(c, goal_id)
     out = [f"Goal: {g['name']}"]
@@ -282,6 +284,8 @@ def summary(c: sqlite3.Connection, goal_id: int, today: date, full: bool = True)
     if b:
         out.append(f"Current block: {b['focus']} ({b['start_date']} to {b['end_date']})" +
                    "".join(f"\n- week of {w['week_start']}: {w['learning_goal']}" for w in block_weeks(c, b["id"])))
+    if full and (theirs := project.summary(c, goal_id) if about_project is None else about_project):
+        out.append(theirs)
     focus = week_focus(c, goal_id, today)
     if focus:
         out.append(f"This week's learning goal: {focus}")

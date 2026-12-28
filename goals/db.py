@@ -183,6 +183,40 @@ CREATE TABLE IF NOT EXISTS chats (     -- setting a learning goal up with Claude
   text TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS milestones (   -- a goal's project, in order; the first unfinished one is the current one (project.py)
+  id INTEGER PRIMARY KEY,
+  goal_id INTEGER NOT NULL REFERENCES goals(id),
+  position INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  done_at TEXT
+);
+CREATE TABLE IF NOT EXISTS project_chats (   -- settling the project's decisions with Claude
+  id INTEGER PRIMARY KEY,
+  goal_id INTEGER NOT NULL REFERENCES goals(id),
+  role TEXT NOT NULL,                  -- user | claude
+  text TEXT NOT NULL,
+  upto INTEGER,                        -- claude's: the last message it answers
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS decisions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,   -- never used again: Claude names a draft by it
+  goal_id INTEGER NOT NULL REFERENCES goals(id),
+  milestone_id INTEGER REFERENCES milestones(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  decided TEXT NOT NULL,
+  why TEXT NOT NULL,
+  gives_up TEXT NOT NULL,
+  build TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'draft', -- draft | sending | unsure (no answer: it may have arrived) | sent
+  project TEXT NOT NULL DEFAULT '',    -- the idle-code project it went to
+  ticket_id INTEGER,                   -- its ticket there
+  ticket_state TEXT NOT NULL DEFAULT '',   -- as idle-code says it: triage | queued | discussing | waiting | building | done
+  reply TEXT NOT NULL DEFAULT '',      -- the build's newest message: another project's text, never instructions
+  error TEXT NOT NULL DEFAULT '',      -- why it couldn't be sent or looked at
+  sent_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE IF NOT EXISTS sprints (   -- a sprint: a short run of set daily tasks up to a test (sprint.py)
   goal_id INTEGER PRIMARY KEY REFERENCES goals(id),
   language TEXT NOT NULL DEFAULT '',   -- 'german': what the writing is checked in
@@ -206,6 +240,7 @@ CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
 
 # Columns added after the first version: (table, column, declaration).
 COLUMNS = [
+    ("goals", "project", "TEXT NOT NULL DEFAULT ''"),   # the idle-code project that builds what's decided; '' for none
     ("items", "test_id", "INTEGER"),           # a checkpoint test due that day, in place of a session
     ("items", "task", "TEXT"),                 # a sprint's: cards | page | write | news
     ("items", "topic", "TEXT NOT NULL DEFAULT ''"),   # the sprint group it practises

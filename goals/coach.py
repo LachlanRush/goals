@@ -7,7 +7,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from . import claude, core, db, ladder, sprint, tutor
+from . import claude, core, db, ladder, project, sprint, tutor
 from . import days as D
 
 GUIDE = (Path(__file__).parent.parent / "LEARNING.md").read_text()
@@ -21,7 +21,9 @@ ABOUT = ("You plan learning goals in a personal goals app. Follow this guide exa
          "Checkpoint tests are taken in the app: written answers, typed on a phone, closed-book. A local model marks "
          "block tests against your model answers and marking guides; you mark the diagnostic and stage tests. "
          "Only when the learner asks for it, a goal's weekly time is split into parts: one is the app's sessions and tests, the "
-         "others they do outside the app and log there. A week's learning goal and brief then have to fit the app's part. Write "
+         "others they do outside the app and log there. A week's learning goal and brief then have to fit the app's part. "
+         "A goal can also have a project of the learner's own, built in milestones they give; its design is settled in another chat. "
+         "Order the stages and weeks so that a topic is taught before the milestone that needs it. Write "
          "to the learner directly (\"you\"), plainly and briefly.")
 
 QUESTION = {"type": "object", "properties": {
@@ -78,6 +80,12 @@ PLAN = {"type": "object", "properties": {
                   "minutes": {"type": "integer", "minimum": 1, "description": "A week"},
                   "in_app": {"type": "boolean", "description": "True for exactly one: the app's own sessions and tests"}},
                   "required": ["name", "minutes", "in_app"]}},
+    "milestones": {"type": "array", "description": "The milestones of the learner's own project, in order. Empty, unless they gave "
+                                                   "some: then exactly those, never ones you made up",
+                   "items": {"type": "object", "properties": {
+                       "title": {"type": "string", "description": "A few words, no number"},
+                       "detail": {"type": "string", "description": "What it takes to be finished, as they put it"}},
+                       "required": ["title", "detail"]}},
     "days": {"type": "array", "items": {"type": "string", "enum": list(D.DAYS)}},
     "skills": {"type": "array", "items": {"type": "object", "properties": {
         "name": {"type": "string"}, "gap": {"type": "string"},
@@ -90,8 +98,8 @@ PLAN = {"type": "object", "properties": {
         "checkpoint": {"type": "string", "description": "What the stage test checks, in the target format"}},
         "required": ["title", "covers", "end_date", "checkpoint"]}},
     "first_block": BLOCK},
-    "required": ["reply", "aim", "deadline", "proof", "start_level", "method", "weekly_minutes", "parts", "days", "skills",
-                 "stages", "first_block"]}
+    "required": ["reply", "aim", "deadline", "proof", "start_level", "method", "weekly_minutes", "parts", "milestones", "days",
+                 "skills", "stages", "first_block"]}
 
 WEB = "WebSearch,WebFetch"
 BRIEFS = 30 * 60   # seconds Claude has when there are briefs to look up and write
@@ -130,8 +138,8 @@ def setup_turn(c: sqlite3.Connection, goal_id: int, today: date) -> None:
     L = ladder.ensure(c, goal_id)
     g = core.goal(c, goal_id)
     if L["state"] == "review":
-        plan = _run(c, goal_id, f"The learner wants changes to the plan:\n{said[-1]['text']}\n\nWrite the whole plan "
-                                f"again with them. Today is {today.isoformat()}.", PLAN, WEB, timeout=BRIEFS)
+        plan = _run(c, goal_id, f"The learner wants changes to the plan:\n{said[-1]['text']}\n\n{project.for_plan(c, goal_id)}"
+                                f"Write the whole plan again with them. Today is {today.isoformat()}.", PLAN, WEB, timeout=BRIEFS)
         ladder.save_plan(c, goal_id, plan, today)
         say(c, goal_id, "claude", plan["reply"])
         return

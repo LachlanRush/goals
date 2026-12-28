@@ -7,7 +7,7 @@ import random
 import sqlite3
 from datetime import date
 
-from . import core, ladder, llm, parts
+from . import core, db, ladder, llm, parts, project
 from . import days as D
 
 START = "(Start the session.)"
@@ -80,9 +80,14 @@ def session_prompt(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> list[
     else:   # fixed for the session, so the prompt stays the same turn to turn (and cached)
         reviews = due_reviews(c, it["goal_id"], today)
         c.execute("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)", (f"reviews:{it['id']}", json.dumps(reviews)))
+    key = f"project_said:{it['id']}"   # fixed too, once the session has begun: a build may finish in the middle of it
+    about = db.kv_get(c, key) if messages(c, it["id"]) else None
+    if about is None:
+        about = project.summary(c, it["goal_id"])
+        db.kv_set(c, key, about)
     brief = ladder.week_brief(c, it["goal_id"], today)
     system = ("You are a tutor running one practice session in a learning plan.\n\n"
-              f"{ladder.summary(c, it['goal_id'], today)}\n\n" + (f"{BRIEF}\n\n<brief>\n{brief}\n</brief>\n\n" if brief else "") +
+              f"{ladder.summary(c, it['goal_id'], today, about_project=about)}\n\n" + (f"{BRIEF}\n\n<brief>\n{brief}\n</brief>\n\n" if brief else "") +
               f"This session is about {minutes_for(c, it, today)} minutes.\n"
               "Review questions to open with:\n" + ("\n".join(f"- {r}" for r in reviews) or "- (none yet)") +
               f"\n\n{RULES}")

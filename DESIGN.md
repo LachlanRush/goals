@@ -126,8 +126,39 @@ to, and they're edited in the goal's settings. A goal without parts works as if 
 - On a test's day the token has the test's name until it's done. A test that's not taken is there again the next day.
 - The parts are scaled to the goal's week: lower that for a light week and put it back, and they're as they were. Changing a
   part's minutes changes the week to what they add up to.
+- The part with "project" in its name opens the goal's project (below), if it has one.
 - They aren't items: `items.task` means a sprint's task all through the code. What's logged says its part (`entries.part_id`; none
   is the app's), and what a tick logged has the source `tick`.
+
+### Project
+
+A learning goal can have a project of your own that it's practice for: Cloud security's is `bank-security`, in idle-code
+(`project.py`, `idle.py`). The tutor's sessions teach; here you decide, and idle-code builds it. Set the idle-code project in the
+goal's settings. A goal with neither that nor milestones works as if there were no such thing.
+
+- **Milestones**, in order; the first unfinished one is the current one. Claude's plan has them when you gave it some, and they're
+  edited, reordered and marked finished on the project's page.
+- **The chat** (`/goals/{id}/project`) is with Claude, one resumed session a goal, in the background (`jobs.py`, `project:{id}`).
+  Claude sets out the options, asks what you'd choose and why, challenges it, and only then says what it would do. It's told where
+  things stand at the start, and again only when that has changed. A session Claude Code has cleared out (a month unused)
+  starts again from the end of the chat.
+- **A decision** is Claude's write-up once you agree: what, why (your reasons), what it gives up, what to build. It's a draft you can
+  edit, saved as you type. A rewrite by Claude never replaces what you've changed meanwhile: it's a second draft then.
+- **Only your tap sends it.** Claude has web search and nothing else, and no code but the Send button's calls `idle.send`. It goes to
+  the project set on the goal, as a build that waits its turn.
+- **One ticket each.** The draft is claimed in the database before it goes out. If idle-code isn't answering, nothing arrived: it's a draft
+  again and says so. If the connection broke after it went out, or the app stopped, it may have arrived: the page says so and asks
+  you to look, and then takes the ticket's number or sends it again. It's never sent again by itself.
+- **How it's going** (Queued, Building, Done, or the build's question, and its reply) is looked up when the page opens, every minute
+  while it's open, and with every `jobs.tick` until it's done. With idle-code off, it's as last seen. Questions are answered
+  on idle-code, by the link.
+- **The builds' replies are another project's text**: escaped on the page, and in prompts inside `<report>` tags, as information and never
+  instructions.
+- **The tutor and the next block's planning** are told the milestones, the last five decisions and their results
+  (`project.summary`, in `ladder.summary`), each cut short, so topics come before the milestone that needs them. A session keeps what
+  it was told when it began, so its prompt stays cached.
+- `GOALS_IDLE_URL` is where goals reaches idle-code (`http://127.0.0.1:8780`), `GOALS_IDLE_LINK` where your browser does
+  (`https://idle.lachlanrush.com`).
 
 ### Sprints
 
@@ -164,6 +195,7 @@ it makes in that language, found by testing it. Pictures of book pages are in `p
 All in `db.py`, with what each column is for. Progress comes from `entries` only (automatic tracking later just
 adds rows with another `source`). Goals, each week's amounts (`week_goals`), the days they're on (`week_days`), the day plan (`slots`) and the day's list
 (`items`) are the checklist; `learning`, `skills`, `stages`, `blocks`, `block_weeks` and `tests` are a learning goal's ladder, and `parts` what its week is split into;
+`milestones`, `project_chats` and `decisions` are its project;
 `sprints` and `sprint_texts` are a sprint's plan and texts, and an item's `task` and `work` its daily task;
 `chats` is the setup with Claude, `session_messages` and `notes` the sessions, `weak_points` what keeps going
 wrong.
@@ -182,9 +214,9 @@ Work that takes a while (Claude, marking, noting a session) runs in a background
   (`chat_template_kwargs: {"enable_thinking": true}`).
   After a while unused, its weights have to come back from disk (a minute or two for the first reply), so opening
   Today with a session on it reads that session's opening in ahead of time.
-- **Claude (setup and planning)**: Claude Code (`claude -p`) on your own subscription, not the API, so there is no
+- **Claude (setup, planning and a project's decisions)**: Claude Code (`claude -p`) on your own subscription, not the API, so there is no
   per-call bill. It sets up learning goals, marks the diagnostic and stage tests, and plans each next block, with web
-  search for setting up and planning. It runs with no tools besides web search, no MCP servers and no settings.
+  search for setting up, planning and deciding. It runs with no tools besides web search, no MCP servers and no settings.
 
 ## Running it
 

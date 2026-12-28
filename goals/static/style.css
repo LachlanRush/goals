@@ -245,6 +245,38 @@ form.say textarea { flex: 1; field-sizing: content; max-height: 35vh; resize: no
 .part input { width: 100%; }
 .part .off { justify-self: start; margin: 0; }
 
+/* a goal's project: the chat, what's written up to send, and how the builds are going */
+.asks, .warned { color: var(--warn); }
+.warned a { color: inherit; }
+.steps-ahead { margin: 0; padding-left: 1.4em; display: grid; gap: 6px; }
+.kept { white-space: pre-wrap; overflow-wrap: anywhere; }
+.draft, .notice { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; margin: 0 0 14px; scroll-margin-top: 64px; }
+.draft { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.draft .label { color: var(--accent); margin: 0; }
+.draft label { font-size: .85rem; color: var(--muted); }
+.draft label :is(input, textarea) { font-size: 1rem; color: var(--ink); }
+.draft textarea { field-sizing: content; min-height: 3.2em; resize: none; }
+.draft .actions { margin-top: 2px; }
+.notice h2 { font-size: 1.15rem; }
+.notice .label.warn { color: var(--warn); }
+.notice .btn.primary { margin-top: 10px; }
+.notice label.inline { display: inline-flex; align-items: center; gap: 8px; }
+.reply { overflow-wrap: anywhere; }
+#going .list { margin-bottom: 14px; }
+#going .list summary .title, #decided summary .title { flex: 1; min-width: 0; }
+#decided .list details > summary { padding-inline: 0; }
+#decided .list details > :not(summary) { padding: 0; }
+.list details > .label { margin: 14px 0 2px; }
+.list details[open] { padding-bottom: 12px; }
+.badge:not(.yes, .no) { background: var(--field); color: var(--muted); }
+.milestones .current .title { font-weight: 600; }
+.milestones form.inline .btn { padding: 5px 12px; min-height: 36px; }
+summary.edit { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; padding: 10px 0; }
+.milestone { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px 4px; }
+.milestone textarea { grid-column: 1 / -1; field-sizing: content; resize: none; }
+.milestone .off { margin: 0; min-height: 40px; }
+.milestone:first-child .up { visibility: hidden; }
+
 /* tests */
 .test .q { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; display: grid; gap: 8px; }
 .test .q legend { float: left; width: 100%; margin: 0; }
@@ -433,6 +465,10 @@ form.grow input[name="name"] { flex: 1; }
   .chatting form.say { margin: 0 -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
   .msg { max-width: 90%; }
   .cols > .first { margin-bottom: 18px; }
+  .back .btn > span { max-width: 44vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* a draft is long: while it's edited, the chat's box doesn't take the room the keyboard leaves. Only let go, not hidden, or
+     the page would move under the finger that taps Send. */
+  body:has(.draft:focus-within) form.say { position: static; }
   .cols:has(> .first) { display: flex; flex-direction: column; }
   .cols > .first { order: -1; }
 

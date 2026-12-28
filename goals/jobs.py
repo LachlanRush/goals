@@ -63,7 +63,7 @@ def start(key: str, fn: Callable, *args) -> bool:
 
 def pending(c: sqlite3.Connection) -> list[tuple[str, Callable, tuple]]:
     """What should be running, from the data. One key per goal, so a goal's steps happen one at a time."""
-    from . import coach, ladder, sprint, tutor
+    from . import coach, ladder, project, sprint, tutor
     out = []
     today = D.today()
     for t in c.execute("SELECT id, goal_id FROM tests WHERE state = 'marking'"):
@@ -81,6 +81,8 @@ def pending(c: sqlite3.Connection) -> list[tuple[str, Callable, tuple]]:
             out.append((key, coach.setup_turn, (L["goal_id"],)))
         elif L["state"] == "active" and ladder.needs_next_block(c, L["goal_id"]):
             out.append((key, coach.next_block, (L["goal_id"],)))
+    for goal_id in project.waiting(c):
+        out.append((f"project:{goal_id}", project.turn, (goal_id,)))
     week_ago = (today - timedelta(days=7)).isoformat()
     for it in c.execute("SELECT i.id FROM items i WHERE i.state = 'done' AND i.date >= ? "
                         "AND EXISTS (SELECT 1 FROM session_messages m WHERE m.item_id = i.id AND m.role = 'user') "
@@ -122,6 +124,13 @@ def kick(c: sqlite3.Connection) -> None:
         seen.add(key)
 
 
+def look(c: sqlite3.Connection) -> None:
+    """See how the builds of what a goal's project decided are going, if there are any."""
+    from . import project
+    if project.unfinished(c):
+        start(project.CHECK, project.check)
+
+
 def _end_news(c: sqlite3.Connection) -> None:
     """Once, for #161: the Tagesschau of 27 December 2026 is done, without its answers. Can go once it has run."""
     from . import core, sprint
@@ -143,6 +152,7 @@ def tick(c: sqlite3.Connection, retry: bool = False) -> None:
     from . import core, sprint
     today = D.today()
     _end_news(c)
+    look(c)
     core.day(c, today)
     if retry:
         for it in c.execute("SELECT * FROM items WHERE task IN ('news', 'write') AND state = 'todo' AND date = ?",

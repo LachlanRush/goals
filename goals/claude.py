@@ -1,5 +1,6 @@
 """Claude, through Claude Code on your own subscription (`claude -p`), not the API: no key, no per-call bill.
-Used to set up learning goals, mark the diagnostic and stage tests, and plan each next block (coach.py)."""
+Used to set up learning goals, mark the diagnostic and stage tests, and plan each next block (coach.py), and to settle a
+project's decisions (project.py)."""
 from __future__ import annotations
 
 import json

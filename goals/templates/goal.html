@@ -62,6 +62,15 @@
 
   {{ job_status(job, 'Claude is working on it…' if st != 'active' else 'Planning the next block…', to) }}
 
+  {% if proj and st in ('review', 'active') %}
+    <section class="next">
+      <p class="label">Project{% if g.project %} · {{ g.project }}{% endif %}</p>
+      {% if st == 'review' and proj.milestones %}<ol class="steps-ahead">{% for m in proj.milestones %}<li>{{ m.title }}{% if m.detail %}<span class="muted small"> {{ m.detail }}</span>{% endif %}</li>{% endfor %}</ol>
+      {% else %}<h2>{{ proj.now.title if proj.now else 'All milestones finished' if proj.milestones else 'No milestones yet' }}</h2>{% endif %}
+      <a class="btn" href="/goals/{{ g.id }}/project">Open</a>
+    </section>
+  {% endif %}
+
   {# --- the plan ------------------------------------------------------------------------------------------------ #}
   {% if st in ('review', 'active') %}
     <section>

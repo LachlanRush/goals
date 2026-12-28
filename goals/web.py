@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import check, coach, core, dayplan, db, jobs, ladder, llm, parts, sprint, tutor
+from . import check, coach, core, dayplan, db, idle, jobs, ladder, llm, parts, project, sprint, tutor
 from . import days as D
 
 HERE = Path(__file__).parent
@@ -96,6 +96,7 @@ templates.env.filters["nice_date"] = nice_date
 templates.env.filters["clock"] = clock
 templates.env.filters["fromjson"] = json.loads
 templates.env.globals["changed"] = check.changed
+templates.env.globals.update(ticket_link=idle.link, FIELDS=project.FIELDS, STATES=project.STATES)
 
 
 def create_app() -> FastAPI:
@@ -168,7 +169,9 @@ def create_app() -> FastAPI:
         c, d = db.connect(), D.today()
         core.day(c, d)
         if (g := with_parts(c, goal_id)):
-            return page(request, "parts.html", g=g, focus=ladder.week_focus(c, goal_id, d), nav="today", **dayplan.parts_today(c, d, goal_id))
+            today = dayplan.parts_today(c, d, goal_id)
+            return page(request, "parts.html", g=g, focus=ladder.week_focus(c, goal_id, d), nav="today", proj=project_card(c, g),
+                        proj_part=project.part_of(today["parts"]), **today)
         steps = sprint.run(c, goal_id, d)
         if steps:
             return back(f"/items/{next((s for s in steps if not s['done']), steps[0])['id']}")
@@ -516,7 +519,7 @@ def create_app() -> FastAPI:
             L = ladder.ensure(c, goal_id)
             b = ladder.current_block(c, goal_id)
             split = parts.of(c, goal_id)
-            ctx = dict(L=L, parts=[dict(p) | {"minutes": n} for p, n in zip(split, parts.scaled(split, g["weekly_amount"]))], chat=coach.chat(c, goal_id), job=jobs.state(c, f"goal:{goal_id}"),
+            ctx = dict(L=L, proj=project_card(c, g), parts=[dict(p) | {"minutes": n} for p, n in zip(split, parts.scaled(split, g["weekly_amount"]))], chat=coach.chat(c, goal_id), job=jobs.state(c, f"goal:{goal_id}"),
                        skills=ladder.skills(c, goal_id), stages=ladder.stages(c, goal_id), block=b,
                        weeks=ladder.block_weeks(c, b["id"]) if b else [], focus=ladder.week_focus(c, goal_id, d),
                        tests=ladder.tests(c, goal_id), this_week=D.week_start(d).isoformat(),
@@ -553,17 +556,109 @@ def create_app() -> FastAPI:
     def edit_goal(goal_id: int, name: str = Form(...), kind: str = Form(...), unit: str = Form(...),
                   weekly_amount: str = Form(...), days: list[str] = Form([]), session_minutes: str = Form(""),
                   active: str = Form(""), part_id: list[str] = Form([]), part_name: list[str] = Form([]),
-                  part_minutes: list[str] = Form([]), has_parts: str = Form("")):
+                  part_minutes: list[str] = Form([]), has_parts: str = Form(""), idle_project: str = Form("")):
         c = db.connect()
         old, new = found(core.goal(c, goal_id)), goal_fields(name, kind, unit, weekly_amount, days, session_minutes)
+        if not re.fullmatch(r"[\w.-]*", idle_project := idle_project.strip()):
+            raise HTTPException(400, "An idle-code project is one word, like bank-security")
         if has_parts and new["kind"] == "learning":
             new["weekly_amount"] = edit_parts(c, old, new["weekly_amount"], list(zip(part_id, part_name, part_minutes)))
         core.update_goal(c, goal_id, **new, active=bool(active))
+        if has_parts and new["kind"] == "learning":
+            c.execute("UPDATE goals SET project = ? WHERE id = ?", (idle_project, goal_id))
         if (old["weekly_amount"], old["unit"]) != (new["weekly_amount"], new["unit"]):
             core.set_amount(c, goal_id, new["weekly_amount"], D.today())
         if D.parse_days(old["default_days"]) != D.parse_days(core.goal(c, goal_id)["default_days"]):
             dayplan.refill(c, goal_id, D.today())
         return back(f"/goals/{goal_id}")
+
+    # --- a goal's project ------------------------------------------------------------------------------------------
+
+    def with_project(c, goal_id: int):
+        g = found(core.goal(c, goal_id))
+        return g if project.on(c, g) else None
+
+    def project_card(c, g) -> dict | None:
+        """What the goal's other pages say of its project."""
+        if not project.on(c, g):
+            return None
+        waits = project.unfinished(c, g["id"])
+        return {"now": project.current(c, g["id"]), "milestones": project.milestones(c, g["id"]), "drafts": len(project.drafts(c, g["id"])),
+                "asks": any(d["ticket_state"] == "waiting" for d in waits), "building": any(d["ticket_state"] == "building" for d in waits)}
+
+    @app.get("/goals/{goal_id}/project", response_class=HTMLResponse)
+    def project_page(request: Request, goal_id: int, quiet: str = ""):
+        """The current milestone, the chat about it and the decisions. `quiet`: project.js seeing whether what's going on is over."""
+        c = db.connect()
+        g = with_project(c, goal_id)
+        if not g:
+            return back(f"/goals/{goal_id}")
+        jobs.kick(c)
+        if not quiet:
+            jobs.look(c)
+        going = project.sending(c, goal_id)
+        ms = project.milestones(c, goal_id)
+        return page(request, "project.html", g=g, home=(f"/run/{goal_id}" if with_parts(c, goal_id) else f"/goals/{goal_id}"),
+                    milestones=ms, now=project.current(c, goal_id), said=project.chat(c, goal_id), unanswered=project.unanswered(c, goal_id),
+                    drafts=project.drafts(c, goal_id), going=going, sent=project.sent(c, goal_id), waits=project.unfinished(c, goal_id),
+                    job=jobs.state(c, f"project:{goal_id}"), down=db.kv_get(c, "idle_down"), nav="goals",
+                    busy=jobs.busy(f"project:{goal_id}") or jobs.busy(project.CHECK) or any(d["state"] == "sending" for d in going))
+
+    @app.post("/goals/{goal_id}/project/say")
+    def project_say(goal_id: int, text: str = Form("")):
+        c = db.connect()
+        if found(with_project(c, goal_id)) and text.strip():
+            project.say(c, goal_id, text)
+            jobs.clear(c, f"project:{goal_id}")
+            jobs.kick(c)
+        return back(f"/goals/{goal_id}/project?quiet=1")
+
+    @app.post("/goals/{goal_id}/milestones")
+    def edit_milestones(goal_id: int, m_id: list[str] = Form([]), m_title: list[str] = Form([]), m_detail: list[str] = Form([])):
+        """All of them, in their order. One without a name goes."""
+        c = db.connect()
+        found(with_project(c, goal_id))
+        with c:
+            c.execute("BEGIN IMMEDIATE")
+            project.save_milestones(c, goal_id, [
+                {"id": int(i) if i.isdigit() else None, "title": " ".join(t.split()), "detail": d.replace("\r\n", "\n").strip()}
+                for i, t, d in zip(m_id, m_title, m_detail) if t.strip()])
+        return back(f"/goals/{goal_id}/project")
+
+    @app.post("/milestones/{milestone_id}/done")
+    def milestone_done(milestone_id: int, on: str = Form("")):
+        c = db.connect()
+        m = found(c.execute("SELECT * FROM milestones WHERE id = ?", (milestone_id,)).fetchone())
+        c.execute("UPDATE milestones SET done_at = ? WHERE id = ?", (D.today().isoformat() if on else None, milestone_id))
+        return back(f"/goals/{m['goal_id']}/project")
+
+    @app.post("/decisions/{decision_id}/{action}")
+    def decide(decision_id: int, action: str, title: str = Form(""), decided: str = Form(""), why: str = Form(""),
+               gives_up: str = Form(""), build: str = Form(""), ticket: str = Form("")):
+        """A decision that's written up: its text saved as it's typed, sent to be built, or thrown away. `again` and `arrived` are
+        for one that got no answer."""
+        c = db.connect()
+        d = found(project.decision(c, decision_id))
+        values = {"title": " ".join(title.split()), "decided": decided, "why": why, "gives_up": gives_up, "build": build}
+        if action == "save":
+            project.edit(c, decision_id, values)
+            return Response(status_code=204)
+        if action == "send":
+            if not (values["title"] and build.strip()):
+                raise HTTPException(400, "It needs a name, and what to build")
+            project.send(c, decision_id, values)
+        elif action == "again":
+            project.send(c, decision_id, again=True)
+        elif action == "arrived":
+            if not ticket.strip().isdecimal():
+                raise HTTPException(400, "It needs the ticket's number")
+            project.found_it(c, decision_id, int(ticket))
+        elif action == "discard":
+            project.discard(c, decision_id)
+        else:
+            raise HTTPException(404)
+        jobs.look(c)
+        return back(f"/goals/{d['goal_id']}/project?quiet=1")
 
     @app.post("/sprints")
     def add_sprint(name: str = Form(...), test_date: str = Form(...), language: str = Form("")):
