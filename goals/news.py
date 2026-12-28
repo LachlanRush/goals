@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import html
 import json
+import logging
 import re
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime
+
+from . import claude
+
+log = logging.getLogger("goals.news")
 
 INDEX = "https://www.tagesschau.de/multimedia/sendung/tagesschau_in_einfacher_sprache"
 
@@ -64,21 +69,65 @@ def episodes(page: str) -> list[dict]:
     return sorted(out.values(), key=lambda e: e["date"], reverse=True)
 
 
-def stories(xml: str) -> list[str]:
-    """The transcript, split into its news stories (greeting, weather and goodbye left out)."""
-    lines = [" ".join("".join(p.itertext()).split()) for p in ET.fromstring(xml).iter() if p.tag.endswith("}p")]
+def sentences(xml: str) -> list[str]:
+    """The transcript, a sentence each. What announces a story is always one of its own."""
+    lines = [" ".join(" ".join(p.itertext()).split()) for p in ET.fromstring(xml).iter() if p.tag.endswith("}p")]
     text = re.sub(r"\*[^*]*\*", " ", " ".join(lines))
-    text = END.split(text)[0]
-    return _long(NEXT.split(text)[1:]) or [" ".join(text.split())]
+    text = NEXT.sub(lambda m: f"\n{m.group().strip()}\n", text)
+    return [s.strip() for s in re.split(r"(?<=[.!?:])\s+|\n", text) if s.strip()]
 
 
-def _long(parts: list[str]) -> list[str]:
-    return [" ".join(p.split()) for p in parts if len(p.split()) > 25]
+def announced(said: list[str]) -> list[range]:
+    """The stories, by how the presenter announces them (greeting, weather and goodbye left out)."""
+    end = next((i for i, s in enumerate(said) if END.search(s)), len(said))
+    starts = [i + 1 for i, s in enumerate(said[:end]) if NEXT.fullmatch(s)]
+    out = [range(a, b - 1) for a, b in zip(starts, [*starts[1:], end + 1])]
+    return [r for r in out if sum(len(said[i].split()) for i in r) > 25] or [range(end)]
 
 
-def run_together(kept: list[str]) -> bool:
-    """Whether one of these stories is really two, from before `stories` knew how the next one was announced."""
-    return any(len(_long(NEXT.split(s))) > 1 for s in kept)
+SPLIT = {"type": "object", "properties": {"articles": {"type": "array", "minItems": 1, "items": {"type": "object", "properties": {
+    "first": {"type": "integer", "description": "The number of its first sentence"},
+    "last": {"type": "integer", "description": "The number of its last sentence"},
+    "title": {"type": "string", "description": "Its topic in simple German, a noun phrase of at most 5 words, without saying "
+                                               "what happened (Ein berühmter Schauspieler, not: Schauspieler gestorben)"}},
+    "required": ["first", "last", "title"]}}}, "required": ["articles"]}
+SPLITTER = """You get the transcript of a German news programme, one numbered sentence a line. Separate it into its articles, \
+in order: each piece of news is one article, from its first sentence to its last.
+
+- The presenter usually announces the next article ("Und nun zur nächsten Nachricht."), but sometimes in other words or not \
+at all. Go by what it's about: where the programme turns to another piece of news, a new article starts, even if both are \
+about the same person, party or place.
+- Explanations, a film, an interview, reactions and background to the same news belong to its article. Don't split those off.
+- Leave out the greeting, the announcements, the weather and the goodbye. Every other sentence is in exactly one article."""
+
+
+def separate(said: list[str]) -> tuple[list[str], list[str]]:
+    """(stories, their titles). By Claude, which also finds one that's announced in new words, held to the ones the presenter
+    clearly announces. If it can't, or it misses one, by the announcements alone, without titles."""
+    known = announced(said)
+    try:
+        got, _ = claude.run("\n".join(f"{i}. {s}" for i, s in enumerate(said, 1)), system=SPLITTER, schema=SPLIT,
+                            model=claude.MARKER, timeout=180)
+        found = [range(x["first"] - 1, x["last"]) for x in got["articles"]]
+        if why := _wrong(found, known, said):
+            raise claude.Failed(why)
+        titles = [x["title"].strip() for x in got["articles"]]
+    except (claude.Failed, OSError) as e:
+        log.warning("articles separated by their announcements only: %s", e)
+        found, titles = known, [""] * len(known)
+    return [" ".join(said[i] for i in r) for r in found], titles
+
+
+def _wrong(found: list[range], known: list[range], said: list[str]) -> str:
+    """What can't be right about these articles, or ''."""
+    if not found or any(not r or r.start < 0 or r.stop > len(said) for r in found) or any(
+            a.stop > b.start for a, b in zip(found, found[1:])):
+        return "sentences that aren't there, or are in two articles"
+    if any(NEXT.fullmatch(said[i]) or END.search(said[i]) for r in found for i in r):
+        return "an article that runs on into the next one, or the weather"
+    if any(not any(r.start in k for r in found) for k in known):
+        return "an announced article is missing"
+    return ""
 
 
 def latest(seen: set[str]) -> dict | None:
@@ -86,5 +135,7 @@ def latest(seen: set[str]) -> dict | None:
     an earlier one, as far back as the page goes (about two weeks); None when they've all been seen."""
     for e in episodes(_get(INDEX)):
         if e["date"] not in seen:
-            return e | {"stories": stories(_get(e["subtitles"]))}
+            stories, titles = separate(sentences(_get(e["subtitles"])))
+            log.warning("Tagesschau of %s: %d articles", e["date"], len(stories))   # in the journal, to check a quiz by
+            return e | {"stories": stories, "titles": titles}
     return None

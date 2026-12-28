@@ -3,6 +3,7 @@
 {% block title %}{{ it.title }} · Goals{% endblock %}
 {% block head %}<script src="/static/task.js?v={{ V }}" defer></script>{% if job.busy and it.state == 'todo' and not w.quiz %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
 {% block page %}focus{% endblock %}
+{% macro article(i) %}Nachricht {{ i }} von {{ w.stories|length }}{% if w.titles and w.titles[i - 1] %} · {{ w.titles[i - 1] }}{% endif %}{% endmacro %}
 {% block body %}
 {% set e = w.episode %}
 {{ task_head(it, name, steps) }}
@@ -32,7 +33,7 @@
         {% for q in w.quiz %}
           {% set name = 'q%d' % loop.index0 %}
           <fieldset class="q" lang="de">
-            <legend><span><span class="n">Frage {{ loop.index }}</span> <span class="ask">{{ q.question }}</span></span>
+            <legend><span><span class="n">{{ article(loop.index) }}</span> <span class="ask">{{ q.question }}</span></span>
               <label class="shut"><input type="checkbox" aria-label="Fertig" autocomplete="off"></label></legend>
             {% if q.kind == 'choice' %}
               {% for o in q.options %}<label class="check"><input type="radio" name="{{ name }}" value="{{ loop.index0 }}" required {% if d[name] == loop.index0|string %}checked{% endif %}><span>{{ o }}</span></label>{% endfor %}
@@ -54,7 +55,7 @@
       {% set given = r.sentences or q.kind == 'choice' %}
       <section class="result" lang="de">
         <header>
-          <div><span class="n">Frage {{ loop.index }}</span>
+          <div><span class="n">{{ article(loop.index) }}</span>
             <p class="ask">{{ q.question }}</p></div>
           <span class="badge {{ 'yes' if r.ok else 'no' }}">{{ '✓ Richtig' if r.ok else '✗ Nicht richtig' if given else 'Keine Antwort' }}</span>
         </header>
@@ -70,7 +71,7 @@
         {{ side_question(it, loop.index0) }}
       </section>
     {% endfor %}
-    <section class="result" lang="de"><details><summary class="label">Der ganze Text</summary>{% for s in w.stories %}<p class="small">{{ s }}</p>{% endfor %}</details></section>
+    <section class="result" lang="de"><details><summary class="label">Der ganze Text</summary>{% for s in w.stories %}<article><h3 class="n">{{ article(loop.index) }}</h3><p class="small">{{ s }}</p></article>{% endfor %}</details></section>
   </div>
   {{ task_done(after, w.step == 'done') }}
 {% else %}

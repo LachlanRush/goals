@@ -604,10 +604,10 @@ def _question(kind: str, story: str, lang: str) -> dict:
 
 
 def needs_news(c: sqlite3.Connection, it: sqlite3.Row) -> bool:
-    """No quiz yet, or one that's short a question because two stories were taken for one. Never once something's been
-    answered in it."""
+    """No quiz yet, or one from before Claude separated the articles (#179), which could be short a question. Never once
+    something's been answered in it."""
     w = work(it)
-    return not w.get("quiz") or (news.run_together(w["stories"]) and not any(x.strip() for x in kept(c, it)["said"].values()))
+    return not w.get("quiz") or ("titles" not in w and not any(x.strip() for x in kept(c, it)["said"].values()))
 
 
 def prepare_news(c: sqlite3.Connection, item_id: int, today: date) -> None:
@@ -623,14 +623,14 @@ def prepare_news(c: sqlite3.Connection, item_id: int, today: date) -> None:
     if not e:
         put(c, item_id, w | {"none": True})
         return
-    stories = e.pop("stories")
+    stories, titles = e.pop("stories"), e.pop("titles")
     del e["subtitles"]
     quiz = make_quiz(stories, get(c, it["goal_id"])["language"] or "german")
     with c:   # one it replaces was there to be answered meanwhile
         c.execute("BEGIN IMMEDIATE")
         it = core.item(c, item_id)
         if it["state"] == "todo" and needs_news(c, it):
-            put(c, item_id, w | {"step": "watch", "episode": e, "stories": stories, "quiz": quiz})
+            put(c, item_id, w | {"step": "watch", "episode": e, "stories": stories, "titles": titles, "quiz": quiz})
 
 
 def finish_news(c: sqlite3.Connection, it: sqlite3.Row, said: list[str], today: date) -> None:

@@ -177,7 +177,9 @@ out each day from it and what's been done:
 - **News** (every day; an earlier one when there's no new one, as at weekends): the newest Tagesschau in Einfacher Sprache not done yet (it comes out in the evening, so
   usually the day before's), ready with its questions when the day starts at 04:00 (`jobs.run_daily`). The video
   and the questions, one a story and in their order, are on one page: choices, a short answer, and for
-  the last story two sentences on what happened, in their own words, all in simple German. Ticking a question, or Enter in its box, folds it up. The transcript shows only afterwards. Under each result is a box to ask about it.
+  the last story two sentences on what happened, in their own words, all in simple German. Ticking a question, or Enter in its box, folds it up. Claude (Sonnet) separates the transcript into its articles
+  and names each (`news.separate`), held to the ones the presenter clearly announces; if it can't, those announcements alone separate them. Each question
+  says which article it's on (Nachricht 2 von 4). The transcript shows only afterwards, article by article. Under each result is a box to ask about it.
 - What's typed or picked in the quiz and the paragraph is saved in the app as it's given (`sprint.save_draft`), not only in the browser, until
   it has been checked. **No change to a task may discard it**: a quiz with something answered is never made again.
 - **Flashcards**: a tick-off; the cards live in Anki.

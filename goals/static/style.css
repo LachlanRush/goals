@@ -356,6 +356,8 @@ form.grow input[name="name"] { flex: 1; }
 .result .part { font-size: .8rem; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
 .result .german { background: var(--bg); border-radius: 10px; padding: 6px 14px; }
 .result .hint { max-width: none; background: var(--warn-soft); border-radius: 10px; padding: 10px 14px; }
+.result article { margin-top: 22px; padding-left: 14px; border-left: 3px solid var(--accent); }   /* the transcript, article by article */
+.result article h3 { margin: 0 0 6px; }
 .quote { color: var(--muted); border-left: 3px solid var(--line); padding-left: 12px; font-size: .92rem; }
 
 /* today, which is the day plan: what has no time yet, and the hours. Its length is the hours', and the page scrolls. */

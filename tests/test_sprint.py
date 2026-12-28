@@ -83,7 +83,7 @@ def model(monkeypatch):
         {"marks": [{"score": 1, "feedback": "Right.", "weak_point": None}], "summary": "Ready for B1."}, "sid"))
     monkeypatch.setattr(news, "latest", lambda seen: None if "2026-12-22" in seen else {
         "date": "2026-12-22", "minutes": 8, "about": "", "subtitles": "x", "video": "https://v/x.mp4",
-        "stories": ["In Sofia ist es kalt.", "Die Leitungen sind alt.", "Alles ist kaputt."]})
+        "stories": ["In Sofia ist es kalt.", "Die Leitungen sind alt.", "Alles ist kaputt."], "titles": ["Das Wetter in Sofia", "Alte Häuser", ""]})
     return calls
 
 
@@ -325,12 +325,15 @@ def test_news(client, german, now, monkeypatch):   # noqa: F811
     i = item(c, "news")["id"]
     assert sprint.work(item(c, "news"))["quiz"]
     page = client.get(f"/items/{i}").text
+    articles = ["Nachricht 1 von 3 · Das Wetter in Sofia<", "Nachricht 2 von 3 · Alte Häuser<", "Nachricht 3 von 3<"]
+    assert [page.count(x) for x in articles] == [1, 1, 1]                # which article each question is on
     assert "<video" in page and "Was ist alt?" in page and "The pipes" in page and "Die Leitungen sind alt" not in page
     assert page.index("Why?") < page.index("Was ist alt?") < page.index("The pipes")   # one a story, in their order
     right = sprint.work(item(c, "news"))["quiz"][0]["right"]
     page = client.post(f"/items/{i}/task/answer", data={"keep": sprint.keep(item(c, "news")), "q0": str(right), "q1": "Die Leitungen.",
                                                         "q2": "Die Leitungen sind kaputt. Ich habe ein Hund."}).text
     assert page.count("✓ Richtig") == 2
+    assert [page.count(x) for x in articles] == [2, 2, 2] and page.count("<article>") == 3   # and in the transcript
     assert page.count('class="side-question"') == 3                      # one to ask about each
     assert client.post(f"/items/{i}/ask", data={"text": "what is kaputt", "i": "2"}).text == "Although, or anyway."
     assert client.post(f"/items/{i}/ask", data={"text": "x", "i": "3"}).status_code == 409
@@ -345,7 +348,7 @@ def test_news(client, german, now, monkeypatch):   # noqa: F811
     jobs.tick(c, retry=True)
     assert jobs.error(c, f"item:{j}") == "offline"
     monkeypatch.setattr(news, "latest", lambda seen: {"date": "2026-12-23", "minutes": 8, "about": "", "subtitles": "x",
-                                                      "video": "https://v/y.mp4", "stories": ["Die Leitungen sind alt."]})
+                                                      "video": "https://v/y.mp4", "stories": ["Die Leitungen sind alt."], "titles": [""]})
     jobs.tick(c)
     assert jobs.error(c, f"item:{j}")                                   # a failure is only tried again now and then
     jobs.tick(c, retry=True)
@@ -356,8 +359,9 @@ def test_a_quiz_short_a_question_is_made_again(client, german):   # noqa: F811
     c, gid = german
     jobs.tick(c)
     i = item(c, "news")["id"]
-    w, long = sprint.work(item(c, "news")), "Das ist ein Satz mit vielen Wörtern. " * 5
-    sprint.put(c, i, w | {"quiz": w["quiz"][1:], "stories": [f"{long}Darum geht es auch in der nächsten Nachricht. {long}", long]})
+    w = sprint.work(item(c, "news"))
+    del w["titles"]                                                      # from before the articles were separated by Claude
+    sprint.put(c, i, w | {"quiz": w["quiz"][1:], "stories": w["stories"][1:]})
     old = sprint.keep(item(c, "news"))
     assert client.post(f"/items/{i}/draft", data={"keep": old, "at": "5", "q0": "Meine Antwort."}).status_code == 204
     jobs.kick(c)
@@ -380,8 +384,9 @@ def test_answers_begun_while_a_quiz_is_made_again(client, german, monkeypatch): 
     c, gid = german
     jobs.tick(c)
     i, make = item(c, "news")["id"], sprint.make_quiz
-    w, long = sprint.work(item(c, "news")), "Das ist ein Satz mit vielen Wörtern. " * 5
-    sprint.put(c, i, w | {"stories": [f"{long}Darum geht es auch in der nächsten Nachricht. {long}", long]})
+    w = sprint.work(item(c, "news"))
+    del w["titles"]
+    sprint.put(c, i, w)
     key = sprint.keep(item(c, "news"))
 
     def meanwhile(*a):
@@ -452,7 +457,8 @@ def test_news_every_day(client, german, monkeypatch):   # noqa: F811
 def test_an_earlier_episode_when_there_is_no_new_one(monkeypatch):
     monkeypatch.setattr(news, "_get", lambda url: "")
     monkeypatch.setattr(news, "episodes", lambda page: [{"date": f"2026-12-{d}", "subtitles": ""} for d in (23, 22, 21, 18, 17)])
-    monkeypatch.setattr(news, "stories", lambda xml: ["x"])
+    monkeypatch.setattr(news, "sentences", lambda xml: ["x"])
+    monkeypatch.setattr(news, "separate", lambda said: (["x"], [""]))
     assert news.latest({"2026-12-23", "2026-12-22", "2026-12-21", "2026-12-18"})["date"] == "2026-12-17"
 
 
@@ -539,7 +545,7 @@ def test_check_compares_words():
     assert check.sentences("Hallo Tom! Wie geht's?\nBis bald") == ["Hallo Tom!", "Wie geht's?", "Bis bald"]
 
 
-def test_news_page_and_transcript():
+def test_news_page_and_transcript(monkeypatch):
     player = {"mc": {"streams": [{"media": [{"url": "https://x/a.webs.h264.mp4"}, {"url": "https://x/a.webl.h264.mp4"}]}],
                      "subtitles": [{"sources": [{"url": "https://www.tagesschau.de/video/untertitel-1.xml"}]}],
                      "meta": {"durationSeconds": 480, "broadcastedOnDateTime": "2026-12-22T18:00:00+0000", "synopsis": "A"}}}
@@ -549,15 +555,39 @@ def test_news_page_and_transcript():
     long = "Das ist ein Satz mit vielen Wörtern. " * 5
     xml = ('<tt:tt xmlns:tt="http://www.w3.org/ns/ttml">' + p("* Gong * Willkommen. Und nun zur ersten Nachricht:") +
            p("Eins. " + long) + p("Und nun zur nächsten Nachricht: Zwei. " + long) + p("Jetzt kommt das Wetter. Sonne.") + "</tt:tt>")
-    s = news.stories(xml)
-    assert len(s) == 2 and s[0].startswith("Eins.") and s[1].startswith("Zwei.") and "Sonne" not in s[1]
+    monkeypatch.setattr(claude, "run", lambda *a, **k: (_ for _ in ()).throw(claude.Failed("no usage left")))
+    s, titles = news.separate(news.sentences(xml))                      # without Claude: by the announcements
+    assert titles == ["", ""] and len(s) == 2 and s[0].startswith("Eins.") and s[1].startswith("Zwei.") and "Sonne" not in s[1]
     xml = ('<tt:tt xmlns:tt="http://www.w3.org/ns/ttml">' + p("Willkommen. Und nun zur ersten Nachricht. Eins. " + long) +
            p("Um den Bundesrat geht es auch in der nächsten Nachricht. Zwei. " + long) + p("Nun zur nächsten Nachricht. Drei. " + long) +
            p("Das waren unsere Nachrichten. Und jetzt kommt das Wetter. Sonne.") + "</tt:tt>")
-    s = news.stories(xml)                                               # announced in other words
+    s, _ = news.separate(news.sentences(xml))                           # announced in other words
     assert [x.split()[0] for x in s] == ["Eins.", "Zwei.", "Drei."] and all(x.endswith("Wörtern.") for x in s)
     with pytest.raises(news.Unavailable):
         news._get("https://example.com/x.xml")
+
+
+def test_claude_separates_the_articles(monkeypatch):
+    long = ["Das ist ein Satz mit vielen Wörtern und noch mehr Wörtern."] * 3
+    said = ["Willkommen.", "Und nun zur ersten Nachricht.", "Eins.", *long, "Wir schauen jetzt nach Peru.", "Zwei.", *long,
+            "Und nun zur nächsten Nachricht.", "Drei.", *long, "Und jetzt kommt das Wetter.", "Sonne."]
+    a, b, d = (3, 6), (8, 11), (13, 16)
+    prompts = []
+
+    def split(*parts):
+        def run(prompt, **k):
+            prompts.append(prompt)
+            return {"articles": [{"first": x, "last": y, "title": f"T{x}"} for x, y in parts]}, "sid"
+        monkeypatch.setattr(claude, "run", run)
+        s, titles = news.separate(said)
+        return [x.split()[0] for x in s], titles
+    assert split(a, b, d) == (["Eins.", "Zwei.", "Drei."], ["T3", "T8", "T13"])   # the one announced in new words too
+    assert prompts[0].splitlines()[2] == "3. Eins."
+    known = (["Eins.", "Drei."], ["", ""])
+    assert split(a, b) == known                                         # one that was announced is missing
+    assert split(a, (8, 16)) == known                                   # runs on into the next one
+    assert split(a, b, (13, 18)) == known                               # the weather too
+    assert split(a, (5, 11), d) == known and split(a, b, (13, 99)) == known and split() == known
 
 
 def test_a_topic_is_one_line():
