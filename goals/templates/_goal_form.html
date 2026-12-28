@@ -19,6 +19,23 @@
   <label><span>Minutes each time</span>
     <input name="session_minutes" value="{{ g.session_minutes if g and g.session_minutes else '' }}" inputmode="numeric">
   </label>
+  {% if g and g.kind == 'learning' %}
+    {# The app's part first; it goes only when there are no others. parts.js adds and removes them. #}
+    {% macro part(p, app) %}
+      <div class="part"><input type="hidden" name="part_id" value="{{ p.id }}">
+        <input name="part_name" required pattern=".*\S.*" value="{{ p.name }}" aria-label="Part{{ ' in the app' if app }}" autocomplete="off">
+        <input name="part_minutes" required value="{{ mins_input(p.minutes) if p.minutes is defined }}" aria-label="Its time a week" autocomplete="off">
+        {% if app %}<span class="muted small">in the app</span>{% else %}<button type="button" class="off" aria-label="Remove this part">×</button>{% endif %}</div>
+    {% endmacro %}
+    <fieldset class="parts">
+      <legend>Parts, a week</legend>
+      <input type="hidden" name="has_parts" value="1">
+      {% for p in parts %}{{ part(p, p.app) }}{% endfor %}
+      <template>{{ part({'name': 'Learn', 'minutes': g.weekly_amount}, True) }}</template>
+      <template>{{ part({}, False) }}</template>
+      <button type="button" class="btn">+ Add a part</button>
+    </fieldset>
+  {% endif %}
   <fieldset>
     <legend>Usual days</legend>
     <div class="days">

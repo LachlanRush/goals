@@ -8,7 +8,7 @@
   {% endif %}
 {% endmacro %}
 {% macro start(t) %}
-  {% if t.kind not in ('target', 'once') %}<a class="do begin" href="/run/{{ t.goal_id }}">{{ 'Look back' if t.done else 'Carry on' if t.begun else 'Start' }}</a>{% endif %}
+  {% if t.kind not in ('target', 'once') %}<a class="do begin" href="/run/{{ t.goal_id }}">{{ 'Open' if t.parts else 'Look back' if t.done else 'Carry on' if t.begun else 'Start' }}</a>{% endif %}
 {% endmacro %}
 <section id="plan" class="dayplan" data-day="{{ plan.date.isoformat() }}" data-open="{{ OPEN }}" data-close="{{ CLOSE }}">
   <div class="tray">

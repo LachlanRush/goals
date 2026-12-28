@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import job_status, refresh_if, weak_list %}
 {% block title %}{{ g.name }} · Goals{% endblock %}
-{% block head %}{% if job %}{{ refresh_if(job) }}{% endif %}{% endblock %}
+{% block head %}{% if job %}{{ refresh_if(job) }}{% endif %}{% if g.kind == 'learning' %}<script src="/static/parts.js?v={{ V }}" defer></script>{% endif %}{% endblock %}
 {% block body %}
 {% set to = '/goals/%d' % g.id %}
 <header class="day">
@@ -94,7 +94,7 @@
           <dt>By</dt><dd>{{ L.deadline|nice_date }}</dd>
           <dt>Proven by</dt><dd>{{ L.proof }}</dd>
           <dt>Starting point</dt><dd>{{ L.start_level }}</dd>
-          <dt>Time</dt><dd>{{ amount_text('minutes', g.weekly_amount) }} a week{% if g.default_days %}, {{ g.default_days.replace(',', ', ') }}{% endif %}</dd>
+          <dt>Time</dt><dd>{{ amount_text('minutes', g.weekly_amount) }} a week{% if g.default_days %}, {{ g.default_days.replace(',', ', ') }}{% endif %}{% for p in parts %}<br>{{ p.name }} {{ amount_text('minutes', p.minutes) }}{{ ' (in the app)' if p.app }}{% endfor %}</dd>
         </dl>
       </details>
     </section>

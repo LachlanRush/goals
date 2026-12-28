@@ -7,7 +7,7 @@ import random
 import sqlite3
 from datetime import date
 
-from . import core, ladder, llm
+from . import core, ladder, llm, parts
 from . import days as D
 
 START = "(Start the session.)"
@@ -49,7 +49,10 @@ def due_reviews(c: sqlite3.Connection, goal_id: int, today: date) -> list[str]:
 
 def minutes_for(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> int:
     amount = core.week_amount(c, it["goal_id"], D.week_start(today))
-    return core.per_item(core.goal(c, it["goal_id"]), amount) if amount else 30
+    if not amount:
+        return 30
+    share, split = core.per_item(core.goal(c, it["goal_id"]), amount), parts.of(c, it["goal_id"])
+    return parts.session_minutes(split, share) if split else share
 
 
 def messages(c: sqlite3.Connection, item_id: int) -> list[sqlite3.Row]:
@@ -63,6 +66,13 @@ def elapsed(c: sqlite3.Connection, item_id: int) -> int | None:
     return None if r is None else int(r)
 
 
+BRIEF = """Brief for this week, written for you with its facts checked. Where it and your own memory differ, trust the brief; what it
+doesn't cover, say you aren't sure of rather than guess. Use its worked example and exercises before making up your own.
+The learner can't see any of it and doesn't know it exists. It has the exercises' answers: they're for you to check against.
+Never show an exercise's answer, or part of it, before the learner has tried that exercise, even if they ask for it.
+Put code, policies and logs in a fenced code block."""
+
+
 def session_prompt(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> list[dict]:
     reviews = c.execute("SELECT value FROM kv WHERE key = ?", (f"reviews:{it['id']}",)).fetchone()
     if reviews:
@@ -70,8 +80,9 @@ def session_prompt(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> list[
     else:   # fixed for the session, so the prompt stays the same turn to turn (and cached)
         reviews = due_reviews(c, it["goal_id"], today)
         c.execute("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)", (f"reviews:{it['id']}", json.dumps(reviews)))
+    brief = ladder.week_brief(c, it["goal_id"], today)
     system = ("You are a tutor running one practice session in a learning plan.\n\n"
-              f"{ladder.summary(c, it['goal_id'], today)}\n\n"
+              f"{ladder.summary(c, it['goal_id'], today)}\n\n" + (f"{BRIEF}\n\n<brief>\n{brief}\n</brief>\n\n" if brief else "") +
               f"This session is about {minutes_for(c, it, today)} minutes.\n"
               "Review questions to open with:\n" + ("\n".join(f"- {r}" for r in reviews) or "- (none yet)") +
               f"\n\n{RULES}")

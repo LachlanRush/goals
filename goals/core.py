@@ -127,9 +127,9 @@ def met(c: sqlite3.Connection, goal_id: int, start: date) -> bool:
 
 def _drop_rest_if_met(c: sqlite3.Connection, goal_id: int, d: date) -> None:
     start = D.week_start(d)
-    if met(c, goal_id, start):
+    if met(c, goal_id, start):   # with parts, another one can meet it while a session is going on: that stays
         c.execute("UPDATE items SET state = 'dropped' WHERE goal_id = ? AND state = 'todo' AND date >= ? AND date <= ? "
-                  "AND test_id IS NULL", (goal_id, d.isoformat(), (start + timedelta(days=6)).isoformat()))
+                  "AND test_id IS NULL AND NOT (goal_id IN (SELECT goal_id FROM parts) AND id IN (SELECT item_id FROM session_messages))", (goal_id, d.isoformat(), (start + timedelta(days=6)).isoformat()))
 
 
 # --- items -------------------------------------------------------------------------------------------------------
@@ -193,10 +193,11 @@ def _undrop(c: sqlite3.Connection, goal_id: int, today: date) -> None:
                   (goal_id, today.isoformat()))
 
 
-def log_extra(c: sqlite3.Connection, goal_id: int, amount: int, today: date, note: str = "") -> None:
-    """Logged without an item (an extra gym session, an evening of German nobody planned)."""
-    c.execute("INSERT INTO entries (goal_id, date, amount, note) VALUES (?, ?, ?, ?)",
-              (goal_id, today.isoformat(), amount, note))
+def log_extra(c: sqlite3.Connection, goal_id: int, amount: int, today: date, note: str = "", part_id: int | None = None,
+              source: str = "manual") -> None:
+    """Logged without an item (an extra gym session, an evening of German nobody planned, a goal's part done elsewhere)."""
+    c.execute("INSERT INTO entries (goal_id, date, amount, note, part_id, source) VALUES (?, ?, ?, ?, ?, ?)",
+              (goal_id, today.isoformat(), amount, note, part_id, source))
     _drop_rest_if_met(c, goal_id, today)
 
 

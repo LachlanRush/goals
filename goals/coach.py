@@ -16,9 +16,12 @@ ABOUT = ("You plan learning goals in a personal goals app. Follow this guide exa
          f"\n\n<guide>\n{GUIDE}\n</guide>\n\n"
          "How the app uses the plan: each week the goal gets its weekly minutes. The learner places the sessions a day at a time; "
          "the plan's days are the usual ones, and the last of them has the tests. A local model "
-         "runs each session from the plan, the week's learning goal and the weak points, by the guide's rules. "
+         "runs each session from the plan, the week's learning goal and brief, and the weak points, by the guide's rules. It's a small "
+         "model that gets details wrong from memory, so what it needs to know for the week goes in the brief. "
          "Checkpoint tests are taken in the app: written answers, typed on a phone, closed-book. A local model marks "
-         "block tests against your model answers and marking guides; you mark the diagnostic and stage tests. Write "
+         "block tests against your model answers and marking guides; you mark the diagnostic and stage tests. "
+         "Only when the learner asks for it, a goal's weekly time is split into parts: one is the app's sessions and tests, the "
+         "others they do outside the app and log there. A week's learning goal and brief then have to fit the app's part. Write "
          "to the learner directly (\"you\"), plainly and briefly.")
 
 QUESTION = {"type": "object", "properties": {
@@ -35,11 +38,22 @@ TEST = {"type": "object", "properties": {
     "questions": {"type": "array", "items": QUESTION}},
     "required": ["minutes", "questions"]}
 
+WEEK = {"type": "object", "properties": {
+    "learning_goal": {"type": "string", "description": "Specific and about mastering something. The learner sees it"},
+    "brief": {"type": "string", "description":
+        "Markdown, for the tutor only: the learner never sees it, so don't mention or quote it to them. What a small model would "
+        "otherwise guess at, compact, at most about 1000 words. Search the web and check every fact against its official source "
+        "(the vendor's documentation, the standard or regulation itself), with version or date where it matters. Three "
+        "sections: ## Key facts, the week's rules, terms, limits and usual misunderstandings; ## Worked example, one, step "
+        "by step; ## Exercises, 3-5 from easier to harder, each with what the learner is given in full (a policy, a log extract, "
+        "short code, a sentence), the question, and after it 'Answer:' with why. Check that each answer is right. Nothing "
+        "from the test"}},
+    "required": ["learning_goal", "brief"]}
+
 BLOCK = {"type": "object", "properties": {
     "focus": {"type": "string", "description": "What the block covers, a few words"},
-    "weeks": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 4,
-              "description": "One learning goal per week (2-4 weeks; 1-2 for a re-teaching block), specific and about "
-                             "mastering something"},
+    "weeks": {"type": "array", "items": WEEK, "minItems": 1, "maxItems": 4,
+              "description": "Each week's learning goal and brief (2-4 weeks; 1-2 for a re-teaching block)"},
     "test": {"type": "object", "properties": {
         "stage_test": {"type": "boolean", "description": "True when this block ends its stage: the test is then the "
                                                          "stage's checkpoint (longer, cumulative over the stage and "
@@ -57,6 +71,13 @@ PLAN = {"type": "object", "properties": {
     "method": {"type": "string", "description": "Markdown: each sub-skill's practice, what happens outside the app "
                                                 "(logged as minutes), the language and level for explanations"},
     "weekly_minutes": {"type": "integer"},
+    "parts": {"type": "array", "description": "Empty, unless the learner asked for the goal to have parts. Then all of them, "
+                                              "adding up to weekly_minutes",
+              "items": {"type": "object", "properties": {
+                  "name": {"type": "string", "description": "A word or two: Learn, Python"},
+                  "minutes": {"type": "integer", "minimum": 1, "description": "A week"},
+                  "in_app": {"type": "boolean", "description": "True for exactly one: the app's own sessions and tests"}},
+                  "required": ["name", "minutes", "in_app"]}},
     "days": {"type": "array", "items": {"type": "string", "enum": list(D.DAYS)}},
     "skills": {"type": "array", "items": {"type": "object", "properties": {
         "name": {"type": "string"}, "gap": {"type": "string"},
@@ -69,8 +90,12 @@ PLAN = {"type": "object", "properties": {
         "checkpoint": {"type": "string", "description": "What the stage test checks, in the target format"}},
         "required": ["title", "covers", "end_date", "checkpoint"]}},
     "first_block": BLOCK},
-    "required": ["reply", "aim", "deadline", "proof", "start_level", "method", "weekly_minutes", "days", "skills",
+    "required": ["reply", "aim", "deadline", "proof", "start_level", "method", "weekly_minutes", "parts", "days", "skills",
                  "stages", "first_block"]}
+
+WEB = "WebSearch,WebFetch"
+BRIEFS = 30 * 60   # seconds Claude has when there are briefs to look up and write
+
 
 CHAT = {"type": "object", "properties": {
     "reply": {"type": "string", "description": "What the learner sees: your questions (at most three at a time), "
@@ -88,10 +113,10 @@ def say(c: sqlite3.Connection, goal_id: int, role: str, text: str) -> None:
     c.execute("INSERT INTO chats (goal_id, role, text) VALUES (?, ?, ?)", (goal_id, role, text))
 
 
-def _run(c: sqlite3.Connection, goal_id: int, prompt: str, schema: dict, tools: str = "") -> dict:
+def _run(c: sqlite3.Connection, goal_id: int, prompt: str, schema: dict, tools: str = "", **more) -> dict:
     """A turn in the goal's setup conversation with Claude (one session per goal, resumed)."""
     key = f"setup_session:{goal_id}"
-    ans, sid = claude.run(prompt, system=ABOUT, schema=schema, tools=tools, resume=db.kv_get(c, key))
+    ans, sid = claude.run(prompt, system=ABOUT, schema=schema, tools=tools, resume=db.kv_get(c, key), **more)
     db.kv_set(c, key, sid or db.kv_get(c, key))
     return ans
 
@@ -106,7 +131,7 @@ def setup_turn(c: sqlite3.Connection, goal_id: int, today: date) -> None:
     g = core.goal(c, goal_id)
     if L["state"] == "review":
         plan = _run(c, goal_id, f"The learner wants changes to the plan:\n{said[-1]['text']}\n\nWrite the whole plan "
-                                f"again with them. Today is {today.isoformat()}.", PLAN, "WebSearch,WebFetch")
+                                f"again with them. Today is {today.isoformat()}.", PLAN, WEB, timeout=BRIEFS)
         ladder.save_plan(c, goal_id, plan, today)
         say(c, goal_id, "claude", plan["reply"])
         return
@@ -117,7 +142,7 @@ def setup_turn(c: sqlite3.Connection, goal_id: int, today: date) -> None:
               + (f"They've just finished a sprint; start from it and don't ask what it already says:\n{before}\n\n"
                  if before else "") +
               f"The learner says:\n\n{said[-1]['text']}") if first else said[-1]["text"]
-    ans = _run(c, goal_id, prompt, CHAT, "WebSearch,WebFetch")
+    ans = _run(c, goal_id, prompt, CHAT, WEB)
     say(c, goal_id, "claude", ans["reply"])
     if ans["ready"]:
         ladder.set_state(c, goal_id, "diagnostic")
@@ -127,7 +152,7 @@ def setup_turn(c: sqlite3.Connection, goal_id: int, today: date) -> None:
 def write_diagnostic(c: sqlite3.Connection, goal_id: int, today: date) -> None:
     diag = _run(c, goal_id, "Now write the diagnostic test (level 2): in the target format, covering the skill map "
                             "from basic to the aim, so it shows where the learner really is. Open answers, typed. "
-                            "About 8-15 questions.", TEST, "WebSearch,WebFetch")
+                            "About 8-15 questions.", TEST, WEB)
     ladder.add_diagnostic(c, goal_id, diag["questions"], diag.get("minutes") or 30)
     say(c, goal_id, "claude", "Your diagnostic test is ready. Take it without preparing or looking anything up: it's "
                               "to find where you are, not to pass. Leave blank what you don't know.")
@@ -147,8 +172,8 @@ def after_diagnostic(c: sqlite3.Connection, test_id: int, today: date) -> None:
         ladder.set_state(c, goal_id, "planning")
     plan = _run(c, goal_id, f"Now write the plan by the guide (levels 1-6): the starting point from the diagnostic "
                             f"results above, the skill map, the method, 3-6 stages to the deadline with checkpoints, "
-                            f"and the first block with its learning goal for each week and its test. Today is "
-                            f"{today.isoformat()}.", PLAN, "WebSearch,WebFetch")
+                            f"and the first block with each week's learning goal and brief and its test. Look up what goes in the "
+                            f"briefs. Today is {today.isoformat()}.", PLAN, WEB, timeout=BRIEFS)
     ladder.save_plan(c, goal_id, plan, today)
     say(c, goal_id, "claude", plan["reply"])
 
@@ -187,9 +212,9 @@ def next_block(c: sqlite3.Connection, goal_id: int, today: date) -> None:
               f"{results}\nSummary: {t['summary']}\n\nOpen weak points:\n" +
               ("\n".join(f"- {w['text']} ({w['hits']}×, right in {w['streak']} of 3)" for w in weak) or "(none)") +
               "\n\nRecent sessions:\n" + ("\n".join(f"- {n['date']}: {n['text']}" for n in notes) or "(none)") +
-              f"\n\nPlan the next block by the guide (levels 5-6, Checkpoint tests, Re-planning). It starts on "
-              f"{start.isoformat()}. Today is {today.isoformat()}.")
-    ans, _ = claude.run(prompt, system=ABOUT, schema=NEXT)
+              f"\n\nPlan the next block by the guide (levels 5-7, Checkpoint tests, Re-planning), and look up what goes in its "
+              f"weeks' briefs. It starts on {start.isoformat()}. Today is {today.isoformat()}.")
+    ans, _ = claude.run(prompt, system=ABOUT, schema=NEXT, tools=WEB, timeout=BRIEFS)
     c.execute("BEGIN")
     try:
         for s in ans["stage_dates"]:

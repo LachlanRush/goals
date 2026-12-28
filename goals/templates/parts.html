@@ -1,0 +1,31 @@
+{# A goal's parts, opened from its one token on Today: done in any order, the one furthest behind first. #}
+{% extends "base.html" %}
+{% block title %}{{ g.name }} · Goals{% endblock %}
+{% block page %}focus{% endblock %}
+{% block body %}
+<header class="day">
+  <p class="back"><a href="/">← Today</a></p>
+  <h1>{{ g.name }}</h1>
+  <p class="muted small">{{ amount_text('minutes', day.logged) }} of {{ amount_text('minutes', day.share) }} today</p>
+</header>
+<div class="stack pages">
+  {% for p in parts %}
+    <section class="next part-card">
+      <h2>{{ p.name }}</h2>
+      <p class="muted small">{{ amount_text('minutes', p.done) }} of {{ amount_text('minutes', p.minutes) }} this week</p>
+      <span class="bar" style="--pct: {{ [100, p.done * 100 // p.minutes]|min if p.minutes else 100 }}%" aria-hidden="true"></span>
+      {% if p.app %}
+        {% if p.title or focus %}<p>{{ p.title or focus }}</p>{% endif %}
+        <a class="btn{{ ' primary' if p.button != 'Look back' }}" href="/run/{{ g.id }}/session">{{ p.button }}</a>
+      {% else %}
+        <form method="post" action="/parts/{{ p.id }}" class="inline">
+          <label>Minutes today <input name="amount" value="{{ p.suggest }}" size="5" inputmode="numeric" required autocomplete="off"></label>
+          <button class="btn{{ ' primary' if not p.said }}">{{ 'Change' if p.said else 'Done' }}</button>
+          {% if p.said %}<button class="link" form="undo{{ p.id }}">Undo</button>{% endif %}
+        </form>
+        {% if p.said %}<form id="undo{{ p.id }}" method="post" action="/parts/{{ p.id }}"><input type="hidden" name="amount" value="0"></form>{% endif %}
+      {% endif %}
+    </section>
+  {% endfor %}
+</div>
+{% endblock %}

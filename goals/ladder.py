@@ -8,7 +8,7 @@ import re
 import sqlite3
 from datetime import date, timedelta
 
-from . import core
+from . import core, parts
 from . import days as D
 
 KINDS = {"diagnostic": "Diagnostic", "block": "Block test", "stage": "Stage test", "sprint": "Final test"}
@@ -54,20 +54,30 @@ def block_weeks(c: sqlite3.Connection, block_id: int) -> list[sqlite3.Row]:
     return c.execute("SELECT * FROM block_weeks WHERE block_id = ? ORDER BY week_start", (block_id,)).fetchall()
 
 
+def _week(c: sqlite3.Connection, goal_id: int, d: date) -> sqlite3.Row | None:
+    """The block's week that d is in. Approved late in a week, before the block starts: its first."""
+    r = c.execute("SELECT bw.* FROM block_weeks bw JOIN blocks b ON b.id = bw.block_id "
+                  "WHERE b.goal_id = ? AND bw.week_start = ? ORDER BY b.id DESC LIMIT 1", (goal_id, D.week_start(d).isoformat())).fetchone()
+    if r:
+        return r
+    b = current_block(c, goal_id)
+    return next(iter(block_weeks(c, b["id"])), None) if b and d.isoformat() < b["start_date"] else None
+
+
 def week_focus(c: sqlite3.Connection, goal_id: int, d: date) -> str:
     """The learning goal for d's week. After the block's last week, until its test is taken: review for the test."""
-    ws = D.week_start(d).isoformat()
-    r = c.execute("SELECT bw.learning_goal FROM block_weeks bw JOIN blocks b ON b.id = bw.block_id "
-                  "WHERE b.goal_id = ? AND bw.week_start = ? ORDER BY b.id DESC LIMIT 1", (goal_id, ws)).fetchone()
-    if r:
-        return r[0]
+    if w := _week(c, goal_id, d):
+        return w["learning_goal"]
     b = current_block(c, goal_id)
     if not b:
         return ""
-    if d.isoformat() < b["start_date"]:   # approved late in a week: start on the block's first week
-        first = block_weeks(c, b["id"])
-        return first[0]["learning_goal"] if first else b["focus"]
-    return f"Review for the test: {b['focus']}"
+    return b["focus"] if d.isoformat() < b["start_date"] else f"Review for the test: {b['focus']}"
+
+
+def week_brief(c: sqlite3.Connection, goal_id: int, d: date) -> str:
+    """What the tutor is told about the week's subject (coach.BLOCK). Never for a page: it has the exercises' answers."""
+    w = _week(c, goal_id, d)
+    return w["brief"] if w else ""
 
 
 # --- writing the plan (from Claude's answers, coach.py) -------------------------------------------------------------
@@ -95,6 +105,9 @@ def save_plan(c: sqlite3.Connection, goal_id: int, plan: dict, today: date) -> N
                                                        s.get("checkpoint", ""), "current" if i == 1 else "upcoming"))
         c.execute("UPDATE goals SET kind = 'learning', unit = 'minutes', weekly_amount = ?, default_days = ? "
                   "WHERE id = ?", (plan["weekly_minutes"], D.join_days(plan["days"]), goal_id))
+        split = [p for p in plan.get("parts") or [] if p["name"].strip() and p["minutes"] > 0]
+        parts.save(c, goal_id, [{"name": p["name"].strip(), "minutes": p["minutes"]}
+                                for p in sorted(split, key=lambda p: not p["in_app"])])
         add_block(c, goal_id, plan["first_block"], start=D.week_start(today) if today.weekday() < 4
                   else D.week_start(today) + timedelta(days=7))
         c.execute("COMMIT")
@@ -104,11 +117,12 @@ def save_plan(c: sqlite3.Connection, goal_id: int, plan: dict, today: date) -> N
 
 
 def add_block(c: sqlite3.Connection, goal_id: int, block: dict, start: date, retake: bool = False) -> int:
-    """A block: its weeks from `start` (a Monday), each with its learning goal, and its test on the last week.
+    """A block: its weeks from `start` (a Monday), each with its learning goal and brief, and its test on the last week.
     The test is the stage test when the block is the stage's last."""
     stage = current_stage(c, goal_id)
     n = c.execute("SELECT COUNT(*) FROM blocks WHERE goal_id = ?", (goal_id,)).fetchone()[0] + 1
-    weeks = [w for w in block["weeks"] if w.strip()][:4] or [block["focus"]]
+    weeks = [w if isinstance(w, dict) else {"learning_goal": w} for w in block["weeks"]]
+    weeks = [w for w in weeks if w["learning_goal"].strip()][:4] or [{"learning_goal": block["focus"]}]
     end = start + timedelta(days=7 * len(weeks) - 1)
     c.execute("UPDATE blocks SET state = 'done' WHERE goal_id = ? AND state = 'current'", (goal_id,))
     cur = c.execute("INSERT INTO blocks (goal_id, stage_id, n, focus, start_date, end_date, retake) "
@@ -116,8 +130,8 @@ def add_block(c: sqlite3.Connection, goal_id: int, block: dict, start: date, ret
                                                      end.isoformat(), int(retake)))
     bid = cur.lastrowid
     for i, w in enumerate(weeks):
-        c.execute("INSERT INTO block_weeks (block_id, week_start, learning_goal) VALUES (?, ?, ?)",
-                  (bid, (start + timedelta(days=7 * i)).isoformat(), w.strip()))
+        c.execute("INSERT INTO block_weeks (block_id, week_start, learning_goal, brief) VALUES (?, ?, ?, ?)",
+                  (bid, (start + timedelta(days=7 * i)).isoformat(), w["learning_goal"].strip(), (w.get("brief") or "").strip()))
     t = block["test"]
     kind = "stage" if t.get("stage_test") else "block"
     c.execute("INSERT INTO tests (goal_id, kind, block_id, date, minutes, questions) VALUES (?, ?, ?, ?, ?, ?)",
@@ -245,29 +259,33 @@ def summary(c: sqlite3.Connection, goal_id: int, today: date, full: bool = True)
     """The plan as text, for prompts."""
     g = core.goal(c, goal_id)
     L = learning(c, goal_id)
-    parts = [f"Goal: {g['name']}"]
+    out = [f"Goal: {g['name']}"]
     if L:
-        parts += [f"Aim: {L['aim']}", f"Deadline: {L['deadline']}", f"How it's proven: {L['proof']}",
-                  f"Starting point: {L['start_level']}"]
+        out += [f"Aim: {L['aim']}", f"Deadline: {L['deadline']}", f"How it's proven: {L['proof']}",
+                f"Starting point: {L['start_level']}"]
         if full:
-            parts.append("Method:\n" + L["method"])
+            out.append("Method:\n" + L["method"])
+        if full and (split := parts.of(c, goal_id)):
+            out.append("Its time each week:\n" + "\n".join(
+                f"- {p['name']}: {core.amount_text('minutes', n)}, " + ("the app's sessions and tests" if p["app"] else "outside the app")
+                for p, n in zip(split, parts.scaled(split, core.amount_for(c, g, D.week_start(today))))))
     sk = skills(c, goal_id)
     if sk and full:
-        parts.append("Skill map (in order):\n" + "\n".join(
+        out.append("Skill map (in order):\n" + "\n".join(
             f"- {s['name']}" + (f" (gap: {s['gap']})" if s["gap"] else "") +
             (f" [mix with: {s['confusable']}]" if s["confusable"] else "") for s in sk))
     st = stages(c, goal_id)
     if st:
-        parts.append("Stages:\n" + "\n".join(f"- {s['n']}. {s['title']} (to {s['end_date']}, {s['state']}): "
-                                              f"{s['covers']}" for s in st))
+        out.append("Stages:\n" + "\n".join(f"- {s['n']}. {s['title']} (to {s['end_date']}, {s['state']}): "
+                                            f"{s['covers']}" for s in st))
     b = current_block(c, goal_id)
     if b:
-        parts.append(f"Current block: {b['focus']} ({b['start_date']} to {b['end_date']})" +
-                     "".join(f"\n- week of {w['week_start']}: {w['learning_goal']}" for w in block_weeks(c, b["id"])))
+        out.append(f"Current block: {b['focus']} ({b['start_date']} to {b['end_date']})" +
+                   "".join(f"\n- week of {w['week_start']}: {w['learning_goal']}" for w in block_weeks(c, b["id"])))
     focus = week_focus(c, goal_id, today)
     if focus:
-        parts.append(f"This week's learning goal: {focus}")
-    return "\n\n".join(parts)
+        out.append(f"This week's learning goal: {focus}")
+    return "\n\n".join(out)
 
 
 def done_blocks(c: sqlite3.Connection, goal_id: int) -> list[str]:

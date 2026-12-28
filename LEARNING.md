@@ -14,7 +14,7 @@ Work through the levels from top to bottom. Each level's decisions come from res
 | 4. **Method** | How each sub-skill is practised, and what happens outside the app | The study methods below |
 | 5. **Stages** | 3–6 stages to the deadline, each ending in a checkpoint test | Mastery learning |
 | 6. **Blocks** | 2–4 weeks each; only the current one is planned in detail | Rolling-wave planning; proximal goals |
-| 7. **Weeks** | One learning goal plus a countable process goal | Proximal goals; learning vs performance goals |
+| 7. **Weeks** | One learning goal, a brief for the tutor, and a countable process goal | Proximal goals; learning vs performance goals |
 | 8. **Days** | Sessions at a set time, each starting with review | Implementation intentions; spacing |
 
 Levels 1–6 are set when the goal is added. Levels 6–8 roll forward as you go: each week takes its learning goal from
@@ -56,6 +56,10 @@ For each sub-skill, choose from the study methods below:
   things, practice in the target format.
 - **Where it happens:** in the app's sessions, or outside it (Anki for vocabulary, shows and reading for input, labs,
   mock interviews with people). Practice outside the app is logged as minutes against the goal.
+- **Parts, only if the learner asks for them:** the weekly time split by what it's spent on, each part with a name and its
+  minutes ("Learn 3 h 45, Python 1 h, Project 1 h 45"). One is the app's sessions and tests, the others are done outside
+  it. They're done in any order, and each shows its own week, so one that's being skipped shows. Weeks and blocks are then sized to
+  the app's part, not the whole.
 - **Language and level** for explanations.
 
 ## 5. Stages and checkpoints
@@ -76,9 +80,15 @@ this one ends, using its test results.
 
 ## 7. Weeks
 
-**Contains two goals:**
+**Contains:**
 - **One learning goal** from the current block, specific and about mastering something: "Dativ after prepositions
   solid", "explain zero-trust and its trade-offs". For complex skills, learning goals work better than score targets.
+- **A brief for the tutor,** which the learner never sees, as it has answers. The app's tutor is a small local model: it
+  runs a session well but gets details wrong from memory (how a policy is evaluated, what a regulation asks for). So each week it's given:
+  - **the key facts,** each checked by web search against its official source,
+  - **one worked example,** step by step,
+  - **3–5 exercises with answers,** with everything needed to do them: a policy, a log extract, short code, sentences to
+    translate.
 - **One process goal** you can count: "5 sessions, 5 hours". This is the week's target on the Today page.
 
 ## 8. Days

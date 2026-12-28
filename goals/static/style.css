@@ -236,6 +236,15 @@ pre code { background: none; padding: 0; }
 form.say { display: flex; gap: 8px; align-items: flex-end; position: sticky; bottom: 0; background: var(--bg); padding: 8px 0; }
 form.say textarea { flex: 1; field-sizing: content; max-height: 35vh; resize: none; }
 
+/* a goal's parts: opened from Today, and in its settings */
+.part-card form.inline { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.part-card label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
+.part-card label input { color: var(--ink); font-size: 1rem; }
+.parts { min-width: 0; }
+.part { display: grid; grid-template-columns: minmax(0, 1fr) 5.2em 4.8em; align-items: center; gap: 8px; margin-bottom: 8px; }
+.part input { width: 100%; }
+.part .off { justify-self: start; margin: 0; }
+
 /* tests */
 .test .q { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; display: grid; gap: 8px; }
 .test .q legend { float: left; width: 100%; margin: 0; }

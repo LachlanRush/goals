@@ -5,7 +5,7 @@
 {% block page %}focus{{ ' chatting' if it.state == 'todo' }}{% endblock %}
 {% block body %}
 <header class="day">
-  <p class="back"><a href="/">← Today</a>
+  <p class="back"><a href="{{ home[0] }}">← {{ home[1] }}</a>
     {% if it.state == 'todo' %}<button type="button" class="btn phone" popovertarget="session">Finish</button>{% endif %}</p>
   <h1>{{ it.name }}</h1>
   {% if focus %}<p>{{ focus }}</p>{% endif %}
@@ -54,7 +54,7 @@
     <h2>{{ 'Done' if it.state == 'done' else 'Not on today any more' }}</h2>
     {% if note %}<p>{{ note.text }}</p>
     {% elif said and it.state == 'done' %}{{ job_status(job, 'Noting what the session covered…', '/items/%d' % it.id) }}{% endif %}
-    <a class="btn" href="/">Back to today</a>
+    <a class="btn" href="{{ home[0] }}">Back to {{ home[1] if home[0] != '/' else 'today' }}</a>
   </section>
 {% endif %}
 

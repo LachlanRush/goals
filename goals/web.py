@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import check, coach, core, dayplan, db, jobs, ladder, llm, sprint, tutor
+from . import check, coach, core, dayplan, db, jobs, ladder, llm, parts, sprint, tutor
 from . import days as D
 
 HERE = Path(__file__).parent
@@ -149,8 +149,11 @@ def create_app() -> FastAPI:
 
     @app.post("/items/{item_id}/done")
     def done(item_id: int, amount: str = Form(""), note: str = Form(""), to: str = Form("/")):
-        c = db.connect()
-        core.complete(c, item_id, D.today(), minutes(amount) if amount.strip() else None, note=note.strip())
+        c, d = db.connect(), D.today()
+        n = minutes(amount) if amount.strip() else None
+        if n is None and (it := core.item(c, item_id)) and parts.of(c, it["goal_id"]):
+            n = tutor.minutes_for(c, it, d)   # its part of the day, not all of it
+        core.complete(c, item_id, d, n, note=note.strip())
         jobs.kick(c)   # a learning session: its note and weak points
         return back(to)
 
@@ -160,15 +163,40 @@ def create_app() -> FastAPI:
         return back()
 
     @app.get("/run/{goal_id}")
-    def run(goal_id: int):
-        """Today's work on a goal: a sprint's day wherever it's up to, a session or a test."""
+    def run(request: Request, goal_id: int):
+        """Today's work on a goal: a sprint's day wherever it's up to, a session or a test, or the goal's parts."""
         c, d = db.connect(), D.today()
         core.day(c, d)
+        if (g := with_parts(c, goal_id)):
+            return page(request, "parts.html", g=g, focus=ladder.week_focus(c, goal_id, d), nav="today", **dayplan.parts_today(c, d, goal_id))
         steps = sprint.run(c, goal_id, d)
         if steps:
             return back(f"/items/{next((s for s in steps if not s['done']), steps[0])['id']}")
         item = dayplan.item_for(c, d, goal_id)
         return back(f"/items/{item}" if item else "/")
+
+    def with_parts(c, goal_id: int):
+        """The goal, if it has parts and is in use."""
+        g = core.goal(c, goal_id)
+        return g if g and g["active"] and parts.of(c, goal_id) else None
+
+    @app.get("/run/{goal_id}/session")
+    def run_session(goal_id: int):
+        """The app's part of a goal with parts: today's session, or the test when one's due."""
+        c, d = db.connect(), D.today()
+        core.day(c, d)
+        return back(f"/items/{dayplan.open_session(c, d, goal_id)}" if with_parts(c, goal_id) else "/")
+
+    @app.post("/parts/{part_id}")
+    def log_part(part_id: int, amount: str = Form(...)):
+        """A part done elsewhere: how long it was today, or that it wasn't after all (0)."""
+        c, d, n = db.connect(), D.today(), minutes(amount)
+        p = found(c.execute("SELECT * FROM parts WHERE id = ? AND NOT app", (part_id,)).fetchone())
+        if not 0 <= n <= 24 * 60:
+            raise HTTPException(400, "It needs a time like 45 or 1h30")
+        core.day(c, d)
+        parts.log(c, p, d, n)
+        return back(f"/run/{p['goal_id']}")
 
     @app.post("/tick")
     def tick(goal_id: int = Form(...), on: str = Form("")):
@@ -177,6 +205,11 @@ def create_app() -> FastAPI:
         dayplan.tick(c, d, goal_id, bool(on))
         jobs.kick(c)
         return back()
+
+    def home(c, goal_id: int) -> tuple[str, str]:
+        """Where a session or a test was opened from, to go back to: (address, name)."""
+        g = with_parts(c, goal_id)
+        return (f"/run/{goal_id}", g["name"]) if g else ("/", "Today")
 
     # --- a learning session with the local model -------------------------------------------------------------
 
@@ -194,9 +227,13 @@ def create_app() -> FastAPI:
         start = D.week_start(d)
         planned = tutor.minutes_for(c, it, d)
         spent = tutor.elapsed(c, item_id)
-        return page(request, "item.html", it=it, said=tutor.messages(c, item_id), focus=ladder.week_focus(c, it["goal_id"], d),
+        done, target = core.progress(c, it["goal_id"], start), core.week_amount(c, it["goal_id"], start)
+        for p in parts.week(c, core.goal(c, it["goal_id"]), start):
+            if p["app"]:
+                done, target = p["done"], p["minutes"]
+        return page(request, "item.html", it=it, home=home(c, it["goal_id"]), said=tutor.messages(c, item_id), focus=ladder.week_focus(c, it["goal_id"], d),
                     L=ladder.learning(c, it["goal_id"]), weak=core.weak_points(c, it["goal_id"]),
-                    done=core.progress(c, it["goal_id"], start), target=core.week_amount(c, it["goal_id"], start), planned=planned,
+                    done=done, target=target, planned=planned,
                     suggest=max(5, round(spent / 5) * 5) if spent else planned,
                     note=c.execute("SELECT text FROM notes WHERE item_id = ?", (item_id,)).fetchone(),
                     job=jobs.state(c, f"item:{item_id}"), nav="today")
@@ -342,7 +379,7 @@ def create_app() -> FastAPI:
         t = found(ladder.test(c, test_id))
         g = core.goal(c, t["goal_id"])
         b = ladder.current_block(c, t["goal_id"])
-        return page(request, "test.html", t=t, g=g, job=jobs.state(c, f"goal:{t['goal_id']}"),
+        return page(request, "test.html", t=t, g=g, home=(f"/goals/{g['id']}", g["name"]) if t["kind"] == "diagnostic" else home(c, g["id"]), job=jobs.state(c, f"goal:{t['goal_id']}"),
                     total=sum(max(1, int(q.get("points") or 1)) for q in t["questions"]), PASS=ladder.PASS,
                     next_note=db.kv_get(c, f"block_note:{t['goal_id']}") if b and b["id"] != t["block_id"] else None,
                     L=ladder.learning(c, t["goal_id"]), nav="today" if t["kind"] != "diagnostic" else "goals")
@@ -478,7 +515,8 @@ def create_app() -> FastAPI:
             d = D.today()
             L = ladder.ensure(c, goal_id)
             b = ladder.current_block(c, goal_id)
-            ctx = dict(L=L, chat=coach.chat(c, goal_id), job=jobs.state(c, f"goal:{goal_id}"),
+            split = parts.of(c, goal_id)
+            ctx = dict(L=L, parts=[dict(p) | {"minutes": n} for p, n in zip(split, parts.scaled(split, g["weekly_amount"]))], chat=coach.chat(c, goal_id), job=jobs.state(c, f"goal:{goal_id}"),
                        skills=ladder.skills(c, goal_id), stages=ladder.stages(c, goal_id), block=b,
                        weeks=ladder.block_weeks(c, b["id"]) if b else [], focus=ladder.week_focus(c, goal_id, d),
                        tests=ladder.tests(c, goal_id), this_week=D.week_start(d).isoformat(),
@@ -496,12 +534,30 @@ def create_app() -> FastAPI:
         return page(request, "goal.html", g=g, weak=core.weak_points(c, goal_id),
                     resolved=core.weak_points(c, goal_id, resolved=True), nav="goals", **ctx)
 
+    def edit_parts(c, g, amount: int, typed: list[tuple[str, str, str]]) -> int:
+        """The parts from the goal's settings, the app's first. Gives the goal's week: what they add up to if they were changed,
+        unless another amount was typed too; they're scaled to that."""
+        rows = [{"id": int(i) if i.isdigit() else None, "name": " ".join(name.split()), "minutes": minutes(n)} for i, name, n in typed]
+        have = parts.of(c, g["id"])
+        shown = list(zip([p["id"] for p in have], parts.scaled(have, g["weekly_amount"])))
+        if [(r["id"], r["minutes"]) for r in rows] == shown:   # only the names, if anything: the minutes stay as first typed
+            rows = [r | {"minutes": p["minutes"]} for r, p in zip(rows, have)]   # (a week of 0 shows them all as 0)
+        elif len(rows) > 1 and amount == g["weekly_amount"]:
+            amount = sum(r["minutes"] for r in rows)
+        if len(rows) > 1 and not all(r["name"] and r["minutes"] > 0 for r in rows):
+            raise HTTPException(400, "Each part needs a name, and a time like 45 or 1h30")
+        parts.save(c, g["id"], rows)
+        return amount
+
     @app.post("/goals/{goal_id}")
     def edit_goal(goal_id: int, name: str = Form(...), kind: str = Form(...), unit: str = Form(...),
                   weekly_amount: str = Form(...), days: list[str] = Form([]), session_minutes: str = Form(""),
-                  active: str = Form("")):
+                  active: str = Form(""), part_id: list[str] = Form([]), part_name: list[str] = Form([]),
+                  part_minutes: list[str] = Form([]), has_parts: str = Form("")):
         c = db.connect()
         old, new = found(core.goal(c, goal_id)), goal_fields(name, kind, unit, weekly_amount, days, session_minutes)
+        if has_parts and new["kind"] == "learning":
+            new["weekly_amount"] = edit_parts(c, old, new["weekly_amount"], list(zip(part_id, part_name, part_minutes)))
         core.update_goal(c, goal_id, **new, active=bool(active))
         if (old["weekly_amount"], old["unit"]) != (new["weekly_amount"], new["unit"]):
             core.set_amount(c, goal_id, new["weekly_amount"], D.today())

@@ -6,7 +6,7 @@
 {% block page %}{{ 'focus' if t.state in ('due', 'error') }}{% endblock %}
 {% block body %}
 <header class="day">
-  <p class="back"><a href="{{ '/goals/%d' % g.id if t.kind == 'diagnostic' else '/' }}">← {{ g.name if t.kind == 'diagnostic' else 'Today' }}</a></p>
+  <p class="back"><a href="{{ home[0] }}">← {{ home[1] }}</a></p>
   <h1>{{ g.name }}: {{ name|lower if t.kind != 'diagnostic' else 'diagnostic' }}</h1>
   <p class="muted small">{{ t.questions|length }} questions · about {{ t.minutes }} min{% if t.kind in ('block', 'stage') %} · pass at {{ (PASS * 100)|int }}%{% endif %}</p>
 </header>

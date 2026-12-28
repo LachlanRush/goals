@@ -85,8 +85,8 @@ Setting one up (on the goal's page):
 2. **Diagnostic test.** Claude writes it; it's taken in the app, closed-book; Claude marks it. That's the starting
    point.
 3. **Plan.** Claude writes the rest of the ladder: the skill map, the method, 3-6 stages with checkpoint tests and
-   dates, and the first block (2-4 weeks, one learning goal a week, ending in a test it writes with model answers
-   and a marking guide). The plan sets the goal's weekly minutes and days.
+   dates, and the first block (2-4 weeks, one learning goal and a brief a week, ending in a test it writes with model answers
+   and a marking guide). The plan sets the goal's weekly minutes and days, and its parts if you asked for them.
 4. **Approve.** Read it on the page; ask for changes in the same chat, or approve it. The goal goes on the list.
 
 Then, with no more setup:
@@ -95,6 +95,11 @@ Then, with no more setup:
   run by the session rules in `tutor.py` (from LEARNING.md): review first, attempt before explanation, one
   question at a time, hint then answer, mix confusables, a recap at the end. Finishing logs the minutes; the
   local model then notes what the session covered and updates the weak points.
+- **The week's brief** is what the local model works from, as it would guess at details like policy rules or a regulation:
+  the key facts, checked by web search, a worked example, and 3-5 exercises with answers. Claude writes it with the block
+  (`coach.WEEK`, kept in `block_weeks`). `tutor.session_prompt` gives the model this week's, to trust over its own memory, and
+  never to show an exercise's answer before it's been tried. **It's never shown on a page**: it has the answers. A week
+  without one runs from its learning goal alone.
 - **Weak points** come from sessions and tests. Each closes after it's right in 3 separate sessions in a row; a
   miss starts it over. Sessions open with the ones least recently got right.
 - **Tests** are on known dates (the goal's last day in the block's final week) and replace that day's session.
@@ -105,6 +110,24 @@ Then, with no more setup:
   then a retest. Claude may move stage dates. Its note shows on the test's result and the goal page.
 
 There is no weekly review by Claude: the blocks and tests do that job.
+
+### Parts
+
+A learning goal's week can be split into parts (`parts.py`), each with a name and weekly minutes: "Learn 3 h 45, Python 1 h,
+Project 1 h 45". One is the app's own sessions and tests, the others are done elsewhere. Claude's plan sets them when asked
+to, and they're edited in the goal's settings. A goal without parts works as if there were no such thing.
+
+- It's one token on Today and Week, as long as a day's share of the week, or what's left of it. Opening it (`/run/{goal}`) shows the parts, to
+  do in any order, with each one's own week so far. The one with the smallest share of its time done comes first.
+- The app's part opens the session, or the test when one's due. The others have Done, with the minutes, which can be changed
+  or undone that day.
+- Its day is done when a day's share is logged, whichever parts it went to. Ticking it logs what's left of the share to the part
+  furthest behind, and unticking takes only that back. Dragging it to a day gone by does the same for that day.
+- On a test's day the token has the test's name until it's done. A test that's not taken is there again the next day.
+- The parts are scaled to the goal's week: lower that for a light week and put it back, and they're as they were. Changing a
+  part's minutes changes the week to what they add up to.
+- They aren't items: `items.task` means a sprint's task all through the code. What's logged says its part (`entries.part_id`; none
+  is the app's), and what a tick logged has the source `tick`.
 
 ### Sprints
 
@@ -140,7 +163,7 @@ it makes in that language, found by testing it. Pictures of book pages are in `p
 
 All in `db.py`, with what each column is for. Progress comes from `entries` only (automatic tracking later just
 adds rows with another `source`). Goals, each week's amounts (`week_goals`), the days they're on (`week_days`), the day plan (`slots`) and the day's list
-(`items`) are the checklist; `learning`, `skills`, `stages`, `blocks`, `block_weeks` and `tests` are a learning goal's ladder;
+(`items`) are the checklist; `learning`, `skills`, `stages`, `blocks`, `block_weeks` and `tests` are a learning goal's ladder, and `parts` what its week is split into;
 `sprints` and `sprint_texts` are a sprint's plan and texts, and an item's `task` and `work` its daily task;
 `chats` is the setup with Claude, `session_messages` and `notes` the sessions, `weak_points` what keeps going
 wrong.
@@ -160,8 +183,8 @@ Work that takes a while (Claude, marking, noting a session) runs in a background
   After a while unused, its weights have to come back from disk (a minute or two for the first reply), so opening
   Today with a session on it reads that session's opening in ahead of time.
 - **Claude (setup and planning)**: Claude Code (`claude -p`) on your own subscription, not the API, so there is no
-  per-call bill. It sets up learning goals (with web search), marks the diagnostic and stage tests, and plans each
-  next block. It runs with no tools besides web search, no MCP servers and no settings.
+  per-call bill. It sets up learning goals, marks the diagnostic and stage tests, and plans each next block, with web
+  search for setting up and planning. It runs with no tools besides web search, no MCP servers and no settings.
 
 ## Running it
 

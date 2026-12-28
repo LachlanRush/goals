@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS entries (   -- everything logged; all progress is cou
   goal_id INTEGER NOT NULL REFERENCES goals(id),
   date TEXT NOT NULL,
   amount INTEGER NOT NULL,
-  source TEXT NOT NULL DEFAULT 'manual',   -- manual | session | later: activitywatch
+  source TEXT NOT NULL DEFAULT 'manual',   -- manual | session | test | tick (a goal's parts: parts.py) | later: activitywatch
   item_id INTEGER REFERENCES items(id),
   note TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -136,6 +136,13 @@ CREATE TABLE IF NOT EXISTS block_weeks (   -- each week's learning goal
   week_start TEXT NOT NULL,
   learning_goal TEXT NOT NULL,
   PRIMARY KEY (block_id, week_start)
+);
+CREATE TABLE IF NOT EXISTS parts (     -- what a learning goal's week is split into; most goals have none (parts.py)
+  id INTEGER PRIMARY KEY AUTOINCREMENT,   -- never used again: entries keep a removed part's
+  goal_id INTEGER NOT NULL REFERENCES goals(id),
+  name TEXT NOT NULL,
+  minutes INTEGER NOT NULL,            -- a week, as typed; scaled when the goal's week isn't what they add up to
+  app INTEGER NOT NULL DEFAULT 0       -- 1: the app's sessions and tests, one of each goal's; 0: done elsewhere
 );
 CREATE TABLE IF NOT EXISTS tests (     -- the diagnostic and the checkpoint tests
   id INTEGER PRIMARY KEY,
@@ -204,6 +211,8 @@ COLUMNS = [
     ("items", "topic", "TEXT NOT NULL DEFAULT ''"),   # the sprint group it practises
     ("items", "work", "TEXT NOT NULL DEFAULT ''"),    # JSON: how far the task has got (sprint.py)
     ("weak_points", "streak", "INTEGER NOT NULL DEFAULT 0"),   # separate sessions got right in a row; 3 closes it
+    ("entries", "part_id", "INTEGER"),         # the part it was for; NULL for the app's part, or a goal without parts
+    ("block_weeks", "brief", "TEXT NOT NULL DEFAULT ''"),   # markdown from Claude, for the tutor only: it has answers, so no page shows it
     ("weak_points", "streak_item", "INTEGER"), # the session that last counted, so one session counts once
 ]
 
