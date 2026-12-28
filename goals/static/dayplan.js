@@ -58,8 +58,9 @@ document.addEventListener("DOMContentLoaded", () => {
     find(k)?.scrollIntoView({ block: "nearest" });
   }
 
-  // A click opens what's done in the app, as Start does.
+  // A click opens what's done in the app, as Start does, and what was added with the + to change it.
   function tap(el) {
+    if (el.dataset.once) return editOnce(el);
     const link = el.querySelector(".begin");
     if (link) location.href = link.href;
   }

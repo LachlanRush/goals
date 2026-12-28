@@ -1,17 +1,12 @@
 {% extends "base.html" %}
-{% from "_macros.html" import sheet_head, what_and_long %}
+{% from "_macros.html" import add_sheet %}
 {% block head %}<script src="/static/drag.js?v={{ V }}" defer></script>
+<script src="/static/once.js?v={{ V }}" defer></script>
 <script src="/static/dayplan.js?v={{ V }}" defer></script>{% endblock %}
 {% block body %}
 {% if goals or plan.tray or plan.blocks %}
 {% include "_dayplan.html" %}
-<div class="sheet" id="add" popover>
-  {{ sheet_head('add', 'Plan something else') }}
-  <form method="post" action="/add" class="stack">
-    {{ what_and_long('Goal') }}
-    <button class="btn primary">Add</button>
-  </form>
-</div>
+{{ add_sheet('Plan something else', 'Goal', '/') }}
 {% else %}
   <h1>{{ DAY_NAMES[today.weekday()] }} <span class="muted">{{ today.day }} {{ today.strftime('%b') }}</span></h1>
   <p class="muted">No goals yet. <a href="/goals">Add your first goal →</a></p>

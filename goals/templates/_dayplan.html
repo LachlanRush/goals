@@ -1,5 +1,6 @@
 {# Today is the day plan: a token for each thing to do, and the hours to drag them onto. A tick is all a token needs.
    dayplan.js drags, and swaps this in after each change. #}
+{% from "_macros.html" import once %}
 {% macro box(t) %}
   {% if t.kind != 'test' %}
     <form method="post" action="/tick" class="do"><input type="hidden" name="goal_id" value="{{ t.goal_id }}">
@@ -12,7 +13,7 @@
 <section id="plan" class="dayplan" data-day="{{ plan.date.isoformat() }}" data-open="{{ OPEN }}" data-close="{{ CLOSE }}">
   <div class="tray">
     {% for t in plan.tray %}
-      <div class="chip{{ ' done' if t.done }}" data-goal="{{ t.goal_id }}" data-task="{{ t.task }}" data-room="{{ t.room }}">
+      <div class="chip{{ ' done' if t.done }}" data-goal="{{ t.goal_id }}" data-task="{{ t.task }}" data-room="{{ t.room }}"{{ once(t) }}>
         {{ box(t) }}
         <div class="grab">
           <span class="name">{{ t.title }}</span>
@@ -30,7 +31,7 @@
       {% for m in range(OPEN, CLOSE + 1, 60) %}<span class="hour" style="--at: {{ m - OPEN }}">{{ m|clock }}</span>{% endfor %}
       {% for b in plan.blocks %}
         <div class="block{{ ' done' if b.done }}" style="--at: {{ b.start - OPEN }}; --room: {{ b.room }}"
-             data-goal="{{ b.goal_id }}" data-task="{{ b.task }}" data-room="{{ b.room }}" data-start="{{ b.start }}">
+             data-goal="{{ b.goal_id }}" data-task="{{ b.task }}" data-room="{{ b.room }}" data-start="{{ b.start }}"{{ once(b) }}>
           {{ box(b) }}
           <div class="grab">
             <span class="name">{{ b.title }}</span>

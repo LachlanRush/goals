@@ -28,6 +28,14 @@ document.addEventListener("DOMContentLoaded", () => {
       const was = el.closest("[data-day]").dataset.day;
       if (to && to.dataset.day !== was) move(el.dataset.goal, was, to.dataset.day);
     },
-    busy: () => busy,
+    tap, busy: () => busy,
   });
+
+  // What was added with the + opens to change it.
+  function tap(el) { if (el.dataset.once) editOnce(el, el.closest("[data-day]").dataset.day); }
+  document.addEventListener("click", e => {
+    const el = e.target.closest?.("#week .chip");
+    if (el && !e.target.closest(".do")) tap(el);
+  });
+  window.GoalsApp?.sync();   // after a change in the sheet, which loads the page again
 });

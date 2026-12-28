@@ -85,11 +85,31 @@
   <div class="sheet-head"><h2>{{ name }}</h2><button type="button" class="btn icon" popovertarget="{{ id }}" popovertargetaction="hide" aria-label="Close">×</button></div>
 {%- endmacro %}
 
-{# What a + asks for: a name and how many minutes, the name under this label. #}
-{% macro what_and_long(name) -%}
-  <label>{{ name }} <input name="name" required pattern=".*\S.*" autocomplete="off" autofocus></label>
-  <label>Time (minutes)
-    <input name="time" required autocomplete="off" autocapitalize="off" title="Like 45, 1h30 or 1:30"
-           pattern="\s*(\d+:\d\d|\d+(\.\d+)?\s*[hH](rs?|ours?)?\s*(\d+\s*(m|mins?|minutes?)?)?|\d+\s*(m|mins?|minutes?)?)\s*">
-  </label>
+{# The + sheet: something to do once, by name and how long it takes. Tapping one that was added opens it again, filled in, to
+   change or delete (once.js). The caller adds more fields. #}
+{% macro add_sheet(title, name, to) -%}
+<div class="sheet" id="add" popover>
+  {{ sheet_head('add', title) }}
+  <form method="post" action="/add" class="stack">
+    <input type="hidden" name="to" value="{{ to }}">
+    <label>{{ name }} <input name="name" required pattern=".*\S.*" autocomplete="off" autofocus></label>
+    <div class="long">
+      <label>Time
+        <input name="time" required autocomplete="off" inputmode="decimal" title="A number, like 45 or 1.5"
+               pattern="\s*(\d+:\d\d|\d+([.,]\d+)?\s*[hH](rs?|ours?)?\s*(\d+\s*(m|mins?|minutes?)?)?|\d+([.,]\d+)?\s*(m|mins?|minutes?)?)\s*">
+      </label>
+      <fieldset class="choice" aria-label="Time in">
+        <div>
+          <label><input type="radio" name="unit" value="minutes" checked><span>Minutes</span></label>
+          <label><input type="radio" name="unit" value="hours"><span>Hours</span></label>
+        </div>
+      </fieldset>
+    </div>
+    {{ caller() if caller }}
+    <div class="actions"><button class="btn primary">Add</button><button class="btn delete" formnovalidate hidden>Delete</button></div>
+  </form>
+</div>
 {%- endmacro %}
+
+{# On a token that was added with the +, what the sheet needs to open it again. #}
+{% macro once(t) %}{% if t.kind == 'once' %} data-once="{{ t.minutes }}"{% endif %}{% endmacro %}

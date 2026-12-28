@@ -191,10 +191,10 @@ def test_page(client, c, now):   # noqa: F811
 def test_ticking(client, c, now):   # noqa: F811
     gid = goal(c)
     page = client.post("/tick", data={"goal_id": gid, "on": "1"}).text   # without a time, or an item yet
-    assert "checked" in page and core.progress(c, gid, MON) == 1
+    assert "chip done" in page and core.progress(c, gid, MON) == 1
     client.post("/tick", data={"goal_id": gid, "on": "1"})
     assert core.progress(c, gid, MON) == 1
-    assert "checked" not in client.post("/tick", data={"goal_id": gid}).text and core.progress(c, gid, MON) == 0
+    assert "chip done" not in client.post("/tick", data={"goal_id": gid}).text and core.progress(c, gid, MON) == 0
     assert client.post("/slots", data={"day": f"{TUE + timedelta(days=1)}", "goal_id": gid, "do": "place"}).status_code == 400
 
 
@@ -257,7 +257,7 @@ def test_one_off_on_a_later_day(client, c, now):   # noqa: F811
     slot(client, now["d"], gid)
     client.post("/week", data={"goal_id": gid, "was": str(now["d"]), "to": ""})
     assert "Remove Bank" in client.get("/week").text
-    client.post("/week/remove", data={"goal_id": gid})
+    client.post(f"/once/{gid}/delete")
     assert week() == ([], []) and not core.goal(c, gid)
 
 
@@ -271,5 +271,33 @@ def test_one_off_with_a_goals_name(client, c):   # noqa: F811
     assert days() == [(15, gid), (16, gid + 1)]
     add(MON)                                                           # but today it's done sooner instead
     assert days() == [(14, gid), (16, gid + 1)]
-    client.post("/week/remove", data={"goal_id": gid})
+    assert client.post(f"/once/{gid}/delete").status_code == client.post(f"/once/{gid}", data={"name": "x", "time": "5"}).status_code == 404
     assert core.goal(c, gid)                                           # only one-offs
+
+
+def test_changing_a_one_off(client, c, now):   # noqa: F811
+    wed = MON + timedelta(days=2)
+    edit = lambda name="Bike", time="45", **more: client.post("/once/1", data={"name": name, "time": time} | more)
+    days = lambda: [(d["date"], t["title"], t["minutes"]) for d in dayplan.week(c, now["d"])["days"] for t in d["things"]]
+    client.post("/add", data={"name": "Bike", "time": "1,5", "unit": "hours"})
+    assert days() == [(MON, "Bike", 90)]
+    slot(client, MON, 1, "place", start=600)
+    page = edit(" Fix  bike ", "2", unit="hours")                      # from Today: it keeps its day and time
+    assert 'data-once="120"' in page.text and page.url.path == "/"
+    assert at(c) == [("Fix bike", 600, 720)] and days() == [(MON, "Fix bike", 120)]
+    assert edit(day=str(wed), to="/week").url.path == "/week"
+    assert days() == [(wed, "Bike", 45)] and at(c) == []
+    assert edit(day=str(MON - timedelta(days=1)), name="No").status_code == edit(time="25", unit="hours").status_code == 400
+    assert edit(time="1h30", unit="hours").status_code == 200 and days() == [(wed, "Bike", 90)]
+    client.post("/week", data={"goal_id": 1, "was": str(wed), "to": ""})
+    edit(day=str(MON))                                                 # it had no day
+    assert days() == [(MON, "Bike", 45)]
+
+    client.post("/tick", data={"goal_id": 1, "on": "1"})               # done: it stays so, and where it was
+    edit("Bikes", "20", day=str(wed))
+    assert days() == [(MON, "Bikes", 20)] and core.progress(c, 1, MON) == 20
+    now["d"] = wed
+    edit("Bike", "30")
+    assert days() == [(MON, "Bike", 30)] and 'data-once="30"' in client.get("/week").text
+    assert client.post("/once/1/delete", data={"to": "/week"}).url.path == "/week"
+    assert days() == [] and not core.goal(c, 1) and edit().status_code == 404

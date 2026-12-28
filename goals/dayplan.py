@@ -252,7 +252,7 @@ def _logged(c: sqlite3.Connection, d: date) -> list[dict]:
     for r in c.execute("SELECT g.*, SUM(e.amount) AS done FROM entries e JOIN goals g ON g.id = e.goal_id WHERE e.date = ? "
                        "GROUP BY g.id ORDER BY g.position", (d.isoformat(),)):
         minutes = (r["session_minutes"] or UNKNOWN) * r["done"] if r["unit"] == "times" else r["done"]
-        out.append({"goal_id": r["id"], "title": r["name"], "minutes": minutes, "done": True,
+        out.append({"goal_id": r["id"], "title": r["name"], "minutes": minutes, "done": True, "kind": r["kind"],
                     "fixed": r["kind"] == "sprint" or not _by_hand_on(c, r["id"], d)})
     return out
 
@@ -278,11 +278,15 @@ def week(c: sqlite3.Connection, today: date) -> dict:
     return {"days": days, "loose": loose}
 
 
+def _check_day(d: date, today: date) -> None:
+    if d < today or D.week_start(d) != D.week_start(today):
+        raise NoRoom("Pick a day from today to Sunday.")
+
+
 def add(c: sqlite3.Connection, name: str, minutes: int, d: date, today: date) -> None:
     """To do once, on a day from today to the end of the week. It stays until it's done or removed. A tracked goal's own name
     puts that goal on the day, if it isn't there and has a time left without one. Today can also have one from a later day."""
-    if d < today or D.week_start(d) != D.week_start(today):
-        raise NoRoom("Pick a day from today to Sunday.")
+    _check_day(d, today)
     if g := _tracked(c, name):
         to_go, on = spread(c, g, D.week_start(today), today)
         if d.isoformat() not in on and to_go > (0 if d == today else len(on)):
@@ -291,6 +295,16 @@ def add(c: sqlite3.Connection, name: str, minutes: int, d: date, today: date) ->
         if d.isoformat() in on:
             return
     move(c, _add_once(c, name, minutes), None, d, today)
+
+
+def edit(c: sqlite3.Connection, goal_id: int, name: str, minutes: int, d: date | None, today: date) -> None:
+    """A one-off's name and length, and the day it's on if one is given and it isn't done yet."""
+    if d:
+        _check_day(d, today)
+    core.update_once(c, goal_id, name, minutes)
+    if d and not c.execute("SELECT 1 FROM entries WHERE goal_id = ?", (goal_id,)).fetchone():
+        on = spread(c, core.goal(c, goal_id), D.week_start(today), today)[1]
+        move(c, goal_id, date.fromisoformat(on[0]) if on else None, d, today)
 
 
 def fill(c: sqlite3.Connection, today: date) -> None:

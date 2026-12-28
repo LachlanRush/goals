@@ -153,6 +153,12 @@ label.check input { flex: none; margin: 0; }
 .choice input:focus-visible + span { outline: 2px solid var(--accent); }
 input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 18px; height: 18px; padding: 0; }
 .unit { color: var(--muted); }
+/* how long: a number, and what it's in */
+.long { display: flex; align-items: end; gap: 8px; }
+.long > label { flex: 1; min-width: 0; }
+.long .choice span { padding-block: 7px; }
+.btn[hidden] { display: none; }
+.btn.delete { margin-left: auto; color: var(--warn); }
 
 .days { display: flex; gap: 6px; flex-wrap: wrap; }
 .days label { display: block; }
@@ -372,6 +378,7 @@ form.grow input[name="name"] { flex: 1; }
 #week form.do { display: flex; margin: 0; }
 .off { margin: -5px -10px -5px -8px; padding: 5px 12px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 1.15rem; line-height: 1.3; cursor: pointer; }
 .chip.set { cursor: default; background: none; }
+.done[data-once], .chip.set[data-once] { cursor: pointer; }
 .dayplan.busy { opacity: .7; }
 /* A phone: one column, one thing at a time. Tabs at the bottom, sheets for what's only sometimes needed, and room for a
    thumb on everything that's pressed. */

@@ -170,6 +170,14 @@ def undo(c: sqlite3.Connection, item_id: int, today: date) -> None:
         _undrop(c, it["goal_id"], today)
 
 
+def update_once(c: sqlite3.Connection, goal_id: int, name: str, minutes: int) -> None:
+    """A one-off's name and length, also where it's been put on a day or done."""
+    name = " ".join(name.split())
+    c.execute("UPDATE goals SET name = ?, weekly_amount = ?, session_minutes = ? WHERE id = ?", (name, minutes, minutes, goal_id))
+    c.execute("UPDATE items SET title = ? WHERE goal_id = ?", (name, goal_id))
+    c.execute("UPDATE entries SET amount = ? WHERE goal_id = ?", (minutes, goal_id))
+
+
 def remove_once(c: sqlite3.Connection, goal_id: int) -> None:
     """A one-off, gone altogether."""
     if (g := goal(c, goal_id)) and g["kind"] == "once":

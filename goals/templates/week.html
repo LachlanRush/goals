@@ -1,13 +1,14 @@
 {# This week: goals to drag onto the days they're expected on, or were done on. week.js drags, and swaps #week in after each change. #}
 {% extends "base.html" %}
-{% from "_macros.html" import sheet_head, what_and_long %}
+{% from "_macros.html" import add_sheet, once %}
 {% block title %}Week · Goals{% endblock %}
 {% block head %}<script src="/static/drag.js?v={{ V }}" defer></script>
+<script src="/static/once.js?v={{ V }}" defer></script>
 <script src="/static/week.js?v={{ V }}" defer></script>{% endblock %}
-{% macro token(t, fixed=False) %}<div class="chip{{ ' set' if fixed }}{{ ' done' if t.done }}" data-goal="{{ t.goal_id }}"><span class="grab"><span class="name">{{ t.title }}</span> <span class="when">{{ mins_short(t.minutes) }}</span></span>{{ caller() if caller }}</div>{% endmacro %}
+{% macro token(t, fixed=False) %}<div class="chip{{ ' set' if fixed }}{{ ' done' if t.done }}" data-goal="{{ t.goal_id }}"{{ once(t) }}><span class="grab"><span class="name">{{ t.title }}</span> <span class="when">{{ mins_short(t.minutes) }}</span></span>{{ caller() if caller }}</div>{% endmacro %}
 {% block body %}
 <div id="week">
-  <div class="tray" data-day="">{% for t in week.loose %}<div class="many">{% if t.kind == 'once' %}{% call token(t) %}<form method="post" action="/week/remove" class="do"><input type="hidden" name="goal_id" value="{{ t.goal_id }}"><button class="off" aria-label="Remove {{ t.title }}">×</button></form>{% endcall %}{% else %}{{ token(t) }}{% endif %}{% if t.times > 1 %}<span class="muted small">×{{ t.times }}</span>{% endif %}</div>{% endfor %}
+  <div class="tray" data-day="">{% for t in week.loose %}<div class="many">{% if t.kind == 'once' %}{% call token(t) %}<form method="post" action="/once/{{ t.goal_id }}/delete" class="do"><input type="hidden" name="to" value="/week"><button class="off" aria-label="Remove {{ t.title }}">×</button></form>{% endcall %}{% else %}{{ token(t) }}{% endif %}{% if t.times > 1 %}<span class="muted small">×{{ t.times }}</span>{% endif %}</div>{% endfor %}
     <button type="button" class="plus" popovertarget="add" aria-label="Add a task">+</button></div>
   <div class="week-days">
     {% for d in week.days %}
@@ -19,18 +20,13 @@
     {% endfor %}
   </div>
 </div>
-<div class="sheet" id="add" popover>
-  {{ sheet_head('add', 'Add a task') }}
-  <form method="post" action="/add" class="stack">
-    {{ what_and_long('Task') }}
-    <fieldset>
-      <legend>Day</legend>
-      <div class="days">
-        {% for d in week.days %}<label><input type="radio" name="day" value="{{ d.date.isoformat() }}" aria-label="{{ DAY_NAMES[loop.index0] }}" {{ 'disabled' if d.date < today }} {{ 'checked' if loop.index0 == later }}><span>{{ DAY_NAMES[loop.index0][:2] }}</span></label>
-        {% endfor %}
-      </div>
-    </fieldset>
-    <button class="btn primary">Add</button>
-  </form>
-</div>
+{% call add_sheet('Add a task', 'Task', '/week') %}
+  <fieldset class="day">
+    <legend>Day</legend>
+    <div class="days">
+      {% for d in week.days %}<label><input type="radio" name="day" value="{{ d.date.isoformat() }}" aria-label="{{ DAY_NAMES[loop.index0] }}" {{ 'disabled' if d.date < today }} {{ 'checked' if loop.index0 == later }}><span>{{ DAY_NAMES[loop.index0][:2] }}</span></label>
+      {% endfor %}
+    </div>
+  </fieldset>
+{% endcall %}
 {% endblock %}

@@ -59,9 +59,10 @@ def minutes(text: str) -> int:
         raise HTTPException(400, f"Couldn't read {text!r} as minutes")
 
 
-def typed(name: str, time: str) -> int:
-    """What's typed into a +, checked: how many minutes."""
-    n = minutes(time)
+def typed(name: str, time: str, unit: str) -> int:
+    """What's typed into a +, checked: how many minutes. A number by itself is in the unit picked; 1h30 says its own."""
+    time = time.strip().replace(",", ".")
+    n = minutes(time + "h" if unit == "hours" and re.fullmatch(r"[\d.]+", time) else time)
     if not name.strip() or not 0 < n <= 24 * 60:
         raise HTTPException(400, "It needs a name, and a time like 45 or 1h30")
     return n
@@ -390,20 +391,39 @@ def create_app() -> FastAPI:
         return week(request)
 
     @app.post("/add")
-    def add(name: str = Form(...), time: str = Form(...), day: str = Form("")):
+    def add(name: str = Form(...), time: str = Form(...), unit: str = Form("minutes"), day: str = Form(""), to: str = Form("/")):
         """Something to do once: today, from Today's +, or on the day picked on the Week page."""
-        c, d, n = db.connect(), D.today(), typed(name, time)
+        c, d, n = db.connect(), D.today(), typed(name, time, unit)
         core.day(c, d)
         try:
             dayplan.add(c, name, n, iso(day) if day else d, d)
         except dayplan.NoRoom as e:
             raise HTTPException(400, str(e))
-        return back("/week" if day else "/")
+        return back(to)
 
-    @app.post("/week/remove")
-    def week_remove(goal_id: int = Form(...)):
-        core.remove_once(db.connect(), goal_id)
-        return back("/week")
+    def one_off(c, goal_id: int) -> None:
+        if found(core.goal(c, goal_id))["kind"] != "once":
+            raise HTTPException(404)
+
+    @app.post("/once/{goal_id}")
+    def edit_once(goal_id: int, name: str = Form(...), time: str = Form(...), unit: str = Form("minutes"), day: str = Form(""),
+                  to: str = Form("/")):
+        """Something added with a +, changed. The day only comes from the Week page."""
+        c, d, n = db.connect(), D.today(), typed(name, time, unit)
+        one_off(c, goal_id)
+        core.day(c, d)
+        try:
+            dayplan.edit(c, goal_id, name, n, iso(day) if day else None, d)
+        except dayplan.NoRoom as e:
+            raise HTTPException(400, str(e))
+        return back(to)
+
+    @app.post("/once/{goal_id}/delete")
+    def delete_once(goal_id: int, to: str = Form("/")):
+        c = db.connect()
+        one_off(c, goal_id)
+        core.remove_once(c, goal_id)
+        return back(to)
 
     @app.post("/entries/{entry_id}/delete")
     def delete_entry(entry_id: int, to: str = Form("/")):

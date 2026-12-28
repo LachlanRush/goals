@@ -67,7 +67,7 @@ function dragging(selector, on) {
     dragged = true;   // the click that follows isn't a tap
     setTimeout(() => { dragged = false; }, 50);
     if (was.moved) on.drop(was);
-    else on.tap?.(was.el);   // held without moving (or a slow phone): still a tap
+    else setTimeout(() => on.tap?.(was.el));   // held without moving (or a slow phone): still a tap. Later, as this pointerup closes sheets
   });
   document.addEventListener("click", e => {
     if (dragged) { dragged = false; e.preventDefault(); e.stopPropagation(); }

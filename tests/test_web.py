@@ -108,7 +108,7 @@ def test_targets_and_week(client):
     assert 'class="block"' in slot(client, MON, 1).text
     c = db.connect()
     item = c.execute("SELECT id FROM items WHERE goal_id = 1 AND date = ?", (MON.isoformat(),)).fetchone()[0]
-    assert "checked" in client.post(f"/items/{item}/done", data={}).text
+    assert "block done" in client.post(f"/items/{item}/done", data={}).text
     assert "<h2>1 of 3</h2>" in client.get("/goals/1").text
 
 

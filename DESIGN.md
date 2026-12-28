@@ -53,7 +53,8 @@ week, spread out if there are more of them than times. A sprint's days and tests
 - Today then shows a goal on the days it has, and any with a time left that has no day, so the page can be ignored.
 - The + adds something to do once: a name, how long it takes, and a day from today to Sunday. It's a token on that day, and on
   Today then, and isn't tracked. Not done, it has no day again and stays, into the next week too, until it's done or removed:
-  dragged off its day, it has a ×. A tracked goal's own name puts that goal on the day instead, if it has a time left
+  dragged off its day, it has a ×. Tapped on either page, done or not, it opens the +'s form again to change or delete it. The
+  time is in minutes or hours, whichever is picked beside it. A tracked goal's own name puts that goal on the day instead, if it has a time left
   without one; today can also have one from a later day.
 - Days gone by show what was done. A token dragged there is logged as done that day, for what was forgotten; dragged off,
   the log goes. What was planned there and not done has no day again.
