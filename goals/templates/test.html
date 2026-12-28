@@ -70,7 +70,7 @@
         <li class="{{ 'full' if (m.score or 0) >= pts else 'half' if (m.score or 0) > 0 else 'none' }}">
           <p class="small muted">Question {{ loop.index }} · <span class="score">{{ (m.score or 0)|round(1)|string|replace('.0', '') }}/{{ pts }}</span></p>
           <div class="md prompt">{{ q.prompt }}</div>
-          <p class="yours">{{ t.answers.get(loop.index0|string) or '(blank)' }}</p>
+          <div class="yours typed">{{ t.answers.get(loop.index0|string) or '(blank)' }}</div>
           {% if m.feedback %}<div class="md small">{{ m.feedback }}</div>{% endif %}
           <details><summary class="small muted">Model answer</summary><div class="md small">{{ q.answer }}</div></details>
         </li>

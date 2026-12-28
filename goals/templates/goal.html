@@ -177,7 +177,7 @@
         <summary class="label">{{ 'Changes' if st == 'review' else 'Setting up' }} with Claude</summary>
         <div class="chat">
           {% for m in chat %}
-            <div class="msg {{ 'me' if m.role == 'user' else 'them' }}"><div class="{{ 'md' if m.role != 'user' }}">{{ m.text }}</div></div>
+            <div class="msg {{ 'me' if m.role == 'user' else 'them' }}"><div class="{{ 'md' if m.role != 'user' else 'typed' }}">{{ m.text }}</div></div>
           {% endfor %}
           {% if job.busy and chat and chat[-1].role == 'user' %}<div class="msg them"><p class="working">Claude is thinking…</p></div>{% endif %}
         </div>

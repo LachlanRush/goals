@@ -17,7 +17,7 @@
     {% if d.error %}<p class="small warned">{{ d.error }}</p>{% endif %}
     {% if d.reply and d.ticket_state in ('done', 'waiting', 'discussing') %}<p class="label">{{ 'The question' if d.ticket_state == 'waiting' else 'The build says' }}</p><div class="md reply">{{ d.reply }}</div>{% endif %}
     <p class="small">{{ opens(d, 'Answer on idle-code' if d.ticket_state == 'waiting' else 'Open on idle-code') }}</p>
-    {% for f, name in FIELDS.items() if f != 'title' and d[f] %}<p class="label">{{ name }}</p><p class="kept">{{ d[f] }}</p>{% endfor %}
+    {% for f, name in FIELDS.items() if f != 'title' and d[f] %}<p class="label">{{ name }}</p><div class="kept typed">{{ d[f] }}</div>{% endfor %}
   </details>
 {% endmacro %}
 
@@ -35,7 +35,7 @@
 <section id="live" data-busy="{{ 1 if busy else 0 }}" data-waits="{{ waits|length }}">
   <div class="chat" id="chat">
     {% for m in said %}
-      <div class="msg {{ 'me' if m.role == 'user' else 'them' }}"><div class="{{ 'md' if m.role != 'user' }}">{{ m.text }}</div></div>
+      <div class="msg {{ 'me' if m.role == 'user' else 'them' }}"><div class="{{ 'md' if m.role != 'user' else 'typed' }}">{{ m.text }}</div></div>
     {% else %}
       <p class="muted">Settle how to build this with Claude. Say which decision you're on, paste what a command printed, or tell it how an attack went.</p>
     {% endfor %}

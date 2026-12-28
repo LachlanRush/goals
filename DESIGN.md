@@ -69,6 +69,10 @@ The same pages, laid out differently on purpose (the two blocks at the end of `s
 - **A desktop** uses the width: two columns, tabs at the top. A sheet that's also `.side` is simply the second column there.
 - `.phone` and `.desk` mark what only one of them shows.
 
+Code, wherever a model or the learner writes it (`static/md.js`), gets a dark block of its own, coloured by highlight.js (vendored: 11.11.1's
+common build with PowerShell, Dockerfile and HTTP). The models are told to fence it (`tutor.CODE`); when nothing in a text is fenced, lines
+that are plainly code are found and drawn the same. `tests/test_md.py` has what counts and what doesn't.
+
 ## Goals
 
 Three kinds:

@@ -9,7 +9,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const d = document.createElement("div");
     d.className = "msg " + who;
     const inner = document.createElement("div");
-    if (who === "them") inner.innerHTML = md(text); else inner.textContent = text;
+    if (who === "them") inner.innerHTML = md(text); else inner.innerHTML = typedHtml(text);
     d.appendChild(inner);
     chat.appendChild(d);
     return inner;

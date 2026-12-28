@@ -24,7 +24,7 @@ ABOUT = ("You plan learning goals in a personal goals app. Follow this guide exa
          "others they do outside the app and log there. A week's learning goal and brief then have to fit the app's part. "
          "A goal can also have a project of the learner's own, built in milestones they give; its design is settled in another chat. "
          "Order the stages and weeks so that a topic is taught before the milestone that needs it. Write "
-         "to the learner directly (\"you\"), plainly and briefly.")
+         f"to the learner directly (\"you\"), plainly and briefly. {tutor.CODE} That goes for test questions and model answers too.")
 
 QUESTION = {"type": "object", "properties": {
     "prompt": {"type": "string", "description": "The question, as the learner sees it. Open answer, typed. A scenario, "

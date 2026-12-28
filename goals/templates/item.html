@@ -24,7 +24,7 @@
 <section>
   <div class="chat" id="chat" data-item="{{ it.id }}" data-start="{{ 1 if it.state == 'todo' and (not said or said[-1].role == 'user') else 0 }}">
     {% for m in said %}
-      <div class="msg {{ 'me' if m.role == 'user' else 'them' }}"><div class="{{ 'md' if m.role == 'assistant' }}">{{ m.text }}</div></div>
+      <div class="msg {{ 'me' if m.role == 'user' else 'them' }}"><div class="{{ 'md' if m.role == 'assistant' else 'typed' }}">{{ m.text }}</div></div>
     {% endfor %}
   </div>
   {% if it.state == 'todo' %}

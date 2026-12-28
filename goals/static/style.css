@@ -8,6 +8,7 @@
   --ink: #e6eaf2;
   --muted: #98a3b8;
   --line: #2b3445;
+  --code: #0b0f16;
   --accent: #46c98b;
   --accent-ink: #0b1a13;
   --soft: #18322b;
@@ -222,7 +223,7 @@ nav.tabs a[aria-current="page"] { color: var(--accent); }
 .weeks li.now { font-weight: 600; }
 
 /* chats: the session, and setting up with Claude */
-.chat { display: grid; gap: 10px; margin-bottom: 12px; }
+.chat { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; }
 .msg { max-width: 92%; border-radius: var(--radius); padding: 8px 14px; overflow-wrap: anywhere; }
 .msg.them { background: var(--card); border: 1px solid var(--line); justify-self: start; }
 .msg.me { background: var(--soft); justify-self: end; white-space: pre-wrap; }
@@ -230,9 +231,24 @@ nav.tabs a[aria-current="page"] { color: var(--accent); }
 .msg p { margin: .35em 0; }
 .msg ul, .msg ol, .md ul, .md ol { margin: .35em 0; padding-left: 1.3em; }
 .md:not([data-done]) { white-space: pre-wrap; }
-code { font-size: .9em; background: var(--field); border-radius: 4px; padding: 0 .25em; }
-pre { overflow-x: auto; background: var(--field); border-radius: 8px; padding: 8px 10px; }
-pre code { background: none; padding: 0; }
+/* code: darker than any card it's on, in its own type. A long line scrolls, so the indentation stays true. */
+code, pre { font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, "Roboto Mono", monospace; }
+code { font-size: .88em; background: var(--code); border: 1px solid var(--line); border-radius: 5px; padding: .05em .35em; overflow-wrap: anywhere; }
+pre {
+  margin: .7em 0; padding: 11px 14px; max-width: 100%; overflow-x: auto; white-space: pre; tab-size: 4;
+  background: var(--code); border: 1px solid var(--line); border-radius: 10px; font-size: .86rem; line-height: 1.6;
+}
+pre code { font-size: inherit; background: none; border: 0; padding: 0; overflow-wrap: normal; }
+:is(.md, .typed, .msg > div) > pre:first-child { margin-top: .2em; }
+:is(.md, .typed, .msg > div) > pre:last-child { margin-bottom: .2em; }
+.hljs-comment, .hljs-quote { color: var(--muted); font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-meta .hljs-keyword { color: #c4a5f5; }
+.hljs-string, .hljs-regexp, .hljs-addition { color: #8fd9a8; }
+.hljs-number, .hljs-literal, .hljs-symbol, .hljs-deletion { color: #f2b27a; }
+.hljs-title, .hljs-section, .hljs-name { color: #82b8ff; }
+.hljs-built_in, .hljs-type, .hljs-attr, .hljs-attribute, .hljs-variable, .hljs-property { color: #7fd3e0; }
+.hljs-meta { color: var(--muted); }
+.hljs-subst, .hljs-params { color: var(--ink); }
 form.say { display: flex; gap: 8px; align-items: flex-end; position: sticky; bottom: 0; background: var(--bg); padding: 8px 0; }
 form.say textarea { flex: 1; field-sizing: content; max-height: 35vh; resize: none; }
 
@@ -278,6 +294,7 @@ summary.edit { color: var(--muted); text-decoration: underline; text-underline-o
 .milestone:first-child .up { visibility: hidden; }
 
 /* tests */
+.test { grid-template-columns: minmax(0, 1fr); }   /* or a long line of code would widen the page */
 .test .q { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
 .test .q textarea { field-sizing: content; min-height: 7em; resize: none; margin-top: 8px; }   /* grows as it fills */
 .test .actions { margin-top: 0; }

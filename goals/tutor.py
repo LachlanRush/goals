@@ -12,7 +12,11 @@ from . import days as D
 
 START = "(Start the session.)"
 
-RULES = """How to run the session (from the study methods it's built on):
+CODE = ("Put code, commands, config, policies and logs in a fenced Markdown block that names the language (```python), never loose in "
+        "the text: a statement a line, indented the way that language is (4 spaces in Python). A name or a short expression in a "
+        "sentence goes in `backticks`.")
+
+RULES = f"""How to run the session (from the study methods it's built on):
 1. Start with review: ask the review questions below one at a time, before anything new. Open answers only: the
    learner writes, translates, explains or designs. No multiple choice.
 2. Then this week's learning goal. For anything new, the learner attempts first ("What do you think goes here, and
@@ -25,7 +29,7 @@ RULES = """How to run the session (from the study methods it's built on):
 5. Mix the confusable things in the skill map where they fit; don't mix vocabulary drills.
 6. Keep it hard but doable: if they miss most answers, step down (smaller steps, an example); if it's easy, step up.
 7. Keep each turn short, a few lines. Markdown bold, italics and lists are fine; no tables, no headings. Follow the
-   plan on which language explanations are in.
+   plan on which language explanations are in. {CODE}
 8. Don't accept "I get it": check with a question.
 9. When the session's time is about up or the learner wants to stop, give a 2-3 line recap: what went well, what to
    work on."""
@@ -69,8 +73,7 @@ def elapsed(c: sqlite3.Connection, item_id: int) -> int | None:
 BRIEF = """Brief for this week, written for you with its facts checked. Where it and your own memory differ, trust the brief; what it
 doesn't cover, say you aren't sure of rather than guess. Use its worked example and exercises before making up your own.
 The learner can't see any of it and doesn't know it exists. It has the exercises' answers: they're for you to check against.
-Never show an exercise's answer, or part of it, before the learner has tried that exercise, even if they ask for it.
-Put code, policies and logs in a fenced code block."""
+Never show an exercise's answer, or part of it, before the learner has tried that exercise, even if they ask for it."""
 
 
 def session_prompt(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> list[dict]:
@@ -176,7 +179,7 @@ def mark_prompt(c: sqlite3.Connection, t: dict, today: date) -> str:
             ("\n".join(f"- {w['text']}" for w in weak) or "(none)") +
             f"\n\nMark this {t['kind']} test, one mark object per question in order. Use the marking guide; give "
             f"part marks where the guide allows. A blank answer scores 0. Feedback is for the learner: what was "
-            f"right, what wasn't, and the rule.\n\n{json.dumps(qs, ensure_ascii=False, indent=1)}")
+            f"right, what wasn't, and the rule. {CODE}\n\n{json.dumps(qs, ensure_ascii=False, indent=1)}")
 
 
 def warm(c: sqlite3.Connection, item_id: int, today: date) -> None:
