@@ -302,12 +302,15 @@ summary.edit { color: var(--muted); text-decoration: underline; text-underline-o
 .prompt > * { margin: 0 0 .8em; }
 .prompt > :last-child { margin-bottom: 0; }
 .lettered { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 .5em; }   /* a), b): what wraps stays clear of the letter */
-.answers > li { padding: 12px 14px; }
+/* the results: the question, your answer and the correction, one under the other, each the full width */
+.answers > li { padding: 16px; }
+.answers .says { margin: 14px 0 4px; font-size: .8rem; font-weight: 600; color: var(--muted); }
+.answers .md > :first-child { margin-top: 0; }
 .answers .score { font-weight: 700; margin-right: 6px; }
 .answers li.full .score { color: var(--accent); }
 .answers li.none .score { color: var(--warn); }
 .answers .yours { max-width: none; background: var(--field); border-radius: 8px; padding: 6px 10px; white-space: pre-wrap; }
-.answers details > summary { padding: 6px 0; justify-content: flex-start; }
+.answers details > summary { padding: 10px 0 6px; justify-content: flex-start; }
 .answers details > :not(summary) { padding: 0; }
 section.next .label.warn { color: var(--warn); }
 

@@ -182,6 +182,8 @@ def test_learning_goal_from_setup_to_second_block(client, fake, now):
     assert re.findall(r'<div class="q" (hidden)?>', page) == ["", "hidden"] and "2 of 2" in page   # one at a time
     r = client.post(f"/tests/{diag}/submit", data={"a0": "dem Mann", "a1": "weil ich bin"})
     assert "50%" in r.text and "See your plan" in r.text and "Verb second." in r.text
+    assert re.findall(r"Question \d|Your answer|Feedback|Correction", r.text) == [
+        "Question 1", "Your answer", "Feedback", "Question 2", "Your answer", "Correction"]
     assert [w["text"] for w in core.weak_points(c, 1)] == ["verb second"]
 
     page = client.get("/goals/1").text
