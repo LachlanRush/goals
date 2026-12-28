@@ -199,8 +199,14 @@ def test_paragraph(client, german, model):   # noqa: F811
     page = html.unescape(client.get(f"/items/{i}").text)                                       # ready, nothing to choose
     assert "1 of 3" in page and "It's raining." in page and "I'm going anyway." not in page   # one at a time
     assert any("adjective endings" in p for p in model["prompts"])
+    assert "Show the answer" not in page                                                       # not before a try
+    say("show", i="0"), say("next", i="0")
     page = say("answer", i="0", text="es regnet")
-    assert "2 of 3" in page and "Es regnet" not in page.split("I'm going anyway.")[1]
+    assert "1 of 3" in page and '"ok">es regnet' in page and "Next →" in page and "<textarea" not in page   # it stays until Next
+    assert sprint.keep(item(c, "write")) == ""
+    assert client.post(f"/items/{i}/ask", data={"text": "Why regnet?"}).status_code == 200
+    page = say("next", i="0")
+    assert "2 of 3" in page and "es regnet" not in page and "2 of 3" in say("next", i="0")     # pressed twice: once
     page = say("answer", i="1", text="Trotzdem ich gehe.")
     assert "What comes after trotzdem?" in page and "Trotzdem gehe ich" not in page           # a hint, not the answer
     assert "Trotzdem <mark>ich<sup>1</sup></mark> gehe." in page                               # numbered like the hint's points
@@ -208,14 +214,20 @@ def test_paragraph(client, german, model):   # noqa: F811
     assert client.post(f"/items/{i}/ask", data={"text": "What does trotzdem mean?"}).text == "Although, or anyway."
     page = client.get(f"/items/{i}").text
     assert "2 of 3" in page and "Although, or anyway." not in page                             # not kept
-    page = say("answer", i="1", text="Trotzdem ich gehe.")
-    assert "3 of 3" in page and "Trotzdem gehe ich" in page                                    # second miss: the answer
+    for _ in range(3):                                                                         # as many as it takes
+        page = say("answer", i="1", text="Trotzdem ich gehe.")
+        assert "2 of 3" in page and "Trotzdem gehe ich" not in page and "Next →" not in page
+    page = say("show", i="1")
+    assert "2 of 3" in page and "Trotzdem ich gehe." in page and "<mark>gehe</mark>" in page and "Verb second." in page
+    assert "3 of 3" in say("next", i="1")
     model["down"] = True
     page = say("answer", i="2", text="Ich habe ein Hund")
     assert "That didn't work" in page and "Ich habe ein Hund" in page
     model["down"] = False
     page = say("answer", i="2", text="Ich habe einen Hund.")
-    assert "from memory" in page and "didn't work" not in page
+    assert "3 of 3" in page and "Ich habe einen Hund." in page and "didn't work" not in page
+    page = say("next", i="2")
+    assert "from memory" in page and "Ich habe einen Hund." not in page
     page = say("finish", text="Es regnet. Ich habe ein Hund.")
     assert "1 of 2 right" in page and "<mark>ein<sup>1</sup></mark>" in page and "Wrong ending" in page   # where and what kind
     assert "einen" not in page and "Trotzdem gehe ich" not in page and "Dative." not in page               # never the answer
@@ -240,8 +252,42 @@ def test_whole_text_right_the_first_time(client, german):   # noqa: F811
     text = ["Es regnet.", "Trotzdem gehe ich.", "Ich habe einen Hund."]
     for n, x in enumerate(text):
         client.post(f"/items/{i}/task/answer", data={"i": str(n), "text": x})
+        client.post(f"/items/{i}/task/next", data={"i": str(n)})
     assert "3 of 3 right" in client.post(f"/items/{i}/task/finish", data={"text": " ".join(text)}).text
     assert item(c, "write")["state"] == "done"                          # nothing to fix: no second go
+
+
+@pytest.mark.parametrize("how", ["done", "ticked", "begun"])
+def test_the_paragraph_cleared_for_178(client, german, now, how):   # noqa: F811
+    c, gid = german
+    c.execute("UPDATE sprints SET test_date = '2027-01-10'")
+    d = now["d"] = date(2026, 12, 28)
+    client.get("/")
+    i = item(c, "write", d)["id"]
+    post = lambda action, **data: client.post(f"/items/{i}/task/{action}", data=data)
+    english = [x["en"] for x in sprint.work(item(c, "write", d))["lines"]]
+    old = sprint.keep(item(c, "write", d))
+    text = ["Es regnet.", "Trotzdem gehe ich.", "Ich habe einen Hund."]
+    for n, x in enumerate(text if how == "done" else text[:1]):
+        post("answer", i=str(n), text=x), post("next", i=str(n))
+    if how == "done":
+        post("finish", text=" ".join(text))
+        assert c.execute("SELECT COUNT(*) FROM notes WHERE item_id = ?", (i,)).fetchone()[0]
+    elif how == "ticked":
+        client.post("/tick", data={"goal_id": gid, "on": "1"})
+    assert item(c, "write", d)["state"] == ("todo" if how == "begun" else "done")
+    jobs.tick(c)
+    it = item(c, "write", d)
+    w = sprint.work(it)
+    assert it["state"] == "todo" and w["i"] == 0 and w["lines"] == [{"en": x, "tries": []} for x in english]
+    assert sprint.keep(it) != old                                        # what the browser kept isn't put back in the box
+    for table in ("entries", "session_messages", "notes"):
+        assert not c.execute(f"SELECT 1 FROM {table} WHERE item_id = ?", (i,)).fetchone()
+    assert not c.execute("SELECT 1 FROM sprint_texts").fetchone()
+    assert "1 of 3" in client.get(f"/items/{i}").text
+    post("answer", i="0", text="Es regnet.")
+    jobs.tick(c)
+    assert "de" in sprint.work(item(c, "write", d))["lines"][0]          # once
 
 
 def test_clues_never_give_the_answer():
@@ -268,7 +314,8 @@ def test_old_text(client, german):   # noqa: F811
     i = item(c, "write")["id"]
     assert "EN Es regnet." in client.get(f"/items/{i}").text
     assert sprint._due_text(c, gid, TUE)                                # not used up until it's written
-    assert "2 of 2" in client.post(f"/items/{i}/task/answer", data={"i": "0", "text": "Es regnet."}).text
+    client.post(f"/items/{i}/task/answer", data={"i": "0", "text": "Es regnet."})
+    assert "2 of 2" in client.post(f"/items/{i}/task/next", data={"i": "0"}).text
     assert sprint._due_text(c, gid, TUE + timedelta(days=1)) is None    # once a week
 
 
@@ -371,7 +418,8 @@ def test_what_is_typed_is_kept_until_checked(client, german, model):   # noqa: F
     key = sprint.keep(item(c, "write"))
     client.post(f"/items/{j}/draft", data={"keep": key, "at": "5", "text": "Trotz"})
     assert ">Trotz</textarea>" in client.get(f"/items/{j}").text
-    page = client.post(f"/items/{j}/task/answer", data={"i": "0", "text": "Es regnet."}).text
+    client.post(f"/items/{j}/task/answer", data={"i": "0", "text": "Es regnet."})
+    page = client.post(f"/items/{j}/task/next", data={"i": "0"}).text
     assert "Trotz<" not in page and sprint.keep(item(c, "write")) != key   # the next sentence starts empty
 
 

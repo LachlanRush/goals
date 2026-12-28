@@ -146,12 +146,30 @@ def _end_news(c: sqlite3.Connection) -> None:
     db.kv_set(c, flag, "1")
 
 
+def _clear_paragraph(c: sqlite3.Connection, today: date) -> None:
+    """Once, for #178: the paragraph of 28 December 2026 starts again, the same sentences, if it's still that day. What it
+    had is kept under the flag. Can go once it has run."""
+    from . import core, sprint
+    flag = "cleared:write-2026-12-28"
+    if today != date(2026, 12, 28) or db.kv_get(c, flag):
+        return
+    with c:
+        c.execute("BEGIN IMMEDIATE")
+        for r in c.execute("SELECT id FROM items WHERE task = 'write' AND date = ?", (today.isoformat(),)).fetchall():
+            it = core.item(c, r["id"])
+            if sprint.work(it).get("lines"):
+                db.kv_set(c, flag, it["work"])
+                sprint.clear_writing(c, it)
+                clear(c, f"item:{it['id']}")
+
+
 def tick(c: sqlite3.Connection, retry: bool = False) -> None:
     """Make today's list and start its work without anyone opening the app, so the day's news quiz and
     paragraph are ready. `retry`: try again what failed (the network, the model), and news that had no new episode."""
     from . import core, sprint
     today = D.today()
     _end_news(c)
+    _clear_paragraph(c, today)
     look(c)
     core.day(c, today)
     if retry:

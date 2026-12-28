@@ -292,9 +292,8 @@ summary.edit { color: var(--muted); text-decoration: underline; text-underline-o
 section.next .label.warn { color: var(--warn); }
 
 /* a sprint's tasks */
-.ok, .fixed { font-weight: 550; }
+.ok { font-weight: 550; }
 .ok::before { content: "✓ "; color: var(--ok); font-weight: 700; }
-.fixed::before { content: "→ "; color: var(--warn); font-weight: 700; }
 .sentence { padding: 10px 0; }
 .sentence + .sentence { border-top: 1px dashed var(--line); }
 .sentence p { margin: .2em 0; }

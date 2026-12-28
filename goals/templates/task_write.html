@@ -16,17 +16,18 @@
 
 {% elif it.state == 'todo' and w.step == 'lines' %}
   {% set line = w.lines[w.i] %}
-  {% if w.i %}
-    {% set last = w.lines[w.i - 1] %}
-    <section>
-      <p class="{{ 'ok' if last.right else 'fixed' }}">{{ last.de }}</p>
-      {% if last.slips %}<p class="small muted">Spelling: {{ last.slips|join(', ') }}</p>{% endif %}
-      {% if last.why %}<p class="small muted">{{ last.why|replace('*', '') }}</p>{% endif %}
-    </section>
-  {% endif %}
   <section class="next">
     <p class="label">{{ w.i + 1 }} of {{ w.lines|length }}</p>
     <h2>{{ line.en }}</h2>
+    {% if line.de %}
+    <div class="note">
+      {{ checked([{'right': line.right, 'mine': line.tries[-1].mine if line.tries, 'clean': line.de, 'slips': line.slips, 'why': line.why}]) }}
+    </div>
+    <form method="post" action="/items/{{ it.id }}/task/next" class="actions">
+      <button class="btn primary">Next →</button>
+      <input type="hidden" name="i" value="{{ w.i }}">
+    </form>
+    {% else %}
     {% if line.tries %}
     {% set t = line.tries[-1] %}
     <div class="note">
@@ -41,18 +42,18 @@
     </form>
     <div class="actions">
       <button class="btn primary" form="answer">Check</button>
+      {% if line.tries %}
+      <form method="post" action="/items/{{ it.id }}/task/show" class="inline">
+        <input type="hidden" name="i" value="{{ w.i }}"><button class="link">Show the answer</button>
+      </form>
+      {% endif %}
     </div>
+    {% endif %}
   </section>
   {{ side_question(it) }}
 
 {% elif it.state == 'todo' and w.step == 'memory' %}
-  {% set last, first = w.lines[-1], w.first %}
-  {% if not first %}
-  <section>
-    <p class="{{ 'ok' if last.right else 'fixed' }}">{{ last.de }}</p>
-    {% if last.why %}<p class="small muted">{{ last.why|replace('*', '') }}</p>{% endif %}
-  </section>
-  {% endif %}
+  {% set first = w.first %}
   <section class="next">
     {% if first %}
     <p class="label">{{ first.sentences|length - first.again|length }} of {{ first.sentences|length }} right</p>
