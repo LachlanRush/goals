@@ -145,7 +145,8 @@ cumulative.
 
 ### Pretesting (good, newer)
 Attempting questions before being taught, even getting them wrong, improves learning afterwards.
-**Use:** the diagnostic at the start; new material in a session starts with an attempt.
+**Use:** the diagnostic at the start. Not in sessions (since 2026-12-29): being asked about what nobody had taught yet was confusing,
+and for something entirely new, examples first work better (below).
 
 ### Feedback that makes you correct yourself (good, for languages)
 In classrooms, prompting the learner to fix their own mistake worked better than restating the correct form.
@@ -165,7 +166,7 @@ studying alone, so the effort has to be built into the plan, not left to willpow
 ### Worked examples for new material (good, for beginners)
 For something entirely new, a worked example followed by similar problems with less and less help beats solving from
 scratch. The benefit fades as you improve, and then problem-solving wins.
-**Use:** early in a stage, examples first; later, straight to problems.
+**Use:** in a session, a new idea is explained with an example, then asked about; later, straight to problems.
 
 ### Self-explanation and elaboration (moderate)
 Explaining why, and connecting it to what you know, helps understanding. It's weaker than retrieval, so use it
@@ -181,7 +182,7 @@ checkpoint results.
 Plain ChatGPT used for maths practice made students score 17% worse once it was taken away (PNAS 2025). A guardrailed
 tutor removed the harm. A tutor that gave one step at a time and never the full solution more than doubled learning
 gains compared with an active-learning class (Scientific Reports 2025).
-**Use:** the app's tutor never answers what you haven't attempted, gives hints before answers, keeps its turns short
+**Use:** the app's tutor teaches the idea, but never answers an exercise you haven't attempted, gives hints before answers, keeps its turns short
 and checks understanding with a question.
 
 ### What not to use

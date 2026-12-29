@@ -10,37 +10,44 @@ from datetime import date
 from . import core, db, ladder, llm, parts, project
 from . import days as D
 
-START = "(Start the session.)"
+START = "(Start the session, with the first review question.)"
+START_NEW = ("(Start the session: one line on what today is about, then teach the first idea with its example, then ask one question that "
+             "uses that same idea, and no term you haven't explained yet.)")
 
 CODE = ("Put code, commands, config, policies and logs in a fenced Markdown block that names the language (```python), never loose in "
         "the text: a statement a line, indented the way that language is (4 spaces in Python). A name or a short expression in a "
         "sentence goes in `backticks`.")
 
-RULES = f"""How to run the session (from the study methods it's built on):
-1. Start with review: ask the review questions below one at a time, before anything new. Open answers only: the
-   learner writes, translates, explains or designs. No multiple choice.
-2. Then this week's learning goal. For anything new, the learner attempts first ("What do you think goes here, and
-   why?"); explain briefly after the attempt, then practise. If it's entirely new to them, show one worked example,
-   then give similar problems with less and less help.
-3. One question at a time, then stop and wait. Never answer a question the learner hasn't attempted, and never give a
-   full solution in one go.
-4. When an answer is wrong: point at the problem or the rule and let them try again. Give the answer, with the rule
-   behind it, only on the second miss. When it's right, say so in a few words and sometimes ask why.
-5. Mix the confusable things in the skill map where they fit; don't mix vocabulary drills.
-6. Keep it hard but doable: if they miss most answers, step down (smaller steps, an example); if it's easy, step up.
-7. Keep each turn short, a few lines. Markdown bold, italics and lists are fine; no tables, no headings. Follow the
-   plan on which language explanations are in. {CODE}
-8. Don't accept "I get it": check with a question.
-9. When the session's time is about up or the learner wants to stop, give a 2-3 line recap: what went well, what to
-   work on."""
+RULES = f"""How to run the session. Where the plan's method says otherwise about how a session opens or how something new is
+introduced, these rules win:
+1. Open with one short line on what today is about. If there are review questions below, ask those first, one at a time.
+   Open answers only: the learner writes, translates, explains or designs. No multiple choice.
+2. Then this week's learning goal, one idea at a time, going on from what earlier sessions covered. You teach: explain the
+   idea in a few plain sentences, define any term the first time you use it, and show one small concrete example. Only then ask
+   one question that uses it. Never open with, or test, something that neither you nor an earlier session has taught.
+3. Once an idea is taught, give similar problems with less and less help. There the learner tries first: never give an
+   exercise's answer before they've tried it, and never a full solution in one go.
+4. One question at a time, then stop and wait.
+5. When an answer is wrong: point at the problem or the rule and let them try again. Give the answer, with the rule
+   behind it, only on the second miss. When it's right, say so in a few words and sometimes ask why. If they say they don't
+   know or are lost, don't press: explain it again more simply, with another example, and ask something easier.
+6. Mix the confusable things in the skill map once each has been taught; don't mix vocabulary drills.
+7. Keep it hard but doable: if they miss most answers, step down (smaller steps, an example); if it's easy, step up.
+8. Keep each turn short, a few lines; a new idea with its example may take a little more. Markdown bold, italics and lists are
+   fine; no tables, no headings. Follow the plan on which language explanations are in. {CODE}
+9. Don't accept "I get it": check with a question.
+10. The app keeps the time and the weak points: never mention either. When the session's time is about up or the learner wants
+   to stop, give a 2-3 line recap: what went well, what comes next."""
 
 
 def due_reviews(c: sqlite3.Connection, goal_id: int, today: date) -> list[str]:
     """2-3 review items: the open weak points least recently got right, then something from an earlier block or
-    week."""
+    week. Not the diagnostic's until they've come up since: they're what the plan is there to teach. (A sprint that carried on
+    as a learning goal has practised its own.)"""
     out = [f"weak point [{w['id']}]: {w['text']} (right in {w['streak']} of 3 sessions)"
            for w in c.execute("SELECT * FROM weak_points WHERE goal_id = ? AND resolved_at IS NULL "
-                              "ORDER BY streak, last_seen LIMIT 2", (goal_id,))]
+                              "AND (last_seen > (SELECT approved_at FROM learning WHERE goal_id = weak_points.goal_id) "
+                              "OR goal_id IN (SELECT goal_id FROM sprints)) ORDER BY streak, last_seen LIMIT 2", (goal_id,))]
     earlier = ladder.done_blocks(c, goal_id)
     b = ladder.current_block(c, goal_id)
     if b:
@@ -63,11 +70,34 @@ def messages(c: sqlite3.Connection, item_id: int) -> list[sqlite3.Row]:
     return c.execute("SELECT * FROM session_messages WHERE item_id = ? ORDER BY id", (item_id,)).fetchall()
 
 
-def elapsed(c: sqlite3.Connection, item_id: int) -> int | None:
-    """Minutes since the session's first message."""
-    r = c.execute("SELECT (julianday('now') - julianday(MIN(created_at))) * 1440 FROM session_messages "
-                  "WHERE item_id = ?", (item_id,)).fetchone()[0]
-    return None if r is None else int(r)
+BREAK = 10   # minutes: a longer wait between two messages counts as this
+
+
+def spent(c: sqlite3.Connection, item_id: int) -> int:
+    """How long a session has taken, from its messages, with long breaks cut short. 0 until they've answered something."""
+    if not c.execute("SELECT 1 FROM session_messages WHERE item_id = ? AND role = 'user'", (item_id,)).fetchone():
+        return 0
+    r = c.execute("SELECT SUM(MIN(gap, ?)) FROM (SELECT (julianday(created_at) - julianday(LAG(created_at) OVER (ORDER BY id))) "
+                  "* 1440 AS gap FROM session_messages WHERE item_id = ?) WHERE gap > 0", (BREAK, item_id)).fetchone()[0]
+    return max(1, round(r or 0))
+
+
+def is_session(it: sqlite3.Row) -> bool:
+    return it["kind"] == "learning" and not it["task"] and not it["test_id"]
+
+
+def finish(c: sqlite3.Connection, it: sqlite3.Row, day: date) -> bool:
+    """Log a session with the time it took. False if nothing was answered: there's nothing to log."""
+    n = spent(c, it["id"])
+    if n:
+        core.complete(c, it["id"], day, n, source="session")
+    return bool(n)
+
+
+def covered(c: sqlite3.Connection, it: sqlite3.Row) -> list[str]:
+    """What the last sessions covered, oldest first, so this one goes on from there."""
+    return [f"{n['date']}: {n['text']}" for n in c.execute(
+        "SELECT date, text FROM notes WHERE goal_id = ? AND date < ? ORDER BY id DESC LIMIT 6", (it["goal_id"], it["date"]))][::-1]
 
 
 BRIEF = """Brief for this week, written for you with its facts checked. Where it and your own memory differ, trust the brief; what it
@@ -91,16 +121,17 @@ def session_prompt(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> list[
     brief = ladder.week_brief(c, it["goal_id"], today)
     system = ("You are a tutor running one practice session in a learning plan.\n\n"
               f"{ladder.summary(c, it['goal_id'], today, about_project=about)}\n\n" + (f"{BRIEF}\n\n<brief>\n{brief}\n</brief>\n\n" if brief else "") +
-              f"This session is about {minutes_for(c, it, today)} minutes.\n"
+              "Earlier sessions covered:\n" + ("\n".join(f"- {x}" for x in covered(c, it)) or "- (none yet: this is the first)") +
+              f"\n\nThis session is about {minutes_for(c, it, today)} minutes.\n"
               "Review questions to open with:\n" + ("\n".join(f"- {r}" for r in reviews) or "- (none yet)") +
               f"\n\n{RULES}")
     out = [{"role": "system", "content": system}]
     for m in messages(c, it["id"]):
         out.append({"role": m["role"], "content": m["text"]})
     if len(out) == 1:
-        out.append({"role": "user", "content": START})
+        out.append({"role": "user", "content": START if reviews else START_NEW})
     elif out[-1]["role"] == "user":   # the time, on the newest turn only (earlier turns stay as they were, cached)
-        out[-1] = {"role": "user", "content": f"{out[-1]['content']}\n\n[{elapsed(c, it['id']) or 0} of "
+        out[-1] = {"role": "user", "content": f"{out[-1]['content']}\n\n[{spent(c, it['id'])} of "
                                               f"{minutes_for(c, it, today)} minutes so far]"}
     return out
 

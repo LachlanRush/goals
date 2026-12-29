@@ -1,26 +1,31 @@
+{# A learning session: a chat with the tutor. The app keeps the time and the weak points (tutor.py), so neither is here. #}
 {% extends "base.html" %}
-{% from "_macros.html" import job_status, refresh_if, weak_list, sheet_head %}
+{% from "_macros.html" import job_status, refresh_if %}
 {% block title %}{{ it.name }} · Goals{% endblock %}
 {% block head %}{% if it.state == 'done' %}{{ refresh_if(job) }}{% else %}<script src="/static/session.js?v={{ V }}" defer></script>{% endif %}{% endblock %}
 {% block page %}focus{{ ' chatting' if it.state == 'todo' }}{% endblock %}
+{% macro early(cls) %}<form method="post" action="/items/{{ it.id }}/done" class="early {{ cls }}" {% if not answered %}hidden{% endif %}><input type="hidden" name="to" value="/items/{{ it.id }}"><button class="btn">Finish</button></form>{% endmacro %}
 {% block body %}
 <header class="day">
-  <p class="back"><a href="{{ home[0] }}">← {{ home[1] }}</a>
-    {% if it.state == 'todo' %}<button type="button" class="btn phone" popovertarget="session">Finish</button>{% endif %}</p>
+  <p class="back"><a href="{{ home[0] }}">← {{ home[1] }}</a></p>
+  {% if it.state == 'todo' %}{{ early('phone') }}{% endif %}
   <h1>{{ it.name }}</h1>
-  {% if focus %}<p>{{ focus }}</p>{% endif %}
-  <p class="muted small">
-    {%- if target %}{{ amount_text('minutes', done) }} of {{ amount_text('minutes', target) }} this week · {% endif -%}
-    about {{ planned }} min today
-  </p>
+  {% if it.state == 'todo' %}<div class="lesson-line"><p class="muted">Lesson with your tutor, about {{ amount_text('minutes', planned) }}</p>{{ early('desk') }}</div>{% endif %}
 </header>
 
 {% if not L or L.state != 'active' %}
   <section class="next quiet"><p class="muted">This goal's plan isn't set up yet. <a href="/goals/{{ it.goal_id }}">Set it up →</a></p></section>
 {% endif %}
 
-<div class="cols">
-<div>
+<div class="lesson">
+{% if it.state != 'todo' %}
+  <section class="next quiet">
+    <h2>{{ 'Done' if it.state == 'done' else 'Not on today any more' }}</h2>
+    {% if note %}<p>{{ note.text }}</p>
+    {% elif said and it.state == 'done' %}{{ job_status(job, 'Noting what the session covered…', '/items/%d' % it.id) }}{% endif %}
+    <a class="btn" href="{{ home[0] }}">Back to {{ home[1] if home[0] != '/' else 'today' }}</a>
+  </section>
+{% endif %}
 <section>
   <div class="chat" id="chat" data-item="{{ it.id }}" data-start="{{ 1 if it.state == 'todo' and (not said or said[-1].role == 'user') else 0 }}">
     {% for m in said %}
@@ -34,36 +39,5 @@
     </form>
   {% endif %}
 </section>
-
-</div>
-<div class="side stay {{ 'sheet' if it.state == 'todo' else 'first' }}" id="session" {% if it.state == 'todo' %}popover{% endif %}>
-{% if it.state == 'todo' %}
-<div class="phone">{{ sheet_head('session', 'This session') }}</div>
-  <section>
-    <details open>
-      <summary class="label">Finish the session</summary>
-      <form method="post" action="/items/{{ it.id }}/done" class="stack">
-        <input type="hidden" name="to" value="/items/{{ it.id }}">
-        <label>Minutes spent <input name="amount" value="{{ suggest }}" inputmode="numeric"></label>
-        <button class="btn primary">Finish</button>
-      </form>
-    </details>
-  </section>
-{% else %}
-  <section class="next quiet">
-    <h2>{{ 'Done' if it.state == 'done' else 'Not on today any more' }}</h2>
-    {% if note %}<p>{{ note.text }}</p>
-    {% elif said and it.state == 'done' %}{{ job_status(job, 'Noting what the session covered…', '/items/%d' % it.id) }}{% endif %}
-    <a class="btn" href="{{ home[0] }}">Back to {{ home[1] if home[0] != '/' else 'today' }}</a>
-  </section>
-{% endif %}
-
-<section>
-  <details data-wide>
-    <summary class="label">Weak points ({{ weak|length }})</summary>
-    {{ weak_list(weak, '/items/%d' % it.id) }}
-  </details>
-</section>
-</div>
 </div>
 {% endblock %}

@@ -1,6 +1,7 @@
 """The local model: llama-server's OpenAI-compatible API on this PC (llama-server.service, DESIGN.md "Models")."""
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import urllib.request
@@ -27,18 +28,26 @@ def _post(body: dict, timeout: int):
 
 
 def stream(messages: list[dict], max_tokens: int = 1200) -> Iterator[str]:
-    """A live reply, piece by piece. Thinking off, so the first words come straight away."""
+    """A live reply, piece by piece. Thinking off, so the first words come straight away. Unavailable if it stops partway:
+    a server that dies just ends the reply, and only the finish reason tells that from the real end."""
     body = {"messages": messages, "max_tokens": max_tokens, "stream": True,
             "chat_template_kwargs": {"enable_thinking": False}, **LIVE}
+    finished = False
     with _post(body, timeout=300) as r:
-        for line in r:
-            line = line.decode().strip()
-            if not line.startswith("data: ") or line == "data: [DONE]":
-                continue
-            for ch in json.loads(line[6:]).get("choices", []):
-                piece = ch.get("delta", {}).get("content")
-                if piece:
-                    yield piece
+        try:
+            for line in r:
+                line = line.decode().strip()
+                if not line.startswith("data: ") or line == "data: [DONE]":
+                    continue
+                for ch in json.loads(line[6:]).get("choices", []):
+                    piece = ch.get("delta", {}).get("content")
+                    if piece:
+                        yield piece
+                    finished = finished or bool(ch.get("finish_reason"))
+        except (OSError, http.client.HTTPException, json.JSONDecodeError) as e:
+            raise Unavailable(f"The local model stopped partway ({e})") from e
+    if not finished:
+        raise Unavailable("The local model stopped partway")
 
 
 def prefill(messages: list[dict]) -> None:

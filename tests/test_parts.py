@@ -65,9 +65,9 @@ def test_any_order_each_to_its_own_part(client, c, fake):   # noqa: F811
 
     # the app's own: a session, as long as its part of the day, that counts for it
     r = client.get("/run/1/session")
-    assert r.url.path == f"/items/{item(c)['id']}" and "0 min of 3 h 45 min this week" in r.text and "about 45 min today" in r.text
+    assert r.url.path == f"/items/{item(c)['id']}" and "about 45 min" in r.text
     assert "← Cloud security" in r.text
-    client.post(f"/items/{item(c)['id']}/done", data={"amount": ""})
+    client.post(f"/items/{item(c)['id']}/done", data={"amount": "45"})
     assert split(c) == {"Learn": (45, 225), "Python": (15, 60), "Project": (20, 105)} and core.progress(c, 1, MON) == 80
     assert token(c)["done"] and token(c)["fixed"] and "Look back" in client.get("/run/1").text   # nothing of it only ticked
     assert week_on(c, MON) == ([14, 15, 16, 17, 18], 0)

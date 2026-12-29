@@ -260,3 +260,71 @@ def test_session_reply_failure(client, fake, monkeypatch):
     monkeypatch.setattr(llm, "stream", down)
     assert client.post(f"/items/{item}/say", data={"text": "hallo"}).text == "\x00not answering"
     assert 'data-start="1"' in client.get(f"/items/{item}").text   # answered again on reload
+
+
+def lesson(client, first=300):
+    """A learning goal in use, with its session on today: (connection, goal, item)."""
+    c = db.connect()
+    gid = core.add_goal(c, name="Cloud security", kind="learning", unit="minutes", weekly_amount=first, default_days="mon", session_minutes=30)
+    slot(client, MON, gid)
+    c.execute("INSERT OR REPLACE INTO learning (goal_id, state, approved_at) VALUES (?, 'active', datetime('now'))", (gid,))
+    return c, gid, c.execute("SELECT id FROM items").fetchone()[0]
+
+
+def ago(c, item, *minutes):
+    """The session's messages were this many minutes ago, in order."""
+    for (i,), m in zip(c.execute("SELECT id FROM session_messages WHERE item_id = ? ORDER BY id", (item,)).fetchall(), minutes):
+        c.execute("UPDATE session_messages SET created_at = datetime('now', ?) WHERE id = ?", (f"-{m} minutes", i))
+
+
+def test_a_reply_that_breaks_off_is_not_kept(client, fake, monkeypatch):
+    c, _, item = lesson(client)
+
+    def dies(messages, max_tokens=1200):
+        yield "Let's start with"
+        raise llm.Unavailable("The local model stopped partway")
+
+    monkeypatch.setattr(llm, "stream", dies)
+    assert client.post(f"/items/{item}/say", data={"text": ""}).text == "Let's start with\x00The local model stopped partway"
+    assert not tutor.messages(c, item) and 'data-start="1"' in client.get(f"/items/{item}").text
+
+
+@pytest.mark.parametrize("end, whole", [('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n', True), ("", False)])
+def test_stream_knows_a_whole_reply(monkeypatch, end, whole):
+    import io
+    monkeypatch.setattr(llm, "_post", lambda body, timeout: io.BytesIO(
+        ('data: {"choices":[{"delta":{"content":"Good"},"finish_reason":null}]}\n\n' + end).encode()))
+    got = []
+    try:
+        for p in llm.stream([]):
+            got.append(p)
+        assert whole
+    except llm.Unavailable:
+        assert not whole
+    assert got == ["Good"]
+
+
+def test_the_app_keeps_the_lessons_time(client, fake):
+    c, gid, item = lesson(client)
+    client.post(f"/items/{item}/say", data={"text": ""})
+    page = client.get(f"/items/{item}").text
+    assert "about 30 min" in page and "Weak points" not in page and "Minutes spent" not in page
+    client.post(f"/items/{item}/done", data={"amount": ""})
+    assert core.item(c, item)["state"] == "todo"             # nothing answered: nothing to log
+    client.post(f"/items/{item}/say", data={"text": "a"})
+    ago(c, item, 100, 95, 94)                                 # 5 + 1, then a long break that counts as 10
+    client.post(f"/items/{item}/say", data={"text": "b"})
+    assert tutor.spent(c, item) == 16
+    client.post(f"/items/{item}/done", data={"amount": ""})
+    assert core.progress(c, gid, MON) == 16
+
+
+def test_the_tutor_teaches_before_it_asks(client, fake):
+    c, gid, item = lesson(client)
+    c.execute("INSERT INTO weak_points (goal_id, text, last_seen) VALUES (?, 'TCP and TLS', datetime('now', '-1 day'))", (gid,))   # the diagnostic's
+    c.execute("INSERT INTO notes (goal_id, item_id, date, text) VALUES (?, ?, '2026-12-01', 'Hashing, taught.')", (gid, item))
+    said = tutor.session_prompt(c, core.item(c, item), MON)[0]["content"]
+    assert "TCP and TLS" not in said and "2026-12-01: Hashing, taught." in said
+    c.execute("DELETE FROM kv")
+    c.execute("UPDATE weak_points SET last_seen = datetime('now', '+1 minute')")   # it has come up in a session since
+    assert "TCP and TLS" in tutor.session_prompt(c, core.item(c, item), MON)[0]["content"]

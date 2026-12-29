@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import job_status, refresh_if, weak_list %}
+{% from "_macros.html" import job_status, refresh_if %}
 {% block title %}{{ g.name }} · Goals{% endblock %}
 {% block head %}{% if job %}{{ refresh_if(job) }}{% endif %}{% if g.kind == 'learning' %}<script src="/static/parts.js?v={{ V }}" defer></script>{% endif %}{% endblock %}
 {% block body %}
@@ -130,16 +130,6 @@
 </div>
 <div class="side">
   {% if st == 'active' %}
-    <section>
-      <p class="label">Weak points</p>
-      {{ weak_list(weak, to) }}
-      <form method="post" action="/goals/{{ g.id }}/weak" class="inline grow">
-        <input type="hidden" name="to" value="{{ to }}">
-        <input name="text" placeholder="Add one yourself" aria-label="Weak point">
-        <button class="btn">Add</button>
-      </form>
-    </section>
-
     {% if notes %}
       <section>
         <details>

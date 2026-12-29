@@ -249,6 +249,9 @@ pre code { font-size: inherit; background: none; border: 0; padding: 0; overflow
 .hljs-built_in, .hljs-type, .hljs-attr, .hljs-attribute, .hljs-variable, .hljs-property { color: #7fd3e0; }
 .hljs-meta { color: var(--muted); }
 .hljs-subst, .hljs-params { color: var(--ink); }
+.lesson { max-width: 860px; }
+.lesson-line { display: flex; align-items: center; justify-content: space-between; gap: 14px; max-width: 860px; }
+.early[hidden] { display: none; }
 form.say { display: flex; gap: 8px; align-items: flex-end; position: sticky; bottom: 0; background: var(--bg); padding: 8px 0; }
 form.say textarea { flex: 1; field-sizing: content; max-height: 35vh; resize: none; }
 
@@ -544,7 +547,11 @@ form.grow input[name="name"] { flex: 1; }
   /* the session fills the screen, with the answer box at the bottom of it */
   .chatting main { min-height: 100dvh; display: flex; flex-direction: column; }
   .chatting .cols, .chatting .cols > :first-child, .chatting .cols > :first-child > section { flex: 1; display: flex; flex-direction: column; margin: 0; }
+  .lesson { width: 100%; }
+  .chatting .lesson, .chatting .lesson > section:last-child { flex: 1; display: flex; flex-direction: column; margin: 0; }
   .chatting .chat { flex: 1; align-content: start; }
+  .early { position: fixed; top: 4px; right: 16px; z-index: 5; }
+  .early .btn { min-height: 42px; padding: 7px 14px; }
   .chatting form.say { margin: 0 -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
   .msg { max-width: 90%; }
   .cols > .first { margin-bottom: 18px; }

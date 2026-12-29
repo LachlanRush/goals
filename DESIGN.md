@@ -111,16 +111,19 @@ Setting one up (on the goal's page):
 Then, with no more setup:
 
 - **Today**, once it's placed there, shows the week's learning goal on the goal's item. Its **session** is a chat with the local model,
-  run by the session rules in `tutor.py` (from LEARNING.md): review first, attempt before explanation, one
-  question at a time, hint then answer, mix confusables, a recap at the end. Finishing logs the minutes; the
-  local model then notes what the session covered and updates the weak points.
+  run by the session rules in `tutor.py` (from LEARNING.md): review first, then teach an idea before asking about it, one
+  question at a time, hint then answer, mix confusables, a recap at the end. It's told what the last sessions covered, and goes on
+  from there. Finish logs the time the messages took, long breaks cut short; the
+  local model then notes what the session covered and updates the weak points. The page is only the chat: no time to enter, no weak points.
+- **Only whole replies are kept.** One that breaks off (the model stopped) says so, with "Try again".
 - **The week's brief** is what the local model works from, as it would guess at details like policy rules or a regulation:
   the key facts, checked by web search, a worked example, and 3-5 exercises with answers. Claude writes it with the block
   (`coach.WEEK`, kept in `block_weeks`). `tutor.session_prompt` gives the model this week's, to trust over its own memory, and
   never to show an exercise's answer before it's been tried. **It's never shown on a page**: it has the answers. A week
   without one runs from its learning goal alone.
 - **Weak points** come from sessions and tests. Each closes after it's right in 3 separate sessions in a row; a
-  miss starts it over. Sessions open with the ones least recently got right.
+  miss starts it over. Sessions open with the ones least recently got right, but not with the diagnostic's until they've come up
+  since: those are for the plan to teach. A learning goal's aren't shown on its pages: the app keeps them.
 - **Tests** are on known dates (the goal's last day in the block's final week) and replace that day's session.
   Closed-book, typed, cumulative, feedback straight after, 80% to pass. Block tests are marked by the local model
   against Claude's marking guide; the diagnostic and stage tests by Claude. A test stays on Today until taken.
@@ -240,8 +243,8 @@ Work that takes a while (Claude, marking, noting a session) runs in a background
   learning sessions live, notes what each covered, and marks block tests. The OpenAI-compatible API is on localhost.
   Set up 2026-12-19: UD-Q4_K_XL, served by the user service `llama-server.service` on `127.0.0.1:8080`, which has
   the settings and the reasons for them. About 50 tokens/s out, about 1500 tokens/s of prompt in, and under a second to
-  the first word. Later turns of a session reuse the cached prompt. It uses ~11 GB of VRAM, leaving room for
-  music-hunter's analysis (~3.5 GB). Thinking is off unless a request asks for it
+  the first word. Later turns of a session reuse the cached prompt. It has nearly all the VRAM; music-hunter's
+  analysis keeps its models in RAM and borrows ~0.7 GB for a second a track. Thinking is off unless a request asks for it
   (`chat_template_kwargs: {"enable_thinking": true}`).
   After a while unused, its weights have to come back from disk (a minute or two for the first reply), so opening
   Today with a session on it reads that session's opening in ahead of time.

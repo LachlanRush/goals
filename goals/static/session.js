@@ -15,9 +15,14 @@ document.addEventListener("DOMContentLoaded", () => {
     return inner;
   }
 
+  const FAILED = "\u0000";   // web.py's ERROR
+
   async function send(text) {
     button.disabled = box.disabled = true;
-    if (text) bubble("me", text);
+    if (text) {
+      bubble("me", text);
+      for (const f of document.querySelectorAll(".early")) f.hidden = false;
+    }
     const out = bubble("them", "");
     out.innerHTML = '<p class="working">…</p>';
     const slow = setTimeout(() => {
@@ -33,11 +38,11 @@ document.addEventListener("DOMContentLoaded", () => {
         const { done, value } = await reader.read();
         if (done) break;
         got += dec.decode(value, { stream: true });
-        if (got.startsWith("\u0000")) continue;
+        if (got.includes(FAILED)) continue;
         out.innerHTML = md(got);
         bottom();
       }
-      if (got.startsWith("\u0000")) throw new Error(got.slice(1));
+      if (got.includes(FAILED)) throw new Error(got.slice(got.indexOf(FAILED) + 1));
     } catch (e) {
       out.parentNode.classList.add("failed");
       out.innerHTML = "";

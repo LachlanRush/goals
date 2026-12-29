@@ -24,7 +24,7 @@ templates.env.globals.update(amount_text=core.amount_text, mins_input=core.mins_
                              # in their URLs, so an old cached one isn't used
                              V=int(max(f.stat().st_mtime for f in (HERE / "static").glob("*.*s"))))
 
-ERROR = "\x00"   # starts a streamed reply that failed; the rest is the reason
+ERROR = "\x00"   # in a streamed reply: it failed here, and the rest is the reason
 
 
 def back(url: str = "/") -> RedirectResponse:
@@ -163,9 +163,11 @@ def create_app() -> FastAPI:
     def done(item_id: int, amount: str = Form(""), note: str = Form(""), to: str = Form("/")):
         c, d = db.connect(), D.today()
         n = minutes(amount) if amount.strip() else None
-        if n is None and (it := core.item(c, item_id)) and parts.of(c, it["goal_id"]):
-            n = tutor.minutes_for(c, it, d)   # its part of the day, not all of it
-        core.complete(c, item_id, d, n, note=note.strip())
+        it = found(core.item(c, item_id))
+        if n is None and tutor.is_session(it):
+            tutor.finish(c, it, d)
+        else:
+            core.complete(c, item_id, d, n, note=note.strip())
         jobs.kick(c)   # a learning session: its note and weak points
         return back(to)
 
@@ -238,24 +240,15 @@ def create_app() -> FastAPI:
         if it["kind"] != "learning":
             return back("/")
         d = D.today()
-        start = D.week_start(d)
-        planned = tutor.minutes_for(c, it, d)
-        spent = tutor.elapsed(c, item_id)
-        done, target = core.progress(c, it["goal_id"], start), core.week_amount(c, it["goal_id"], start)
-        for p in parts.week(c, core.goal(c, it["goal_id"]), start):
-            if p["app"]:
-                done, target = p["done"], p["minutes"]
-        return page(request, "item.html", it=it, home=home(c, it["goal_id"]), said=tutor.messages(c, item_id), focus=ladder.week_focus(c, it["goal_id"], d),
-                    L=ladder.learning(c, it["goal_id"]), weak=core.weak_points(c, it["goal_id"]),
-                    done=done, target=target, planned=planned,
-                    suggest=max(5, round(spent / 5) * 5) if spent else planned,
+        return page(request, "item.html", it=it, home=home(c, it["goal_id"]), said=tutor.messages(c, item_id),
+                    L=ladder.learning(c, it["goal_id"]), planned=tutor.minutes_for(c, it, d), answered=bool(tutor.spent(c, item_id)),
                     note=c.execute("SELECT text FROM notes WHERE item_id = ?", (item_id,)).fetchone(),
                     job=jobs.state(c, f"item:{item_id}"), nav="today")
 
     @app.post("/items/{item_id}/say")
     def say(item_id: int, text: str = Form("")):
         """The learner's turn (empty: start the session, or answer again after a failed reply); the tutor's reply
-        streams back as plain text."""
+        streams back as plain text. Only a whole reply is kept: one that broke off is asked for again."""
         c = db.connect()
         it = found(core.item(c, item_id))
         if it["state"] != "todo" or it["kind"] != "learning":
@@ -276,12 +269,14 @@ def create_app() -> FastAPI:
                     yield p
             except llm.Unavailable as e:
                 yield f"{ERROR}{e}"
-            finally:
-                if parts:
-                    w = db.connect()
-                    w.execute("INSERT INTO session_messages (item_id, role, text) VALUES (?, 'assistant', ?)",
-                              (item_id, "".join(parts).strip()))
-                    w.close()
+                return
+            if not parts:
+                yield f"{ERROR}The local model said nothing"
+                return
+            w = db.connect()
+            w.execute("INSERT INTO session_messages (item_id, role, text) VALUES (?, 'assistant', ?)",
+                      (item_id, "".join(parts).strip()))
+            w.close()
 
         return StreamingResponse(reply(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
@@ -578,8 +573,7 @@ def create_app() -> FastAPI:
             s = D.week_start(D.today())
             ctx = dict(amount=g["active"] and core.week_amount(c, goal_id, s), done=core.progress(c, goal_id, s),
                        entries=[e for e in core.entries(c, s) if e["goal_id"] == goal_id])
-        return page(request, "goal.html", g=g, weak=core.weak_points(c, goal_id),
-                    resolved=core.weak_points(c, goal_id, resolved=True), nav="goals", **ctx)
+        return page(request, "goal.html", g=g, nav="goals", **ctx)
 
     def edit_parts(c, g, amount: int, typed: list[tuple[str, str, str]]) -> int:
         """The parts from the goal's settings, the app's first. Gives the goal's week: what they add up to if they were changed,
