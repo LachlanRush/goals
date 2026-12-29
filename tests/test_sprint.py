@@ -659,6 +659,8 @@ def test_a_line_without_claude_is_checked_locally(model, monkeypatch):
     assert (got["clean"], got["right"], got["hint"]) == ("Trotzdem gehe ich", False, "What comes after trotzdem?")
     got = check.line("german", "", "Ich habe ein Hund", [{"mine": "Ich habe eine Hund", "clean": "Ich habe einen Hund", "hint": ""}])
     assert got["hint"].endswith(" Write **einen**.")
+    monkeypatch.setattr(check, "hint", lambda *a, **k: "")
+    assert check.line("german", "", "Ich habe ein Hund")["hint"] == "Something here isn't right yet."
 
 
 def test_spelling_is_no_mistake(monkeypatch):
@@ -699,6 +701,9 @@ def test_a_wrong_try_always_says_what_is_wrong(monkeypatch):
     got = check.line("german", "", "Wir haben Bücher gelessen.")
     assert not got["right"] and got["hint"] == "1. Write **gelesen**, not *gelessen*."
     assert got["marked"][-1] == {"text": "gelessen.", "n": "1"}
+    said["hint"] = [{"words": ["gelessen"], "text": " "}]                                   # a point that says nothing
+    assert check.line("german", "", "Wir haben Bücher gelessen.")["hint"] == "1. Write **gelesen**, not *gelessen*."
+    said["hint"] = []
     got = check.line("german", "", "Wir haben gelesen Bücher.")
     assert got["hint"].startswith("1. Something here is in the wrong place") and any(x["n"] for x in got["marked"])
     said |= {"clean": "Ich gehe zum Bahnhof.", "hint": [{"words": ["die"], "text": "It's *der Bahnhof*."}]}

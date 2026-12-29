@@ -169,7 +169,7 @@ Leave hint and why empty if it's right. Capitals and punctuation alone are not m
         clean = fix(language, mine, english)
         got = {"clean": clean, "spelling": [], "hint": "", "why": ""}
         if not same(mine, clean):
-            got |= {"hint": hint(language, mine, clean, english, again=bool(tries)), "why": reason(language, mine, clean)}
+            got |= {"hint": hint(language, mine, clean, english, again=bool(tries)) or "Something here isn't right yet.", "why": reason(language, mine, clean)}
     bare = lambda s: norm(s).lower().replace("ß", "ss")
     got["spelling"] = [x for x in got["spelling"] if not bare(x["mine"]).startswith(bare(x["right"]))]   # ss for ß is fine
     judged = _judge(mine, got["clean"], [x["right"] for x in got["spelling"]])
@@ -223,7 +223,7 @@ def _still_wrong(mine: str, clean: str, tries: list[dict]) -> list[str]:
 def _write_out(mine: str, clean: str, points: list[dict], tries: list[dict]) -> list[dict]:
     """The hint's points, with the correct word added where one hint wasn't enough, and a point for a wrong word the model
     changed without saying so. There's always at least one."""
-    points = [p | {"words": list(p["words"])} for p in points]
+    points = [p | {"words": list(p["words"])} for p in points if p["text"].strip()]
     still = _still_wrong(mine, clean, tries)
     told = " ".join(p["text"] for p in points)
     for word, theirs in _wrong(mine, clean):
