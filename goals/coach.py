@@ -264,7 +264,7 @@ def write_sprint_test(c: sqlite3.Connection, goal_id: int, today: date) -> None:
     S = sprint.get(c, goal_id)
     t, _ = claude.run(
         f"{sprint.summary(c, goal_id)}\n\nWrite the final test of this sprint: 20-25 short questions covering every group, "
-        f"with more on the mistakes still coming up. Like a textbook's end-of-lesson test: fill a gap, put words in order, "
+        f"with more on the mistakes still coming up, and a few on the words they had to ask about, if there are any. Like a textbook's end-of-lesson test: fill a gap, put words in order, "
         f"rewrite a sentence, translate a sentence from English, and one short text at the end. Typed answers on a phone, "
         f"no multiple choice. Mix the groups. Use new sentences, all at the learner's level.",
         system=WRITER, schema=TEST)

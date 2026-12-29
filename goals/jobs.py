@@ -95,6 +95,8 @@ def pending(c: sqlite3.Connection) -> list[tuple[str, Callable, tuple]]:
                         (today.isoformat(),)).fetchall():
         if sprint.needs_news(c, it) and not sprint.work(it).get("none"):
             out.append((f"item:{it['id']}", sprint.prepare_news, (it["id"],)))
+        elif sprint.needs_help(it):
+            out.append((f"help:{it['id']}", sprint.prepare_help, (it["id"],)))
     for it in c.execute("SELECT * FROM items WHERE task = 'write' AND state = 'todo' AND date = ?",
                         (today.isoformat(),)).fetchall():
         if not sprint.work(it).get("step"):
@@ -175,6 +177,7 @@ def tick(c: sqlite3.Connection, retry: bool = False) -> None:
     if retry:
         for it in c.execute("SELECT * FROM items WHERE task IN ('news', 'write') AND state = 'todo' AND date = ?",
                             (today.isoformat(),)).fetchall():
+            clear(c, f"help:{it['id']}")   # and what goes with the news: kick starts it
             key = f"item:{it['id']}"
             if not busy(key) and (error(c, key) or sprint.work(it).get("none")):
                 clear(c, key)

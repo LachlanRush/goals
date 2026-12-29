@@ -72,10 +72,11 @@
   <p class="on"{% if checked %} data-checked{% endif %}>{% if after %}<a class="btn primary" href="/items/{{ after.id }}">Next: {{ after.name }} →</a>{% else %}<a class="btn primary" href="/">Done</a>{% endif %}</p>
 {%- endmacro %}
 
-{# A question on what's here, answered in place and not kept (task.js). i: which question of the news it's about. #}
-{% macro side_question(it, i=None) -%}
+{# A question on what's here, answered in place (task.js); only the words asked about in the news are kept. i: which question of
+   the news it's about. #}
+{% macro side_question(it, i=None, hint='') -%}
   <div class="side-question" lang="en">
-    <form method="post" action="/items/{{ it.id }}/ask" class="inline grow">{% if i is not none %}<input type="hidden" name="i" value="{{ i }}">{% endif %}<input name="text" required aria-label="Question" autocomplete="off"><button class="btn">Ask</button></form>
+    <form method="post" action="/items/{{ it.id }}/ask" class="inline grow">{% if i is not none %}<input type="hidden" name="i" value="{{ i }}">{% endif %}<input name="text" required aria-label="Question" {% if hint %}placeholder="{{ hint }}" {% endif %}autocomplete="off"><button class="btn">Ask</button></form>
     <div class="answer" aria-live="polite"></div>
   </div>
 {%- endmacro %}

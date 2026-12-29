@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import check, coach, core, dayplan, db, idle, jobs, ladder, llm, parts, project, sprint, tutor
+from . import check, coach, core, dayplan, db, idle, jobs, ladder, llm, news, parts, project, sprint, tutor
 from . import days as D
 
 HERE = Path(__file__).parent
@@ -296,22 +296,28 @@ def create_app() -> FastAPI:
         return page(request, f"task_{it['task']}.html", it=it, w=sprint.work(now), keep=sprint.keep(now), kept=sprint.kept(c, now),
                     steps=steps, name=sprint.STEPS[it["task"]],
                     after=sprint.after(steps, it["id"]), S=sprint.get(c, it["goal_id"]),
-                    job=jobs.state(c, key),
+                    intro=sprint.before_news(c, now, D.today()) if it["task"] == "news" else None, job=jobs.state(c, key),
                     minutes=sprint.MINUTES[it["task"]], nav="today")
 
     @app.post("/items/{item_id}/ask", response_class=PlainTextResponse)
-    def ask(item_id: int, text: str = Form(...), before: str = Form(""), i: int = Form(0)):
-        """A side question, while writing or after the news: only the answer, shown until the next question (task.js)."""
+    def ask(item_id: int, text: str = Form(...), before: str = Form(""), i: int = Form(0), at: float = Form(0)):
+        """A side question, while writing, watching the news or after it: only the answer, shown until the next question (task.js)."""
         c = db.connect()
         it = found(core.item(c, item_id))
         w = sprint.work(it)
         if not (it["task"] == "write" and w.get("step") in ("lines", "memory") or
-                it["task"] == "news" and 0 <= i < len(w.get("result") or [])):
+                it["task"] == "news" and (0 <= i < len(w["result"]) if w.get("result") else it["state"] == "todo" and w.get("quiz"))):
             raise HTTPException(409, "There's nothing to ask about.")
         try:
-            return sprint.ask(c, it, text, before, i)
+            said, noted = sprint.ask(c, it, text, D.today(), before, i, at)
+            return PlainTextResponse(said, headers={"X-Kept": "1"} if noted else None)
         except llm.Unavailable as e:
             return PlainTextResponse(f"That didn't work: {e}", 503)
+
+    @app.get("/items/{item_id}/captions.vtt")
+    def captions(item_id: int):
+        cues = sprint.work(found(core.item(db.connect(), item_id))).get("captions")
+        return Response(news.vtt(found(cues or None)), media_type="text/vtt", headers={"Cache-Control": "private, max-age=86400"})
 
     def answers(form) -> dict:
         return {k: str(v)[:20000] for k, v in form.items() if re.fullmatch(r"text|q\d", k)}
@@ -366,9 +372,12 @@ def create_app() -> FastAPI:
                     sprint.show_line(c, it)
             elif step == ("write", "memory", "finish") and text and str(form.get("go") or 1) == ("2" if w.get("first") else "1"):
                 sprint.finish_writing(c, it, text, d)
+            elif it["task"] == "news" and action == "start":
+                sprint.start_news(c, it, [str(x) for x in form.getlist("right")], [str(x) for x in form.getlist("missed")], d)
             elif it["task"] == "news" and action == "answer":
                 if key and form.get("keep") == key:
-                    sprint.finish_news(c, it, [str(form.get(f"q{i}") or "").strip() for i in range(len(w["quiz"]))], d)
+                    sprint.finish_news(c, it, [str(form.get(f"q{i}") or "").strip() for i in range(len(w["quiz"]))], d,
+                                       subtitles=form.get("subtitles") == "1")
                 else:   # from a page with an older quiz
                     sprint.save_draft(c, item_id, "", 0, answers(form))
         except llm.Unavailable as e:
@@ -529,7 +538,7 @@ def create_app() -> FastAPI:
             S = sprint.get(c, goal_id)
             return page(request, "sprint.html", g=g, S=S, days=runs(sprint.schedule(c, S, D.today())), today=D.today(),
                         plan_text=sprint.format_plan(S["plan"]), weak=core.weak_points(c, goal_id),
-                        resolved=core.weak_points(c, goal_id, resolved=True), tests=ladder.tests(c, goal_id),
+                        words=core.words(c, goal_id), heard=sprint.understood(c, goal_id), resolved=core.weak_points(c, goal_id, resolved=True), tests=ladder.tests(c, goal_id),
                         job=jobs.state(c, f"goal:{goal_id}"), nav="goals",
                         texts=c.execute("SELECT * FROM sprint_texts WHERE goal_id = ? AND used IS NULL ORDER BY id",
                                         (goal_id,)).fetchall())
@@ -747,6 +756,11 @@ def create_app() -> FastAPI:
     @app.post("/weak/{wp_id}/resolve")
     def resolve_weak(wp_id: int, to: str = Form("/goals")):
         core.resolve_weak_point(db.connect(), wp_id)
+        return back(to)
+
+    @app.post("/words/{word_id}/resolve")
+    def resolve_word(word_id: int, to: str = Form("/goals")):
+        db.connect().execute("UPDATE words SET resolved_at = datetime('now') WHERE id = ?", (word_id,))
         return back(to)
 
     return app

@@ -1,9 +1,14 @@
 {% extends "base.html" %}
-{% from "_macros.html" import task_head, task_done, task_error, checked, job_status, side_question %}
+{% from "_macros.html" import task_head, task_done, task_error, checked, job_status, side_question, sheet_head %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
 {% block head %}<script src="/static/task.js?v={{ V }}" defer></script>{% if job.busy and it.state == 'todo' and not w.quiz %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
 {% block page %}focus{% endblock %}
 {% macro article(i) %}Nachricht {{ i }} von {{ w.stories|length }}{% if w.titles and w.titles[i - 1] %} · {{ w.titles[i - 1] }}{% endif %}{% endmacro %}
+{# but: words being matched on the same page. #}
+{% macro words(but=[]) %}
+  {% for all in w.words %}{% set a = all|rejectattr('word', 'in', but)|list %}{% if a %}<div class="known"><p class="n" lang="de">{{ article(loop.index) }}</p>
+    <dl>{% for x in a %}<div><dt lang="de">{{ x.word }}</dt><dd>{{ x.meaning }}</dd></div>{% endfor %}</dl></div>{% endif %}{% endfor %}
+{% endmacro %}
 {% block body %}
 {% set e = w.episode %}
 {{ task_head(it, name, steps) }}
@@ -19,13 +24,44 @@
     {{ job_status(job, 'Getting the episode and writing the questions…', '/items/%d' % it.id) }}
   </section>
 
+{% elif intro %}
+  <form method="post" action="/items/{{ it.id }}/task/start" class="before">
+    {% if intro.match %}
+    <section class="next">
+      <h2>Words you missed in earlier news</h2>
+      <p class="muted">Tap a word, then its meaning.</p>
+      <div class="match">
+        <div lang="de">{% for x in intro.match %}<button type="button" class="btn" data-id="{{ x.id }}" data-means="{{ x.meaning }}">{{ x.word }}</button>{% endfor %}</div>
+        <div>{% for m in intro.meanings %}<button type="button" class="btn">{{ m }}</button>{% endfor %}</div>
+      </div>
+    </section>
+    {% endif %}
+    {% if w.words and w.words|select|list %}
+    <section class="next">
+      <h2>Words in today's news</h2>
+      {{ words(but=intro.match|map(attribute='word')|list) }}
+    </section>
+    {% endif %}
+    <button class="btn primary">Watch the news →</button>
+  </form>
+
 {% elif it.state == 'todo' %}
   {% set d = kept.said %}
+  {% set beside %}
+    <div class="beside">
+      {{ side_question(it, hint='Which word?') }}
+      {% if e.video and w.captions %}<button type="button" class="btn" id="subtitles" aria-pressed="true" aria-label="Subtitles"><span class="desk">Subtitles</span><span class="phone">CC</span></button>{% endif %}
+      {% if w.words and w.words|select|list %}
+      <button type="button" class="btn phone" popovertarget="words">Words</button>
+      <div class="side sheet" id="words" popover><div class="phone">{{ sheet_head('words', "Words in today's news") }}</div>{{ words() }}</div>
+      {% endif %}
+    </div>
+  {% endset %}
   <div class="watch">
-    {% if e.video %}<div class="screen"><video controls preload="metadata" playsinline src="{{ e.video }}"></video></div>
-    {% else %}<section class="next"><a class="btn" href="https://www.tagesschau.de/einfache-sprache" target="_blank" rel="noopener">Auf tagesschau.de ansehen</a></section>{% endif %}
+    {% if e.video %}<div class="screen"><video controls preload="metadata" playsinline src="{{ e.video }}">{% if w.captions %}<track kind="subtitles" srclang="de" label="Deutsch" src="/items/{{ it.id }}/captions.vtt" default>{% endif %}</video>{{ beside }}</div>
+    {% else %}<section class="next"><a class="btn" href="https://www.tagesschau.de/einfache-sprache" target="_blank" rel="noopener">Auf tagesschau.de ansehen</a>{{ beside }}</section>{% endif %}
     <form method="post" action="/items/{{ it.id }}/task/answer" class="quiz" data-wait="Checking…" data-keep="{{ keep }}" data-at="{{ kept.at }}">
-      <input type="hidden" name="keep" value="{{ keep }}">
+      <input type="hidden" name="keep" value="{{ keep }}"><input type="hidden" name="subtitles">
       {% if kept.earlier %}<div class="note"><p class="small muted">You typed this for questions that have since changed:</p>{% for x in kept.earlier %}<p lang="de">{{ x }}</p>{% endfor %}</div>{% endif %}
       {% for q in w.quiz %}
         {% set name = 'q%d' % loop.index0 %}

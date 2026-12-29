@@ -74,10 +74,23 @@ def model(monkeypatch):
             raise claude.Failed("no usage left")
         return marks(prompt)
 
+    def noted(prompt, system):
+        calls["prompts"].append(system)
+        return {"answer": "Although, or anyway.", "words": [{"word": "kaputt", "meaning": "broken"}] if "kaputt" in prompt else []}
+
+    def listed():
+        if calls["down"]:
+            raise claude.Failed("no usage left")
+        return {"articles": [{"words": []}, {"words": [{"seen": "Leitungen", "word": "die Leitung", "meaning": "pipe"},
+                                                       {"seen": "Dach", "word": "das Dach", "meaning": "roof"}]}, {"words": []}]}
+
+    monkeypatch.setattr(news, "subtitles", lambda day: [{"start": 1.0, "end": 2.5, "text": "In Sofia\nist es <kalt>."},
+                                                        {"start": 90.0, "end": 93.0, "text": "Alles ist kaputt."}])
     monkeypatch.setattr(llm, "answer", answer)
     monkeypatch.setattr(llm, "json_answer", json_answer)
     monkeypatch.setattr(claude, "run", lambda prompt, *, system, schema, **k: (
-        whole(prompt) if schema in (check.TOGETHER, check.RECALLED) else {"answer": "Although, or anyway."} if schema is check.ASKED else one(prompt) if schema is check.LINE else
+        whole(prompt) if schema in (check.TOGETHER, check.RECALLED) else {"answer": "Although, or anyway."} if schema is check.ASKED else
+        noted(prompt, system) if schema is check.NOTED else listed() if schema is sprint.KEY_WORDS else one(prompt) if schema is check.LINE else
         {"minutes": 40, "questions": [{"prompt": "Fill in", "answer": "x", "rubric": "x", "points": 1, "skill": "s"}]}
         if schema is coach.TEST else
         {"marks": [{"score": 1, "feedback": "Right.", "weak_point": None}], "summary": "Ready for B1."}, "sid"))
@@ -368,9 +381,9 @@ def test_news(client, german, now, monkeypatch):   # noqa: F811
     jobs.tick(c)                                                        # ready before anyone opens the app
     i = item(c, "news")["id"]
     assert sprint.work(item(c, "news"))["quiz"]
-    page = client.get(f"/items/{i}").text
+    page = client.post(f"/items/{i}/task/start").text
     articles = ["Nachricht 1 von 3 · Das Wetter in Sofia<", "Nachricht 2 von 3 · Alte Häuser<", "Nachricht 3 von 3<"]
-    assert [page.count(x) for x in articles] == [1, 1, 1]                # which article each question is on
+    assert [page.count(x) for x in articles] == [1, 2, 1]                # which article each question is on, and its words
     assert "<video" in page and "Was ist alt?" in page and "The pipes" in page and "Die Leitungen sind alt" not in page
     assert page.index("Why?") < page.index("Was ist alt?") < page.index("The pipes")   # one a story, in their order
     right = sprint.work(item(c, "news"))["quiz"][0]["right"]
@@ -396,7 +409,86 @@ def test_news(client, german, now, monkeypatch):   # noqa: F811
     jobs.tick(c)
     assert jobs.error(c, f"item:{j}")                                   # a failure is only tried again now and then
     jobs.tick(c, retry=True)
-    assert "<video" in client.get(f"/items/{j}").text
+    assert "missed in earlier news" in client.get(f"/items/{j}").text   # the word asked about the day before
+    assert "<video" in client.post(f"/items/{j}/task/start").text
+
+
+def test_help_with_the_news(client, german, now, model):   # noqa: F811
+    c, gid = german
+    model["down"] = False
+    jobs.tick(c)
+    i = item(c, "news")["id"]
+    key = sprint.keep(item(c, "news"))
+    assert not {"captions", "words"} & sprint.work(item(c, "news")).keys()   # the quiz doesn't wait for them
+    jobs.tick(c)
+    assert sprint.keep(item(c, "news")) == key
+    page = client.get(f"/items/{i}").text
+    assert "die Leitung" in page and "roof" not in page                  # only words that are really in the story
+    assert "<video" not in page and "missed in earlier" not in page      # the words first; none from before yet
+    page = client.post(f"/items/{i}/task/start").text
+    assert "<video" in page and f"/items/{i}/captions.vtt" in page and "die Leitung" in page
+    r = client.get(f"/items/{i}/captions.vtt")
+    assert r.headers["content-type"].startswith("text/vtt")
+    assert "00:00:01.000 --> 00:00:02.500\nIn Sofia\nist es &lt;kalt&gt;.\n\n00:01:30.000 -->" in r.text
+
+    ask = lambda text, **k: client.post(f"/items/{i}/ask", data={"text": text} | k)
+    r = ask("what is kaputt", at="95")
+    assert r.text == "Although, or anyway." and r.headers["x-kept"] == "1"
+    said = model["prompts"][-1]
+    assert "What was just said: Alles ist kaputt.\n" in said and "- Was ist alt?" in said and "Die Leitung ist kaputt." not in said
+    assert "x-kept" not in ask("why is it ist").headers
+    assert [(w["word"], w["asked"]) for w in core.words(c, gid)] == [("kaputt", 1)] and not core.due_words(c, gid, TUE)
+    page = client.post(f"/items/{i}/task/answer", data={"keep": key, "q1": "Die Leitungen.", "subtitles": "1"}).text
+    assert "Richtig" in page
+    heard = sprint.understood(c, gid)[0]
+    assert (heard["right"], heard["of"], heard["subtitles"]) == (1, 3, True)
+    page = client.get(f"/goals/{gid}").text
+    assert "1 of 3" in page and "with subtitles" in page and "broken" in page
+    assert "kaputt: broken" in sprint.summary(c, gid) and "1 of 3" in sprint.summary(c, gid)
+
+
+def test_words_come_back_until_right_on_three_days(client, german, now, monkeypatch):   # noqa: F811
+    c, gid = german
+    core.add_word(c, gid, "die Behörde", "authority", TUE)
+    core.add_word(c, gid, "Behörde", "public authority", TUE)            # the same one
+    word, = core.words(c, gid)
+    assert word["asked"] == 2 and word["meaning"] == "public authority"
+    streaks, now["d"] = [], date(2026, 12, 29)
+    sprint.save(c, gid, now["d"], test_date="2027-01-10")
+    monkeypatch.setattr(news, "latest", lambda seen: {"date": f"x{len(seen)}", "minutes": 8, "about": "", "subtitles": "x", "video": "https://v/x.mp4",
+                                                      "stories": ["In Sofia ist es kalt.", "Die Leitungen sind alt.", "Alles ist kaputt."], "titles": ["", "", ""]})
+    for result in ("skip", "right", "missed", "right", "right", "right"):
+        now["d"] += timedelta(days=1)
+        d = now["d"]
+        jobs.tick(c)
+        jobs.tick(c)
+        i = item(c, "news", d)["id"]
+        page = client.get(f"/items/{i}").text
+        assert "Words you missed in earlier news" in page and "public authority" in page and "pipe" in page
+        client.post(f"/items/{i}/task/start", data={} if result == "skip" else {result: str(word["id"])})
+        client.post(f"/items/{i}/task/start", data={"right": str(word["id"])})   # once
+        streaks.append(c.execute("SELECT streak FROM words").fetchone()[0])
+    assert streaks == [0, 1, 0, 1, 2, 3] and not core.words(c, gid)
+    core.add_word(c, gid, "die Behörde", "authority", now["d"])
+    assert core.words(c, gid)[0]["streak"] == 0                          # asked again: open again
+
+
+def test_help_comes_later_without_touching_what_is_typed(client, german, model, monkeypatch):   # noqa: F811
+    c, gid = german
+    jobs.tick(c)
+    i = item(c, "news")["id"]
+    client.post(f"/items/{i}/draft", data={"keep": sprint.keep(item(c, "news")), "at": "5", "q1": "Meine Antwort."})
+    model["down"] = True
+    jobs.tick(c)
+    w = sprint.work(item(c, "news"))
+    assert "captions" in w and "words" not in w and jobs.error(c, f"help:{i}")   # one without the other
+    model["down"] = False
+    jobs.tick(c)
+    assert "words" not in sprint.work(item(c, "news"))                   # only tried again now and then
+    jobs.tick(c, retry=True)
+    page = client.get(f"/items/{i}").text
+    assert "die Leitung" in page and "Meine Antwort." in page and "<video" in page   # begun: nothing comes before it
+    assert sprint.work(item(c, "news"))["quiz"] == w["quiz"]
 
 
 def test_a_quiz_short_a_question_is_made_again(client, german):   # noqa: F811
@@ -607,6 +699,11 @@ def test_news_page_and_transcript(monkeypatch):
            p("Das waren unsere Nachrichten. Und jetzt kommt das Wetter. Sonne.") + "</tt:tt>")
     s, _ = news.separate(news.sentences(xml))                           # announced in other words
     assert [x.split()[0] for x in s] == ["Eins.", "Zwei.", "Drei."] and all(x.endswith("Wörtern.") for x in s)
+    xml = ('<tt:tt xmlns:tt="http://www.w3.org/ns/ttml"><tt:p begin="00:00:03.000" end="00:00:04.360"><tt:span>* Gong *</tt:span></tt:p>'
+           '<tt:p begin="00:00:05.000" end="00:00:06.000" /><tt:p begin="01:02:03.400" end="01:02:05.000">\n <tt:span>Willkommen  zur</tt:span>\n '
+           '<tt:br />\n <tt:span>tagesschau.</tt:span></tt:p></tt:tt>')
+    assert news.captions(xml) == [{"start": 3723.4, "end": 3725.0, "text": "Willkommen zur\ntagesschau."}]
+    assert "01:02:03.400 --> 01:02:05.000" in news.vtt(news.captions(xml))
     with pytest.raises(news.Unavailable):
         news._get("https://example.com/x.xml")
 

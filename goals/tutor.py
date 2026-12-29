@@ -120,7 +120,8 @@ REVIEW_SCHEMA = {
         "right": {"type": "array", "items": {"type": "integer"},
                   "description": "Ids of known weak points the learner got right without help"},
         "new": {"type": "array", "items": LABEL, "maxItems": 3,
-                "description": "Kinds of mistake that came up more than a slip and aren't known weak points"},
+                "description": "Kinds of mistake that came up more than a slip. Never one that's a known weak point in other "
+                               "words (its id goes in missed)"},
     },
     "required": ["summary", "missed", "right", "new"],
 }

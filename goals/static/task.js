@@ -98,6 +98,60 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     }
   }
+  // Words from earlier news: a word, then its meaning. Right the first time counts towards closing it, wrong starts it over.
+  const match = document.querySelector(".match");
+  if (match) {
+    const [words, meanings] = match.children, form = match.closest("form"), missed = new Set();
+    const note = (name, id) => form.append(Object.assign(document.createElement("input"), {type: "hidden", name, value: id}));
+    const picked = side => side.querySelector("[aria-pressed=true]");
+    match.addEventListener("click", e => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      const was = picked(b.parentElement);
+      if (was) was.ariaPressed = "false";
+      if (was !== b) b.ariaPressed = "true";
+      const word = picked(words), meaning = picked(meanings);
+      if (!word || !meaning) return;
+      word.ariaPressed = meaning.ariaPressed = "false";
+      const id = word.dataset.id;
+      if (word.dataset.means !== meaning.textContent) {
+        if (!missed.has(id)) note("missed", id);
+        missed.add(id);
+        for (const x of [word, meaning]) { x.classList.add("wrong"); setTimeout(() => x.classList.remove("wrong"), 700); }
+        return;
+      }
+      if (!missed.has(id)) note("right", id);
+      word.disabled = true;
+      word.classList.add("right");
+      const said = document.createElement("span");
+      said.lang = "en";
+      said.textContent = meaning.textContent;
+      word.append(said);
+      meaning.remove();
+      if (!words.querySelector("button:not(:disabled)")) meanings.remove();
+    });
+  }
+  // The news: subtitles on or off, remembered in this browser. Asking about a word stops the video.
+  const video = document.querySelector(".screen video"), cc = document.getElementById("subtitles");
+  if (cc) {
+    const track = video.textTracks[0], sent = document.querySelector("input[name=subtitles]");
+    const set = on => {
+      track.mode = on ? "showing" : "disabled";
+      cc.ariaPressed = on;
+      sent.value = on ? "1" : "";
+      try { localStorage.setItem("subtitles", on ? "on" : "off"); } catch {}
+    };
+    let on = true;
+    try { on = localStorage.getItem("subtitles") !== "off"; } catch {}
+    set(on);
+    cc.addEventListener("click", () => set(track.mode !== "showing"));
+    video.textTracks.addEventListener("change", () => { if ((track.mode === "showing") !== (cc.ariaPressed === "true")) set(track.mode === "showing"); });
+  }
+  const beside = document.querySelector(".screen .beside");
+  if (beside) {
+    beside.querySelector("input").addEventListener("focus", () => video.pause());
+    new ResizeObserver(() => document.documentElement.style.setProperty("--ask", beside.offsetHeight + "px")).observe(beside);   // what's stuck above the questions on a phone
+  }
   // Back to the video from a box: leave the box, or a phone scrolls to it again when the keyboard goes.
   for (const v of document.querySelectorAll("video")) for (const on of ["pointerdown", "play"])
     v.addEventListener(on, () => { if (document.activeElement?.matches("textarea, input")) document.activeElement.blur(); });
@@ -123,13 +177,15 @@ document.addEventListener("DOMContentLoaded", () => {
     if (button.disabled) return;
     button.disabled = true;
     out.innerHTML = '<p class="small muted">…</p>';
+    const more = [["before", form.dataset.before || ""], ["at", form.closest(".screen")?.querySelector("video").currentTime || 0]];
     try {
-      const r = await fetch(form.action, {method: "POST", body: new URLSearchParams([...new FormData(form), ["before", form.dataset.before || ""]])}), said = await r.text();
+      const r = await fetch(form.action, {method: "POST", body: new URLSearchParams([...new FormData(form), ...more])}), said = await r.text();
       const asked = document.createElement("p");
       asked.className = "small muted";
       asked.textContent = q;
       out.innerHTML = md(said);
       out.prepend(asked);
+      if (r.headers.get("X-Kept")) asked.textContent += " · Saved for next time";
       if (r.ok) { form.elements.text.value = ""; form.dataset.before = `Question: ${q}\nAnswer: ${said}`; }
     } catch {
       out.textContent = "That didn't work. Try again.";

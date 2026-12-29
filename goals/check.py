@@ -198,9 +198,20 @@ def _marked(mine: str, points: list[list[str]], off: list[bool] | None = None) -
 ASKED = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}
 
 
-def question(language: str, asked: str, about: str, before: str = "") -> str:
-    """A side question. By Claude; the local model if it can't. `about`: what they're working on, with their tries and the
-    corrections; `before`: the last question and its answer."""
+NOTED = {"type": "object", "properties": ASKED["properties"] | {
+    "words": {"type": "array", "maxItems": 5, "description": "Each German word or fixed phrase whose meaning they asked for, or "
+              "that they asked how to say. Empty for any other question (grammar, what happened, a whole sentence), and for names",
+              "items": {"type": "object", "properties": {
+                  "word": {"type": "string", "description": "As in a dictionary, spelled right: a noun in the singular with its "
+                                                            "article (die Behörde), or the plural if it's only used that way (die Trümmer), a verb in the infinitive (horchen)"},
+                  "meaning": {"type": "string", "description": "In English, 1 to 4 words, as it's used here"}},
+                  "required": ["word", "meaning"]}}}, "required": ["answer", "words"]}
+
+
+def question(language: str, asked: str, about: str, before: str = "", note: bool = False) -> tuple[str, list[dict]]:
+    """A side question: (the answer, with `note` the words they didn't know: [{word, meaning}]). By Claude; the local model if
+    it can't. `about`: what they're working on, with their tries and the corrections; `before`: the last question and its answer."""
+    schema = NOTED if note else ASKED
     L = language.capitalize()
     system = (f"An A2 {L} learner has a side question while practising. Answer only what they asked, in plain English, in "
               "one short sentence of at most 15 words (25 for a why). For how to say a word, just the word, with its article "
@@ -211,13 +222,13 @@ def question(language: str, asked: str, about: str, before: str = "") -> str:
     if before:
         system += f"\n\nJust before this, they asked and were told:\n{before}"
     try:
-        got, _ = claude.run(asked, system=system, schema=ASKED, model=claude.MARKER, timeout=30)
-        if got["answer"].strip():
-            return got["answer"].strip()
+        got, _ = claude.run(asked, system=system, schema=schema, model=claude.MARKER, timeout=30)
+        if not got["answer"].strip():
+            raise claude.Failed("no answer")
     except (claude.Failed, OSError):
-        pass
-    return llm.json_answer([{"role": "system", "content": system}, {"role": "user", "content": asked}], ASKED, think=False,
-                           max_tokens=300, **EXACT)["answer"].strip()
+        got = llm.json_answer([{"role": "system", "content": system}, {"role": "user", "content": asked}], schema, think=False,
+                              max_tokens=300, **EXACT)
+    return got["answer"].strip(), got.get("words", [])
 
 
 # What a mistake is called before the second try at a whole text: the model only picks a kind, so it can't give the answer away.

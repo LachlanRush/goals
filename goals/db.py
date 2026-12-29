@@ -235,6 +235,16 @@ CREATE TABLE IF NOT EXISTS sprint_texts (   -- correct texts to rewrite later: t
   added TEXT NOT NULL,
   used TEXT
 );
+CREATE TABLE IF NOT EXISTS words (     -- German words asked about in the news; matched before a later one, right on 3 days closes it
+  id INTEGER PRIMARY KEY,
+  goal_id INTEGER NOT NULL REFERENCES goals(id),
+  word TEXT NOT NULL,                  -- as in a dictionary: das Kühlsystem, horchen
+  meaning TEXT NOT NULL,               -- in English
+  asked INTEGER NOT NULL DEFAULT 1,
+  streak INTEGER NOT NULL DEFAULT 0,   -- days got right in a row
+  last_day TEXT NOT NULL,              -- when it was last asked about or matched: due from the day after
+  resolved_at TEXT
+);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
 """
 

@@ -191,6 +191,13 @@ out each day from it and what's been done:
   the last story two sentences on what happened, in their own words, all in simple German. Ticking a question, or Enter in its box, folds it up and puts it under the open ones, so the next one comes up under the video. Claude (Sonnet) separates the transcript into its articles
   and names each (`news.separate`), held to the ones the presenter clearly announces; if it can't, those announcements alone separate them. Each question
   says which article it's on (Nachricht 2 von 4). The transcript shows only afterwards, article by article. Under each result is a box to ask about it.
+  - **Help with it** (`sprint.prepare_help`, right after the quiz, which works without it): the episode's own German subtitles, on unless they're turned off
+    (remembered in the browser), and up to 5 words an article to know first, by Claude and held to the transcript. Those come before the
+    video, and stay beside it (on a phone behind Words). Beside the video is also a box to ask what a word means; asking stops the video. It gets what was
+    just said, and doesn't answer the quiz.
+  - **Words asked about** there or under a result are kept (`words`). From the day after, up to 5 come before the video, to match with their English, among two
+    meanings that aren't theirs. Right the first time on 3 days in a row closes a word; wrong or asked again starts it over; skipped, it stays due.
+    They're on the sprint's page, with how many news questions were right each day, and Claude gets both for the final test.
 - What's typed or picked in the quiz and the paragraph is saved in the app as it's given (`sprint.save_draft`), not only in the browser, until
   it has been checked. **No change to a task may discard it**: a quiz with something answered is never made again.
 - **Flashcards**: a tick-off; the cards live in Anki.
@@ -209,7 +216,7 @@ it makes in that language, found by testing it. Pictures of book pages are in `p
 All in `db.py`, with what each column is for. Progress comes from `entries` only. Goals, each week's amounts (`week_goals`), the days they're on (`week_days`), the day plan (`slots`) and the day's list
 (`items`) are the checklist; `learning`, `skills`, `stages`, `blocks`, `block_weeks` and `tests` are a learning goal's ladder, and `parts` what its week is split into;
 `milestones`, `project_chats` and `decisions` are its project;
-`sprints` and `sprint_texts` are a sprint's plan and texts, and an item's `task` and `work` its daily task;
+`sprints` and `sprint_texts` are a sprint's plan and texts, `words` what they had to ask about in its news, and an item's `task` and `work` its daily task;
 `chats` is the setup with Claude, `session_messages` and `notes` the sessions, `weak_points` what keeps going
 wrong.
 

@@ -77,6 +77,42 @@ def sentences(xml: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?:])\s+|\n", text) if s.strip()]
 
 
+def captions(xml: str) -> list[dict]:
+    """The subtitles with their times: [{start, end (seconds), text}]. Without sounds (* Gong *)."""
+    out = []
+    for p in (p for p in ET.fromstring(xml).iter() if p.tag.endswith("}p")):
+        lines = [""]
+        for x in p.iter():
+            if x.tag.endswith("}br"):
+                lines.append("")
+            lines[-1] += f" {x.text or ''} "
+        text = "\n".join(t for x in lines if (t := " ".join(re.sub(r"\*[^*]*\*", " ", x).split())))
+        try:
+            start, end = (_seconds(p.get(k, "")) for k in ("begin", "end"))
+        except ValueError:
+            continue
+        if text and end > start:
+            out.append({"start": start, "end": end, "text": text})
+    return out
+
+
+def _seconds(clock: str) -> float:
+    h, m, s = clock.split(":")
+    return round(int(h) * 3600 + int(m) * 60 + float(s), 3)
+
+
+def vtt(cues: list[dict]) -> str:
+    """Captions as the file a browser's video player reads."""
+    clock = lambda s: f"{int(s // 3600):02}:{int(s // 60 % 60):02}:{s % 60:06.3f}"
+    return "WEBVTT\n\n" + "\n".join(f"{clock(x['start'])} --> {clock(x['end'])}\n{html.escape(x['text'], quote=False)}\n" for x in cues)
+
+
+def subtitles(day: str) -> list[dict]:
+    """An episode's captions; none once it's no longer on the page (about two weeks)."""
+    e = next((e for e in episodes(_get(INDEX)) if e["date"] == day), None)
+    return captions(_get(e["subtitles"])) if e else []
+
+
 def announced(said: list[str]) -> list[range]:
     """The stories, by how the presenter announces them (greeting, weather and goodbye left out)."""
     end = next((i for i, s in enumerate(said) if END.search(s)), len(said))

@@ -19,7 +19,7 @@ import sqlite3
 import zlib
 from datetime import date, timedelta
 
-from . import check, core, db, llm, news
+from . import check, claude, core, db, llm, news
 from . import days as D
 
 MINUTES = {"cards": 10, "page": 15, "write": 35, "news": 15}
@@ -359,7 +359,7 @@ def prepare_writing(c: sqlite3.Connection, item_id: int, today: date) -> None:
     else:
         g = group(S, it["topic"])
         weak = [x["text"] for x in core.weak_points(c, it["goal_id"])]
-        weak = random.sample(weak, min(4, len(weak)))   # so the older ones come round too
+        weak = weak[:2] + random.sample(weak[2:], min(2, len(weak[2:])))   # the most frequent, and the older ones come round too
         before = [t for r in c.execute("SELECT * FROM items WHERE goal_id = ? AND task = 'write' ORDER BY id DESC LIMIT 10",
                                        (it["goal_id"],)) if (t := work(r).get("title"))]
         ask = [
@@ -454,11 +454,14 @@ def clear_writing(c: sqlite3.Connection, it: sqlite3.Row) -> None:
     c.execute("UPDATE items SET state = 'todo', done_at = NULL WHERE id = ?", (it["id"],))
 
 
-def ask(c: sqlite3.Connection, it: sqlite3.Row, question: str, before: str = "", i: int = 0) -> str:
-    """A side question: a one-line answer. Not kept. While writing, never the whole sentence they're on; after the news,
-    on question `i`."""
-    w, lang = work(it), get(c, it["goal_id"])["language"] or "german"
-    return check.question(lang, question.strip(), _news_so_far(w, i) if it["task"] == "news" else _text_so_far(w, lang), before)
+def ask(c: sqlite3.Connection, it: sqlite3.Row, question: str, today: date, before: str = "", i: int = 0, at: float = 0) -> tuple[str, bool]:
+    """A side question: (a one-line answer, whether a word was kept for later). While writing, never the whole sentence they're
+    on. In the news, while watching, `at` is how far the video is (seconds); after it, it's on question `i`. The words they ask
+    about there are kept (`core.words`)."""
+    w, lang, on_news = work(it), get(c, it["goal_id"])["language"] or "german", it["task"] == "news"
+    about = _text_so_far(w, lang) if not on_news else _news_so_far(w, i) if w.get("result") else _watching(w, at)
+    said, new = check.question(lang, question.strip(), about, before, note=on_news)
+    return said, any([core.add_word(c, it["goal_id"], x["word"], x["meaning"], today) for x in new])
 
 
 def _text_so_far(w: dict, lang: str) -> str:
@@ -480,6 +483,16 @@ def _text_so_far(w: dict, lang: str) -> str:
         out += [f"They wrote: {s['mine']}\n   Correct: {s['clean']}" + (f" ({s['why']})" if s["why"] else "")
                 for s in w["first"]["sentences"] if not s["right"]]
     return "\n".join(out)
+
+
+def _watching(w: dict, at: float) -> str:
+    heard = " ".join(x["text"] for x in w.get("captions", []) if at - 20 <= x["start"] <= at + 1).replace("\n", " ")
+    return "\n".join(
+        ["They're watching the news, and it's usually about a word they've just heard, maybe misspelled the way it sounded.",
+         *(f"Story {n}: {s}" for n, s in enumerate(w["stories"], 1))] + [f"What was just said: {heard}"] * bool(heard) +
+        ["They still have to answer the questions below on their own. What a word or a sentence means you always tell them, but if they "
+         "ask for the answer to one of these, or what happened, say only: Listen again, that's one of the questions."] +
+        [f"- {q['question']}" for q in w["quiz"]])
 
 
 def _news_so_far(w: dict, i: int) -> str:
@@ -622,7 +635,8 @@ def prepare_news(c: sqlite3.Connection, item_id: int, today: date) -> None:
     w = work(it)
     if not needs_news(c, it):
         return
-    w.pop("none", None)
+    for k in ("none", "captions", "words"):   # those are the episode's (prepare_help)
+        w.pop(k, None)
     seen = {work(r).get("episode", {}).get("date") for r in
             c.execute("SELECT * FROM items WHERE goal_id = ? AND task = 'news' AND state = 'done'", (it["goal_id"],))}
     e = news.latest(seen)
@@ -639,8 +653,108 @@ def prepare_news(c: sqlite3.Connection, item_id: int, today: date) -> None:
             put(c, item_id, w | {"step": "watch", "episode": e, "stories": stories, "titles": titles, "quiz": quiz})
 
 
-def finish_news(c: sqlite3.Connection, it: sqlite3.Row, said: list[str], today: date) -> None:
-    """`said`: an answer to each question; a choice's is its number. The result has the same order."""
+KEY_WORDS = {"type": "object", "properties": {"articles": {"type": "array", "items": {"type": "object", "properties": {
+    "words": {"type": "array", "maxItems": 5, "items": {"type": "object", "properties": {
+        "seen": {"type": "string", "description": "The word as it is in the article, copied exactly (a separable verb: only its main part)"},
+        "word": {"type": "string", "description": "As in a dictionary: a noun in the singular with its article (die Behörde), or the plural if "
+                                                          "it's only used that way (die Trümmer), a verb in the infinitive, with sich if it needs it here"},
+        "meaning": {"type": "string", "description": "In English, 1 to 4 words, as it's used here"}},
+        "required": ["seen", "word", "meaning"]}}}, "required": ["words"]}}}, "required": ["articles"]}
+
+
+def key_words(stories: list[str], quiz: list[dict], lang: str) -> list[list[dict]]:
+    """For each story, up to 5 words to know before it: [{word, meaning}]. By Claude, held to the story by `seen`."""
+    asked = [q["question"] for q in quiz]
+    got, _ = claude.run(
+        "\n\n".join(f"Article {n}: {s}" for n, s in enumerate(stories, 1)) + "\n\nThe questions they'll answer while watching:\n" +
+        "\n".join(f"- {x}" for x in asked), schema=KEY_WORDS, model=claude.MARKER, timeout=120, system=(
+            f"A learner who has just finished A2 {lang.capitalize()} is about to watch these news articles, and gets lost because they miss "
+            "words. For each article, in order, give the words to look at first: 3 to 5 that they probably don't know and "
+            "that the article can't be followed without, in the order they come. Leave out names, words the article itself explains, words that are "
+            "nearly the same in English, and everyday A2 words. No word twice, also not in another article."))
+    if len(got["articles"]) != len(stories):
+        raise claude.Failed("The words didn't match the articles")
+    return [[{"word": x["word"].strip(), "meaning": x["meaning"].strip()} for x in a["words"]
+             if x["seen"].strip().lower() in s.lower() and x["word"].strip() and x["meaning"].strip()][:5]
+            for a, s in zip(got["articles"], stories)]
+
+
+def needs_help(it: sqlite3.Row) -> bool:
+    """Its quiz is ready, but not its subtitles or its words."""
+    w = work(it)
+    return bool(w.get("quiz")) and not ("captions" in w and "words" in w)
+
+
+def prepare_help(c: sqlite3.Connection, item_id: int, today: date) -> None:
+    """In the background, after the quiz: what makes the video easier, its subtitles and the words to know first. The quiz
+    works without either, so each is added when it's there and a failure is tried again later (jobs.tick)."""
+    w = work(core.item(c, item_id))
+    lang, episode = get(c, core.item(c, item_id)["goal_id"])["language"] or "german", w["episode"]["date"]
+    failed = None
+    for key, make in (("captions", lambda: news.subtitles(episode)), ("words", lambda: key_words(w["stories"], w["quiz"], lang))):
+        if key in w:
+            continue
+        try:
+            got = make()
+        except (news.Unavailable, claude.Failed, OSError) as e:
+            failed = failed or e
+            continue
+        with c:   # only this is added: the quiz may be in use
+            c.execute("BEGIN IMMEDIATE")
+            it = core.item(c, item_id)
+            if it["state"] == "todo" and work(it).get("quiz") == w["quiz"]:
+                put(c, item_id, work(it) | {key: got})
+    if failed:
+        raise failed
+
+
+def before_news(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> dict | None:
+    """What comes before the video, besides the day's words: {match: words from earlier news, meanings: theirs and two others,
+    shuffled}. None once they've started, or if there's nothing to show."""
+    w = work(it)
+    if it["state"] != "todo" or not w.get("quiz") or w.get("started") or any(x.strip() for x in kept(c, it)["said"].values()):
+        return None
+    match = core.due_words(c, it["goal_id"], today)
+    if not match and not any(w.get("words", [])):
+        return None
+    meanings = [x["meaning"] for x in match]
+    others = {r["meaning"] for r in c.execute("SELECT meaning FROM words WHERE goal_id = ?", (it["goal_id"],))} - set(meanings)
+    if len(others) < 2:
+        others |= {x["meaning"] for a in w.get("words", []) for x in a} - set(meanings)
+    others = sorted(others)
+    shuffle = random.Random(it["id"])   # the same each time the page loads
+    meanings += shuffle.sample(others, min(2, len(others))) if match else []
+    shuffle.shuffle(meanings)
+    return {"match": match, "meanings": meanings}
+
+
+def start_news(c: sqlite3.Connection, it: sqlite3.Row, right: list[str], missed: list[str], today: date) -> None:
+    """On to the video. right, missed: ids of the matched words; one that was skipped stays due."""
+    with c:
+        c.execute("BEGIN IMMEDIATE")
+        w = work(core.item(c, it["id"]))
+        if w.get("started"):
+            return
+        for x in core.due_words(c, it["goal_id"], today):
+            if str(x["id"]) in missed or str(x["id"]) in right:
+                core.matched_word(c, x["id"], str(x["id"]) not in missed, today)
+        put(c, it["id"], w | {"started": True})
+
+
+def understood(c: sqlite3.Connection, goal_id: int) -> list[dict]:
+    """Each quiz that was answered, newest first: {date, right, of, subtitles: whether they were on}."""
+    out = []
+    for r in c.execute("SELECT date, work FROM items WHERE goal_id = ? AND task = 'news' AND state = 'done' ORDER BY date DESC, id DESC",
+                       (goal_id,)):
+        w = work(r)
+        if w.get("result"):
+            out.append({"date": r["date"], "right": sum(1 for x in w["result"] if x["ok"]), "of": len(w["result"]),
+                        "subtitles": w.get("subtitles")})
+    return out
+
+
+def finish_news(c: sqlite3.Connection, it: sqlite3.Row, said: list[str], today: date, subtitles: bool = False) -> None:
+    """`said`: an answer to each question; a choice's is its number. The result has the same order. `subtitles`: they were on."""
     w, lang = work(it), get(c, it["goal_id"])["language"] or "german"
     asked = {i: {"question": q["question"], "story": story, "learner": x}
              for i, (q, story, x) in enumerate(zip(w["quiz"], w["stories"], said)) if q["kind"] != "choice" and check.norm(x)}
@@ -654,7 +768,7 @@ def finish_news(c: sqlite3.Connection, it: sqlite3.Row, said: list[str], today: 
             m = marked.get(i, {"sentences": [], "understood": False, "note": ""})
             w["result"].append({"sentences": m["sentences"], "ok": m["understood"], "note": m["note"]})
             _said_checked(c, it["id"], m["sentences"])
-    w["step"] = "done"
+    w |= {"step": "done", "subtitles": subtitles}
     put(c, it["id"], w)
     _finish(c, it, today)
 
@@ -676,7 +790,11 @@ def summary(c: sqlite3.Connection, goal_id: int) -> str:
          f", {S['start_date']} to {S['test_date']}", "Covered:"] +
         [f"- {x['name']}: {x['use']} (tables: {'; '.join(p['title'] for p in x['pages'])})" for x in S["plan"]] +
         ["Mistakes still coming up:"] +
-        ([f"- {x['text']} ({x['hits']}×)" for x in core.weak_points(c, goal_id)] or ["- none"]))
+        ([f"- {x['text']} ({x['hits']}×)" for x in core.weak_points(c, goal_id)] or ["- none"]) +
+        (["Words they had to ask about in the news, and don't know yet:"] + [f"- {x['word']}: {x['meaning']}" for x in core.words(c, goal_id)[:20]]
+         if core.words(c, goal_id) else []) +
+        (["Questions on the daily news (listening) they got right, newest first: " +
+          ", ".join(f"{x['right']} of {x['of']}" for x in heard)] if (heard := understood(c, goal_id)) else []))
 
 
 def carry_on(c: sqlite3.Connection, goal_id: int, name: str) -> int:

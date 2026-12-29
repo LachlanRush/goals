@@ -47,7 +47,24 @@
   </section>
 {% endif %}
 
+{% if words %}
+<section>
+  <p class="label">Words missed in the news</p>
+  <ul class="list">
+    {% for x in words %}<li class="row"><span class="title"><span lang="de">{{ x.word }}</span> <span class="muted small">{{ x.meaning }}</span></span>
+      <form method="post" action="/words/{{ x.id }}/resolve" class="inline"><input type="hidden" name="to" value="{{ to }}"><button class="link">Got it</button></form></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
 
+{% if heard %}
+<section>
+  <p class="label">News questions right</p>
+  <ul class="list">
+    {% for x in heard %}<li class="row"><span class="title">{{ x.right }} of {{ x.of }}</span><span class="muted small">{{ x.date|nice_date }}{% if x.subtitles %} · with subtitles{% endif %}</span></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
 </div>
 <div class="side">
 <section>

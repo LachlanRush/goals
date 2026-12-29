@@ -299,5 +299,41 @@ def weak_point_right(c: sqlite3.Connection, wp_id: int, item_id: int) -> None:
         resolve_weak_point(c, wp_id)
 
 
+# Words asked about in the news (sprint.py): kept like weak points, and closed after 3 days right in a row.
+
+
+def words(c: sqlite3.Connection, goal_id: int) -> list[sqlite3.Row]:
+    return c.execute("SELECT * FROM words WHERE goal_id = ? AND resolved_at IS NULL ORDER BY asked DESC, last_day DESC, id DESC",
+                     (goal_id,)).fetchall()
+
+
+def add_word(c: sqlite3.Connection, goal_id: int, word: str, meaning: str, today: date) -> bool:
+    """One they had to ask about. Asked again, it starts over, even if it was closed."""
+    word, meaning = " ".join(word.split())[:80], " ".join(meaning.split())[:80]
+    if not word or not meaning:
+        return False
+    bare = lambda w: re.sub(r"^(der|die|das) ", "", w.lower())
+    same = next((r for r in c.execute("SELECT * FROM words WHERE goal_id = ?", (goal_id,)) if bare(r["word"]) == bare(word)), None)
+    if same:
+        c.execute("UPDATE words SET meaning = ?, asked = asked + 1, streak = 0, last_day = ?, resolved_at = NULL WHERE id = ?",
+                  (meaning, today.isoformat(), same["id"]))
+    else:
+        c.execute("INSERT INTO words (goal_id, word, meaning, last_day) VALUES (?, ?, ?, ?)",
+                  (goal_id, word, meaning, today.isoformat()))
+    return True
+
+
+def due_words(c: sqlite3.Connection, goal_id: int, today: date) -> list[sqlite3.Row]:
+    """The next to match: at most 5, not on the day they came up."""
+    return c.execute("SELECT * FROM words WHERE goal_id = ? AND resolved_at IS NULL AND last_day < ? "
+                     "ORDER BY last_day, streak, id LIMIT 5", (goal_id, today.isoformat())).fetchall()
+
+
+def matched_word(c: sqlite3.Connection, word_id: int, right: bool, today: date) -> None:
+    c.execute("UPDATE words SET streak = CASE WHEN ? THEN streak + 1 ELSE 0 END, last_day = ? WHERE id = ?",
+              (right, today.isoformat(), word_id))
+    c.execute("UPDATE words SET resolved_at = datetime('now') WHERE id = ? AND streak >= 3", (word_id,))
+
+
 def resolve_weak_point(c: sqlite3.Connection, wp_id: int) -> None:
     c.execute("UPDATE weak_points SET resolved_at = datetime('now') WHERE id = ?", (wp_id,))
