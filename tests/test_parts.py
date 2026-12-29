@@ -57,10 +57,11 @@ def test_any_order_each_to_its_own_part(client, c, fake):   # noqa: F811
     assert order(client) == ["Learn", "Python", "Project"]
 
     page = client.post("/parts/3", data={"amount": "20"}).text         # the last one first
-    assert "20 min of 1 h 45 min this week" in page and "0 min of 1 h this week" in page
+    assert "this week" not in page and "Minutes" not in page and 'href="/parts/2"' in page   # only things to click
+    assert 'value="20"' in client.get("/parts/3").text and "Undo" in client.get("/parts/3").text
     client.post("/parts/2", data={"amount": "15"})
     assert split(c) == {"Learn": (0, 225), "Python": (15, 60), "Project": (20, 105)}
-    assert order(client) == ["Learn", "Project", "Python"]             # furthest behind first
+    assert order(client) == ["Learn", "Python", "Project"]             # always the same
     assert (token(c)["done"], token(c)["begun"], token(c)["minutes"]) == (False, True, 45)
 
     # the app's own: a session, as long as its part of the day, that counts for it
@@ -69,7 +70,7 @@ def test_any_order_each_to_its_own_part(client, c, fake):   # noqa: F811
     assert "← Cloud security" in r.text
     client.post(f"/items/{item(c)['id']}/done", data={"amount": "45"})
     assert split(c) == {"Learn": (45, 225), "Python": (15, 60), "Project": (20, 105)} and core.progress(c, 1, MON) == 80
-    assert token(c)["done"] and token(c)["fixed"] and "Look back" in client.get("/run/1").text   # nothing of it only ticked
+    assert token(c)["done"] and token(c)["fixed"]   # nothing of it only ticked
     assert week_on(c, MON) == ([14, 15, 16, 17, 18], 0)
 
     client.post("/parts/2", data={"amount": "35"})                     # changed, not added; and still open once the day is done
@@ -142,14 +143,14 @@ def test_a_test_day(client, c, fake, now):   # noqa: F811
     assert token(c, day)["minutes"] == 80 and 'data-goal="1"' in client.get("/week").text
     client.post("/parts/2", data={"amount": "20"})                     # the others aren't locked by it
     page = client.get("/run/1").text
-    assert "Block test" in page and "Open the test" in page
+    assert "Block test" in page
     assert client.get("/run/1/session").url.path == f"/tests/{t['id']}"
     client.post("/tick", data={"goal_id": 1, "on": "1"})
     assert token(c, day)["done"] and client.get("/run/1/session").url.path == f"/tests/{t['id']}"   # ticked, but not taken
     client.post("/tick", data={"goal_id": 1})
     client.post(f"/tests/{t['id']}/submit", data={"a0": "x", "a1": "y"})
     assert split(c, day) == {"Learn": (20, 225), "Python": (20, 60), "Project": (0, 105)}
-    assert token(c, day)["title"] == "Cloud security" and not token(c, day)["done"] and "Look back" in client.get("/run/1").text
+    assert token(c, day)["title"] == "Cloud security" and not token(c, day)["done"]
 
 
 def test_a_lighter_week_and_back(client, c, now):   # noqa: F811

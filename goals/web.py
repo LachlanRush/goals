@@ -183,8 +183,8 @@ def create_app() -> FastAPI:
         core.day(c, d)
         if (g := with_parts(c, goal_id)):
             today = dayplan.parts_today(c, d, goal_id)
-            return page(request, "parts.html", g=g, focus=ladder.week_focus(c, goal_id, d), nav="today", proj=project_card(c, g),
-                        proj_part=project.part_of(today["parts"]), **today)
+            return page(request, "parts.html", g=g, nav="today", proj=project_card(c, g), proj_part=project.part_of(today["parts"]),
+                        parts=sorted(today["parts"], key=lambda p: (not p["app"], p["id"])))
         steps = sprint.run(c, goal_id, d)
         if steps:
             return back(f"/items/{next((s for s in steps if not s['done']), steps[0])['id']}")
@@ -202,6 +202,14 @@ def create_app() -> FastAPI:
         c, d = db.connect(), D.today()
         core.day(c, d)
         return back(f"/items/{dayplan.open_session(c, d, goal_id)}" if with_parts(c, goal_id) else "/")
+
+    @app.get("/parts/{part_id}", response_class=HTMLResponse)
+    def part(request: Request, part_id: int):
+        c, d = db.connect(), D.today()
+        row = found(c.execute("SELECT * FROM parts WHERE id = ? AND NOT app", (part_id,)).fetchone())
+        g = found(with_parts(c, row["goal_id"]))
+        core.day(c, d)
+        return page(request, "part.html", g=g, nav="today", p=next(p for p in dayplan.parts_today(c, d, g["id"])["parts"] if p["id"] == part_id))
 
     @app.post("/parts/{part_id}")
     def log_part(part_id: int, amount: str = Form(...)):

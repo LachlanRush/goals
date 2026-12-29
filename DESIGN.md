@@ -140,10 +140,10 @@ A learning goal's week can be split into parts (`parts.py`), each with a name an
 Project 1 h 45". One is the app's own sessions and tests, the others are done elsewhere. Claude's plan sets them when asked
 to, and they're edited in the goal's settings. A goal without parts works as if there were no such thing.
 
-- It's one token on Today and Week, as long as a day's share of the week, or what's left of it. Opening it (`/run/{goal}`) shows the parts, to
-  do in any order, with each one's own week so far. The one with the smallest share of its time done comes first.
-- The app's part opens the session, or the test when one's due. The others have Done, with the minutes, which can be changed
-  or undone that day.
+- It's one token on Today and Week, as long as a day's share of the week, or what's left of it. Opening it (`/run/{goal}`) shows the parts as
+  things to click, always in the same order, **and nothing else** (your words, 2026-12-29: "i dont need to see more than that"): no minutes, bars or topics.
+- The app's part opens the session, or the test when one's due, and the project's its chat. Any other opens a page of its own with Done and
+  the minutes, which can be changed or undone that day.
 - Its day is done when a day's share is logged, whichever parts it went to. Ticking it logs what's left of the share to the part
   furthest behind, and unticking takes only that back. Dragging it to a day gone by does the same for that day.
 - On a test's day the token has the test's name until it's done. A test that's not taken is there again the next day.
