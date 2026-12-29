@@ -38,7 +38,7 @@
     <form method="post" action="/items/{{ it.id }}/task/answer" id="answer" class="stack" data-wait="Checking…" data-keep="{{ keep }}" data-at="{{ kept.at }}">
       <input type="hidden" name="keep" value="{{ keep }}">
       <input type="hidden" name="i" value="{{ place(w) }}">
-      <textarea name="text" rows="1" required enterkeyhint="send" lang="{{ code }}" aria-label="In {{ L }}" placeholder="In {{ L }}" autofocus autocomplete="off" autocorrect="off" spellcheck="false">{{ kept.said.text if 'text' in kept.said else line.tries[-1].mine if line.tries }}</textarea>
+      <textarea name="text" rows="1" required lang="{{ code }}" aria-label="In {{ L }}" placeholder="In {{ L }}" autofocus autocomplete="off" autocorrect="off" spellcheck="false">{{ kept.said.text if 'text' in kept.said else line.tries[-1].mine if line.tries }}</textarea>
     </form>
     <div class="actions">
       <button class="btn primary" form="answer">Check</button>
@@ -58,7 +58,7 @@
     <p>{{ w.lines|map(attribute='en')|join(' ') }}</p>
     <form method="post" action="/items/{{ it.id }}/task/finish" class="stack" data-wait="Checking each sentence…" data-keep="{{ keep }}" data-at="{{ kept.at }}">
       <input type="hidden" name="keep" value="{{ keep }}">
-      <textarea name="text" rows="9" required enterkeyhint="send" lang="{{ code }}" aria-label="The whole text" autocomplete="off" autocorrect="off" spellcheck="false">{{ kept.said.text }}</textarea>
+      <textarea name="text" rows="9" required lang="{{ code }}" aria-label="The whole text" autocomplete="off" autocorrect="off" spellcheck="false">{{ kept.said.text }}</textarea>
       <button class="btn primary">Check</button>
     </form>
   </section>

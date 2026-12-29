@@ -72,6 +72,9 @@ The same pages, laid out differently on purpose (the two blocks at the end of `s
   `.sheet`, a native popover. Sessions, tasks and tests (`focus` on the body) hide the tabs and keep the way back at the top.
 - **A desktop** uses the width: two columns, tabs at the top. A sheet that's also `.side` is simply the second column there.
 - `.phone` and `.desk` mark what only one of them shows.
+- **Enter** in a text box sends on a desktop, as the form's button does, and Shift+Enter is a new line. On a phone it's a new line, and the button
+  sends. `static/enter.js` does it for every page, so a new box needs nothing. In a test it goes to the next question, and on the last asks
+  whether to hand it in. Only a sprint's plan keeps Enter for new lines, because each line of it is an entry (`data-enter="line"`); Ctrl+Enter saves it.
 
 **Feedback** is a folded line at the end of every page (`base.html`, `static/feedback.js`), for what's working and what isn't. Sent, it's a
 ticket in idle-code's `goals` project, whatever project the goal on the page has, with the page's path and title as its `context`.
@@ -170,7 +173,7 @@ goal's settings. A goal with neither that nor milestones works as if there were 
   starts again from the end of the chat.
 - **A decision** is Claude's write-up once you agree: what, why (your reasons), what it gives up, what to build. It's a draft you can
   edit, saved as you type. A rewrite by Claude never replaces what you've changed meanwhile: it's a second draft then.
-- **Only your tap sends it.** Claude has web search and nothing else, and no code but the decision's Send button's sends one
+- **Only you send it**, with its Send button or Enter in one of its boxes. Claude has web search and nothing else, and no code but that form's sends one
   (`idle.send`; the only other caller is the feedback box, above, which is yours too). It goes to
   the project set on the goal, as a build that waits its turn.
 - **One ticket each.** The draft is claimed in the database before it goes out. If idle-code isn't answering, nothing arrived: it's a draft
@@ -208,7 +211,7 @@ out each day from it and what's been done:
 - **News** (every day; an earlier one when there's no new one, as at weekends): the newest Tagesschau in Einfacher Sprache not done yet (it comes out in the evening, so
   usually the day before's), ready with its questions when the day starts at 04:00 (`jobs.run_daily`). The video
   is at the top, as big as leaves room for one question, and scrolls with the rest as one page. The questions, one a story and in their order, are under it: choices, a short answer, and for
-  the last story two sentences on what happened, in their own words, all in simple German. Ticking a question, or Enter in its box, folds it up and puts it under the open ones, so the next one comes up in its place. Claude (Sonnet) separates the transcript into its articles
+  the last story two sentences on what happened, in their own words, all in simple German. Ticking a question, or Enter in its box on a desktop, folds it up and puts it under the open ones, so the next one comes up in its place. Claude (Sonnet) separates the transcript into its articles
   and names each (`news.separate`), held to the ones the presenter clearly announces; if it can't, those announcements alone separate them. Each question
   says which article it's on (Nachricht 2 von 4). The transcript shows only afterwards, article by article. Under each result is a box to ask about it.
   - **Help with it** (`sprint.prepare_help`, right after the quiz, which works without it): the episode's own German subtitles, on unless they're turned off

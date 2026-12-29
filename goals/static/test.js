@@ -42,6 +42,7 @@ document.addEventListener("DOMContentLoaded", () => {
   show(was !== null ? Number(was) : blanks().length ? boxes.indexOf(blanks()[0]) : last);
   next.addEventListener("click", () => go(at + 1));
   back.addEventListener("click", () => go(at - 1));
+  form.addEventListener("enter", e => { if (at < last) { e.preventDefault(); go(at + 1); } });   // enter.js; on the last one it hands in
   form.addEventListener("submit", e => {
     const left = blanks();
     if (!confirm(left.length ? `Hand it in with ${left.length} left blank?` : "Hand it in?")) {

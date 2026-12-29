@@ -50,3 +50,15 @@ def test_a_page_that_waits_leaves_the_reload_to_the_box(client, c, monkeypatch):
     monkeypatch.setattr(jobs, "busy", lambda key: True)
     page = client.get("/goals/1").text
     assert '<meta name="reload" content="5">' in page and "http-equiv" not in page
+
+
+def test_enter_is_the_same_on_every_page(client, c, builder):   # noqa: F811
+    """enter.js presses a form's first button, as a browser does from a one-line box: in a decision, never Discard."""
+    from test_project import draft
+    draft(c)
+    for url in ("/", "/week", "/goals", "/goals/1", "/run/1", AT, "/tests/1"):
+        assert client.get(url).text.count('src="/static/enter.js') == 1
+    first = lambda: client.get(AT).text.split('class="next stack draft"')[1].split("<button")[1]   # noqa: E731
+    assert first().startswith(' class="btn primary">Send to bank-security')
+    c.execute("UPDATE goals SET project = ''")
+    assert first().startswith(" hidden disabled>")

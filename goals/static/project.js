@@ -117,12 +117,6 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   box.value ||= sessionStorage.getItem(KEPT) || "";
 
-  // Enter sends where there's a keyboard; on a phone it's a new line, as in what's pasted.
-  box.addEventListener("keydown", e => {
-    if (e.key === "Enter" && !e.isComposing && (e.ctrlKey || e.metaKey || !e.shiftKey && matchMedia("(pointer: fine)").matches)) {
-      e.preventDefault(); say.requestSubmit();
-    }
-  });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(URLS.page); });   // back from idle-code
 
   // the milestones' form

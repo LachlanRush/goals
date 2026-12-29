@@ -55,7 +55,7 @@
         {% if d.error %}<p class="warned">Not sent: {{ d.error }}. It's kept here, so you can send it again.</p>{% endif %}
         <div class="actions">
           {% if g.project %}<button class="btn primary">Send to {{ g.project }}</button>
-          {% else %}<p class="small">To send it, set this goal's idle-code project in <a href="/goals/{{ g.id }}">its settings</a>.</p>{% endif %}
+          {% else %}<p class="small">To send it, set this goal's idle-code project in <a href="/goals/{{ g.id }}">its settings</a>.</p><button hidden disabled></button>{# or Enter in a box would press Discard #}{% endif %}
           <button class="link" formaction="/decisions/{{ d.id }}/discard" formnovalidate>Discard</button>
         </div>
       </form>

@@ -47,7 +47,6 @@ function keepAnswers(form, key) {
 document.addEventListener("DOMContentLoaded", () => {
   for (const form of document.querySelectorAll("form[data-wait]")) {
     const button = [...form.elements].find(x => x.type === "submit"), label = button.textContent, key = form.dataset.keep;
-    const boxes = [...form.querySelectorAll("textarea")];
     const sent = key ? keepAnswers(form, key) : () => {};
     form.addEventListener("submit", e => {
       if (button.disabled) { e.preventDefault(); return; }
@@ -56,8 +55,6 @@ document.addEventListener("DOMContentLoaded", () => {
       button.textContent = form.dataset.wait;
     });
     addEventListener("pageshow", () => { button.disabled = false; button.textContent = label; });
-    // Enter sends; Shift+Enter is a new line. A phone's keyboard may only say that a line break is coming. In the news
-    // quiz it ticks that question, which folds it up, and sends once all are ticked.
     const ticks = [...form.querySelectorAll(".shut input")];
     // A ticked question goes under the open ones (style.css), so the next one comes up in its place. One that's unticked goes
     // back to its own. The page only scrolls if what's next isn't all on screen.
@@ -66,36 +63,24 @@ document.addEventListener("DOMContentLoaded", () => {
       (to?.closest(".q") || button).scrollIntoView({block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
     };
     for (const t of ticks) t.addEventListener("change", () => show(t));
-    const send = b => {
-      const tick = b.closest(".q")?.querySelector(".shut input");
+    // Enter (enter.js) in the news quiz ticks that question, which folds it up, and sends once all are ticked.
+    form.addEventListener("enter", e => {
+      const b = e.target, tick = b.closest(".q")?.querySelector(".shut input");
       const answered = tick && b.value.trim();
       if (answered) { b.blur(); tick.checked = true; }
-      if (ticks.every(t => t.checked)) form.requestSubmit();
-      else if (answered) show(tick);
-    };
+      if (ticks.every(t => t.checked)) return;
+      e.preventDefault();
+      if (answered) show(tick);
+    });
     // One without an answer that's needed opens again when it's sent.
     form.addEventListener("invalid", e => {
       const tick = e.target.closest(".q")?.querySelector(".shut input");
       if (tick) tick.checked = false;
     }, true);
-    for (const b of boxes) {
-      let shift = false;
-      if (form.id === "answer" && !CSS.supports("field-sizing", "content")) {   // a browser that can't grow it by itself
-        const fit = () => { b.style.height = "auto"; b.style.height = b.scrollHeight + b.offsetHeight - b.clientHeight + "px"; };
-        b.addEventListener("input", fit);
-        fit();
-      }
-      b.addEventListener("keydown", e => {
-        shift = e.shiftKey;
-        if (e.key !== "Enter" || e.isComposing || shift) return;
-        e.preventDefault();
-        send(b);
-      });
-      b.addEventListener("beforeinput", e => {
-        if (shift || !["insertLineBreak", "insertParagraph"].includes(e.inputType)) return;
-        e.preventDefault();
-        send(b);
-      });
+    if (form.id === "answer" && !CSS.supports("field-sizing", "content")) {   // a browser that can't grow it by itself
+      const b = form.elements.text, fit = () => { b.style.height = "auto"; b.style.height = b.scrollHeight + b.offsetHeight - b.clientHeight + "px"; };
+      b.addEventListener("input", fit);
+      fit();
     }
   }
   // Words from earlier news: a word, then its meaning. Right the first time counts towards closing it, wrong starts it over.
