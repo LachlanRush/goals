@@ -259,7 +259,7 @@ def test_paragraph(client, german, model):   # noqa: F811
     assert "Show the answer" not in page                                                       # not before a try
     say("show", i="0"), say("next", i="0")
     page = say("answer", i="0", text="es regnet")
-    assert "1 of 3" in page and '"ok">es regnet' in page and "Next →" in page and "<textarea" not in page   # it stays until Next
+    assert "1 of 3" in page and '"ok">es regnet' in page and "Next →" in page and "<textarea" not in page.split("</main>")[0]   # it stays until Next
     assert sprint.keep(item(c, "write")) == ""
     assert client.post(f"/items/{i}/ask", data={"text": "Why regnet?"}).status_code == 200
     page = say("next", i="0")

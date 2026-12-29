@@ -8,7 +8,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const $ = id => document.getElementById(id), say = $("say"), box = say.elements.text;
   const URLS = { page: location.pathname, quiet: location.pathname + "?quiet=1" }, KEPT = "project:" + location.pathname;
   const drafts = root => [...root.querySelectorAll(".draft")];
-  const atEnd = () => innerHeight + scrollY > document.documentElement.scrollHeight - 80;
+  const atEnd = () => scrollY > chatEnd() - 80;
   let timer, loading = 0;
 
   const typed = form => [...form.querySelectorAll("input, textarea")].map(x => x.value).join("\0");
@@ -36,8 +36,9 @@ document.addEventListener("DOMContentLoaded", () => {
       if (old) old.replaceWith(d); else $("drafts").append(d);
     }
     Object.assign($("live").dataset, doc.getElementById("live").dataset);
+    if (feedback.typing()) return true;
     if (news) news.scrollIntoView({ block: "start" });
-    else if (end) scrollTo(0, document.documentElement.scrollHeight);
+    else if (end) scrollTo(0, chatEnd());
     return true;
   }
 
@@ -73,10 +74,10 @@ document.addEventListener("DOMContentLoaded", () => {
       else {
         delete form.dataset.typed;
         delete source[form.id];
-        document.activeElement?.blur?.();
+        if (!feedback.typing()) document.activeElement?.blur?.();
         if (form === say && box.value === text) box.value = "";
         if (mine === loading && !swap(html)) location.reload();
-        if (form === say) scrollTo(0, document.documentElement.scrollHeight);
+        if (form === say && !feedback.typing()) scrollTo(0, chatEnd());
       }
     } catch { problem = "no connection"; }
     if (problem) {
@@ -137,6 +138,6 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   const first = drafts(document)[0];
-  if (first) first.scrollIntoView({ block: "start" }); else scrollTo(0, document.documentElement.scrollHeight);
+  if (first) first.scrollIntoView({ block: "start" }); else scrollTo(0, chatEnd());
   wait();
 });

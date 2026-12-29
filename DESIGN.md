@@ -73,6 +73,16 @@ The same pages, laid out differently on purpose (the two blocks at the end of `s
 - **A desktop** uses the width: two columns, tabs at the top. A sheet that's also `.side` is simply the second column there.
 - `.phone` and `.desk` mark what only one of them shows.
 
+**Feedback** is a folded line at the end of every page (`base.html`, `static/feedback.js`), for what's working and what isn't. Sent, it's a
+ticket in idle-code's `goals` project, whatever project the goal on the page has, with the page's path and title as its `context`.
+
+- goals' own server sends it (`POST /feedback`, `idle.send`). If idle-code isn't answering or refuses, nothing arrived, and it says so. If no
+  answer came back it may have arrived: it says that, with a link to look, and never sends it again by itself.
+- The text stays until it has arrived, kept in the browser for that page as it's typed.
+- A page that waits for a job loads itself again (`reload_in` in `_macros.html`, not a `<meta http-equiv="refresh">`), but not while a note is being typed or sent.
+- It comes after `main`, so it's in no other form. In a chat on a phone the composer keeps the bottom of the screen, and the line is below it, at
+  the end of the scroll. Nothing in a chat takes the focus or the scroll from a note.
+
 Code, wherever a model or the learner writes it (`static/md.js`), gets a dark block of its own, coloured by highlight.js (vendored: 11.11.1's
 common build with PowerShell, Dockerfile and HTTP). The models are told to fence it (`tutor.CODE`); when nothing in a text is fenced, lines
 that are plainly code are found and drawn the same. `tests/test_md.py` has what counts and what doesn't.
@@ -154,7 +164,8 @@ goal's settings. A goal with neither that nor milestones works as if there were 
   starts again from the end of the chat.
 - **A decision** is Claude's write-up once you agree: what, why (your reasons), what it gives up, what to build. It's a draft you can
   edit, saved as you type. A rewrite by Claude never replaces what you've changed meanwhile: it's a second draft then.
-- **Only your tap sends it.** Claude has web search and nothing else, and no code but the Send button's calls `idle.send`. It goes to
+- **Only your tap sends it.** Claude has web search and nothing else, and no code but the decision's Send button's sends one
+  (`idle.send`; the only other caller is the feedback box, above, which is yours too). It goes to
   the project set on the goal, as a build that waits its turn.
 - **One ticket each.** The draft is claimed in the database before it goes out. If idle-code isn't answering, nothing arrived: it's a draft
   again and says so. If the connection broke after it went out, or the app stopped, it may have arrived: the page says so and asks

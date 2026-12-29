@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import task_head, task_done %}
+{% block title %}{{ name }} · Goals{% endblock %}
 {% block page %}focus{% endblock %}
 {% block body %}
 {{ task_head(it, name, steps) }}

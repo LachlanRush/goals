@@ -434,6 +434,21 @@ def create_app() -> FastAPI:
         jobs.kick(c)
         return back(f"/tests/{test_id}")
 
+    # --- the feedback box ----------------------------------------------------------------------------------------
+
+    @app.post("/feedback")
+    def feedback(text: str = Form(""), at: str = Form("", alias="page"), title: str = Form("")):
+        """A ticket for goals itself, from the box at the end of every page (feedback.js). 503: it wasn't made; 504: it may have been."""
+        if not (text := text.replace("\r\n", "\n").strip()):
+            raise HTTPException(400, "There's nothing written")
+        try:
+            idle.send("goals", text, {"page": at, "title": title.removesuffix(" · Goals")})
+        except idle.Unavailable as e:
+            raise HTTPException(503, str(e))
+        except idle.Unsure as e:
+            raise HTTPException(504, str(e))
+        return {"sent": True}
+
     # --- background work -----------------------------------------------------------------------------------------
 
     @app.post("/jobs/retry")

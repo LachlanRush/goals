@@ -84,11 +84,11 @@ a.title, a.what .title { color: inherit; text-decoration: none; font-weight: 550
 details > summary { cursor: pointer; list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
 /* what opens has an arrow: down, then up once open */
-summary.label::after, .list details > summary::after, .go::after {
+summary.label::after, .feedback summary::after, .list details > summary::after, .go::after {
   content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 8px; display: inline-block;
   border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .15s;
 }
-details[open] > summary.label::after, .list details[open] > summary::after { transform: translateY(4px) rotate(225deg); }
+details[open] > summary.label::after, .feedback details[open] > summary::after, .list details[open] > summary::after { transform: translateY(4px) rotate(225deg); }
 .go::after { transform: rotate(-45deg); margin-top: 0; }
 .list details > summary { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
 .list details > :not(summary) { padding: 0 14px; }
@@ -480,10 +480,19 @@ form.grow input[name="name"] { flex: 1; }
 .chip.set { cursor: default; background: none; }
 .done[data-once], .chip.set[data-once] { cursor: pointer; }
 .dayplan.busy { opacity: .7; }
+/* the feedback box, at the end of every page: its line is also the room under the page */
+.feedback { max-width: var(--page); margin: 0 auto; }
+.feedback summary { display: flex; align-items: center; width: fit-content; min-height: 48px; font-size: .9rem; color: var(--muted); }
+.feedback .sent { order: 1; margin-left: 10px; color: var(--ok); font-weight: 600; }
+.feedback .sent::before { content: "✓ "; }
+.feedback form { max-width: 640px; padding-bottom: 12px; }
+.feedback textarea { field-sizing: content; min-height: 6.5em; resize: none; }
+.feedback p { margin: 0; }
 /* A phone: one column, one thing at a time. Tabs at the bottom, sheets for what's only sometimes needed, and room for a
    thumb on everything that's pressed. */
 @media (max-width: 899.98px) {
-  main { max-width: 720px; padding: 16px 16px calc(84px + env(safe-area-inset-bottom)); }
+  main { max-width: 720px; padding: 16px 16px 0; }
+  .feedback { max-width: 720px; padding: 0 16px calc(68px + env(safe-area-inset-bottom)); }
   .desk { display: none !important; }
   h1 { font-size: 1.7rem; }
   .btn, input:not([type=checkbox], [type=radio]), select { min-height: 46px; }
@@ -506,12 +515,13 @@ form.grow input[name="name"] { flex: 1; }
   nav.tabs { inset: auto 0 0 0; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
   nav.tabs a { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 8px 0 9px; font-size: .75rem; }
   nav.tabs svg { width: 23px; height: 23px; }
+  .feedback form { scroll-margin-bottom: calc(68px + env(safe-area-inset-bottom)); }
   /* typing: the keyboard needs the room */
-  body:has(main :is(textarea, input:not([type=checkbox], [type=radio])):focus) nav.tabs { display: none; }
+  body:has(main :is(textarea, input:not([type=checkbox], [type=radio])):focus, .feedback form:focus-within) nav.tabs { display: none; }
 
   /* sessions, tasks and tests: only that, with the way back always in reach */
   .focus nav.tabs { display: none; }
-  .focus main { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+  .focus .feedback { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
   .back { position: sticky; top: 0; z-index: 4; margin: -16px -16px 4px; padding: 4px 16px; min-height: 50px; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(8px); }
   .back a { padding: 8px 12px 8px 0; }
   header.day:has(> .back) { display: contents; }   /* or it would only stick as long as the header is on screen */
@@ -532,7 +542,7 @@ form.grow input[name="name"] { flex: 1; }
   .watch:has(.quiz textarea:focus) .beside { display: none; }   /* the keyboard needs the room */
 
   /* the session fills the screen, with the answer box at the bottom of it */
-  .chatting main { min-height: 100dvh; display: flex; flex-direction: column; padding-bottom: 0; }
+  .chatting main { min-height: 100dvh; display: flex; flex-direction: column; }
   .chatting .cols, .chatting .cols > :first-child, .chatting .cols > :first-child > section { flex: 1; display: flex; flex-direction: column; margin: 0; }
   .chatting .chat { flex: 1; align-content: start; }
   .chatting form.say { margin: 0 -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
@@ -554,14 +564,13 @@ form.grow input[name="name"] { flex: 1; }
   .sheet > section:not(.next) > details > summary.label { min-height: 56px; }
 
   /* today: goals to place above the hours; a tapped block's buttons just above the tabs */
-  .dayplan { --m: .62px; min-height: calc(100dvh - 100px - env(safe-area-inset-bottom)); }
+  .dayplan { --m: .62px; min-height: calc(100dvh - 132px - env(safe-area-inset-bottom)); }
   .chip { padding: 10px 14px; }
   .on .btn { width: 100%; }
   .against > .stack { margin-top: 14px; }
   .plus { width: 44px; }
   /* the week fits the screen: a row a day, sharing the height */
-  main:has(#week) { padding-bottom: 0; }
-  #week { display: flex; flex-direction: column; gap: 10px; min-height: calc(100dvh - 88px - env(safe-area-inset-bottom)); }
+  #week { display: flex; flex-direction: column; gap: 10px; min-height: calc(100dvh - 132px - env(safe-area-inset-bottom)); }
   #week .chip { padding: 5px 10px; }
   .week-days { flex: 1; gap: 6px; margin: 0; }
   .day-col { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); align-items: center; padding: 5px 10px; }
@@ -574,7 +583,8 @@ form.grow input[name="name"] { flex: 1; }
 
 /* A desktop: the whole width. Two columns, what to do now beside the rest. */
 @media (min-width: 900px) {
-  main { padding: 80px 32px 48px; }
+  main { padding: 80px 32px 0; }
+  .feedback { padding: 0 32px; }
   .phone, .back { display: none !important; }
   .cols { display: grid; gap: 28px; align-items: start; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
   .cols.lead { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }

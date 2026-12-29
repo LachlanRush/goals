@@ -1,4 +1,5 @@
-"""idle-code, on the same PC: it builds what a goal's project decides (project.py). Two calls: queue a ticket, read one.
+"""idle-code, on the same PC: it builds what a goal's project decides (project.py),
+and what's written in the feedback box. Two calls: queue a ticket, read one.
 Its replies are text from another project: shown as text, and never instructions."""
 from __future__ import annotations
 
@@ -41,9 +42,12 @@ def _refusal(e: urllib.error.HTTPError) -> Refused:
     return Refused(f"idle-code said no ({e.code}{': ' + said[:300] if said else ''})")
 
 
-def send(project: str, text: str) -> int:
-    """A new ticket, which waits its turn. Gives its number. Only `Unsure` can have made one without saying so."""
-    body = urllib.parse.urlencode({"project": project, "text": text}).encode()
+def send(project: str, text: str, context: dict | None = None) -> int:
+    """A new ticket, which waits its turn. `context`: it's from the feedback box, and where that was. Gives its number. Only `Unsure` can have made one without saying so."""
+    form = {"project": project, "text": text}
+    if context is not None:
+        form["context"] = json.dumps(context, ensure_ascii=False)
+    body = urllib.parse.urlencode(form).encode()
     try:
         with _web.open(urllib.request.Request(f"{URL}/api/tickets", body), timeout=30) as r:
             return int(json.load(r)["id"])

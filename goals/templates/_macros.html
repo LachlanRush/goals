@@ -12,8 +12,11 @@
   {% endif %}
 {%- endmacro %}
 
+{# The page loads itself again in so many seconds, once no feedback is being typed (feedback.js). #}
+{% macro reload_in(seconds) %}<meta name="reload" content="{{ seconds }}">{% endmacro %}
+
 {% macro refresh_if(job) -%}
-  {% if job.busy %}<meta http-equiv="refresh" content="5">{% endif %}
+  {% if job.busy %}{{ reload_in(5) }}{% endif %}
 {%- endmacro %}
 
 {% macro weak_list(weak, to) -%}

@@ -3,7 +3,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const chat = document.getElementById("chat"), form = document.getElementById("say");
   if (!chat || !form) return;
   const box = form.querySelector("textarea"), button = form.querySelector("button");
-  const bottom = () => window.scrollTo(0, document.body.scrollHeight);
+  const bottom = () => { if (!feedback.typing()) window.scrollTo(0, Math.max(scrollY, chatEnd())); };   // never back up from the feedback line
 
   function bubble(who, text) {
     const d = document.createElement("div");
@@ -51,7 +51,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     clearTimeout(slow);
     button.disabled = box.disabled = false;
-    box.focus({ preventScroll: true });
+    if (!feedback.typing()) box.focus({ preventScroll: true });
   }
 
   form.addEventListener("submit", e => {

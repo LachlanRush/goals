@@ -9,12 +9,26 @@
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <script src="/static/highlight.min.js?v={{ V }}" defer></script>
 <script src="/static/md.js?v={{ V }}" defer></script>
+<script src="/static/feedback.js?v={{ V }}" defer></script>
 {% block head %}{% endblock %}
 </head>
 <body class="{% block page %}{% endblock %}">
 <main>
 {% block body %}{% endblock %}
 </main>
+{# On every page. After main, so it's in no other form and a chat still fills the screen. feedback.js sends it. #}
+<footer class="feedback">
+  <details>
+    <summary>Feedback<span class="sent" role="status" hidden>Sent</span></summary>
+    <form method="post" action="/feedback" class="stack" autocomplete="off">
+      <input type="hidden" name="page" value="{{ request.url.path }}"><input type="hidden" name="title" value="{{ self.title() }}">
+      <textarea name="text" rows="4" required aria-label="Feedback" placeholder="What's working, what isn't…"></textarea>
+      <p class="maybe warned small" role="alert" hidden>No answer came back, so it may have arrived. <a href="{{ ticket_link('goals') }}" target="_blank" rel="noopener">Look on idle-code</a> before you send it again.</p>
+      <p class="failed warned small" role="alert" hidden></p>
+      <div><button class="btn primary">Send</button></div>
+    </form>
+  </details>
+</footer>
 <script>
   const wide = matchMedia("(min-width: 900px)");
   if (wide.matches) for (const d of document.querySelectorAll("details[data-wide]")) d.open = true;
