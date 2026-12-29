@@ -84,6 +84,10 @@ def _begun(c: sqlite3.Connection, item_id: int) -> bool:
     return bool(c.execute("SELECT 1 FROM session_messages WHERE item_id = ?", (item_id,)).fetchone())
 
 
+def _answered(c: sqlite3.Connection, item_id: int) -> bool:
+    return bool(c.execute("SELECT 1 FROM session_messages WHERE item_id = ? AND role = 'user'", (item_id,)).fetchone())
+
+
 def things(c: sqlite3.Connection, d: date, today: date) -> dict[tuple[int, str], dict]:
     """What could be done on a day, by (goal, task): a sprint's run, tests, a goal's parts together, and goals with some left to do that
     week, unless all of it is on other days."""
@@ -261,8 +265,8 @@ def open_session(c: sqlite3.Connection, today: date, goal_id: int) -> int:
 
 
 def parts_today(c: sqlite3.Connection, today: date, goal_id: int) -> dict:
-    """What opening a goal with parts shows: its day, and each part, the one furthest behind first. The app's has its `item`
-    and what to call it; the others what's been `said` today and the minutes to `suggest`."""
+    """What opening a goal with parts shows: its day, and each part, the one furthest behind first. The app's has what to call
+    its session, and the item to `finish` once they've answered something in it; the others what's been `said` today and the minutes to `suggest`."""
     g = core.goal(c, goal_id)
     day, out = parts.day(c, g, today), parts.week(c, g, D.week_start(today))
     for p in out:
@@ -270,6 +274,7 @@ def parts_today(c: sqlite3.Connection, today: date, goal_id: int) -> dict:
             it = session_item(c, today, goal_id)
             p["button"] = ("Start" if not it else "Look back" if it["state"] == "done" else "Open the test" if it["test_id"] else
                            "Carry on" if _begun(c, it["id"]) else "Start")
+            p["finish"] = it["id"] if it and it["state"] == "todo" and not it["test_id"] and _answered(c, it["id"]) else 0
             p["title"] = it["title"].removeprefix(f"{g['name']}: ").capitalize() if it and it["test_id"] else ""
         else:
             said = parts.said(c, p["id"], today)

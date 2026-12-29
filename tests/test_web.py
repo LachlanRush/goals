@@ -308,7 +308,7 @@ def test_the_app_keeps_the_lessons_time(client, fake):
     c, gid, item = lesson(client)
     client.post(f"/items/{item}/say", data={"text": ""})
     page = client.get(f"/items/{item}").text
-    assert "about 30 min" in page and "Weak points" not in page and "Minutes spent" not in page
+    assert "about 30 min" not in page and "Weak points" not in page and "Minutes spent" not in page
     client.post(f"/items/{item}/done", data={"amount": ""})
     assert core.item(c, item)["state"] == "todo"             # nothing answered: nothing to log
     client.post(f"/items/{item}/say", data={"text": "a"})

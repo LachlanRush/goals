@@ -241,7 +241,7 @@ def create_app() -> FastAPI:
             return back("/")
         d = D.today()
         return page(request, "item.html", it=it, home=home(c, it["goal_id"]), said=tutor.messages(c, item_id),
-                    L=ladder.learning(c, it["goal_id"]), planned=tutor.minutes_for(c, it, d), answered=bool(tutor.spent(c, item_id)),
+                    L=ladder.learning(c, it["goal_id"]), answered=bool(tutor.spent(c, item_id)),
                     note=c.execute("SELECT text FROM notes WHERE item_id = ?", (item_id,)).fetchone(),
                     job=jobs.state(c, f"item:{item_id}"), nav="today")
 

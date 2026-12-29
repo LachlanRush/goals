@@ -11,17 +11,17 @@
 <header class="day">
   <p class="back"><a href="/">← Today</a></p>
   <h1>{{ g.name }}</h1>
-  <p class="muted small">{{ amount_text('minutes', day.logged) }} of {{ amount_text('minutes', day.share) }} today</p>
 </header>
 <div class="stack pages">
   {% for p in parts %}
     <section class="next part-card">
       <h2>{{ p.name }}</h2>
-      <p class="muted small">{{ amount_text('minutes', p.done) }} of {{ amount_text('minutes', p.minutes) }} this week</p>
       <span class="bar" style="--pct: {{ [100, p.done * 100 // p.minutes]|min if p.minutes else 100 }}%" aria-hidden="true"></span>
       {% if p.app %}
         {% if p.title or focus %}<p>{{ p.title or focus }}</p>{% endif %}
         <a class="btn{{ ' primary' if p.button != 'Look back' }}" href="/run/{{ g.id }}/session">{{ p.button }}</a>
+        {% if p.finish %}<form method="post" action="/items/{{ p.finish }}/done" class="inline"><input type="hidden" name="to" value="/run/{{ g.id }}"><button class="btn">Done</button></form>
+        {% elif p.button == 'Look back' %}<p>✓ Done today</p>{% endif %}
       {% else %}
         {% if proj and p.id == proj_part %}{{ project() }}{% endif %}
         <form method="post" action="/parts/{{ p.id }}" class="inline">

@@ -65,6 +65,19 @@ def test_done_without_a_time(client, c, fake):   # noqa: F811
     assert sent(page, 2) == ("60", "Done") and split(c)["Python"] == (0, 60)
 
 
+def test_finishing_the_lesson_from_its_card(client, c, fake):   # noqa: F811
+    client.get("/run/1/session")
+    it = item(c)["id"]
+    done = f'action="/items/{it}/done"'
+    assert done not in client.get("/run/1").text                       # nothing answered yet
+    client.post(f"/items/{it}/say", data={"text": "My gym"})
+    assert done in client.get("/run/1").text
+    lesson = client.get(f"/items/{it}").text
+    assert lesson.index('id="say"') < lesson.index('form="finish"')    # beside Send, always in view
+    page = client.post(f"/items/{it}/done", data={"to": "/run/1"}).text
+    assert "✓ Done today" in page and "Look back" in page and done not in page and item(c)["state"] == "done"
+
+
 def test_any_order_each_to_its_own_part(client, c, fake):   # noqa: F811
     page = client.get("/").text
     assert page.count('data-goal="1"') == 1 and "Python" not in page and 'href="/run/1">Open<' in page
@@ -72,7 +85,7 @@ def test_any_order_each_to_its_own_part(client, c, fake):   # noqa: F811
     assert order(client) == ["Learn", "Python", "Project"]
 
     page = client.post("/parts/3", data={"amount": "20"}).text         # the last one first
-    assert "20 min of 1 h 45 min this week" in page and "0 min of 1 h this week" in page
+    assert " min of " not in page and " h of " not in page               # no times on it (what's logged: below)
     client.post("/parts/2", data={"amount": "15"})
     assert split(c) == {"Learn": (0, 225), "Python": (15, 60), "Project": (20, 105)}
     assert order(client) == ["Learn", "Project", "Python"]             # furthest behind first
@@ -80,7 +93,7 @@ def test_any_order_each_to_its_own_part(client, c, fake):   # noqa: F811
 
     # the app's own: a session, as long as its part of the day, that counts for it
     r = client.get("/run/1/session")
-    assert r.url.path == f"/items/{item(c)['id']}" and "about 45 min" in r.text
+    assert r.url.path == f"/items/{item(c)['id']}" and "about 45 min" not in r.text
     assert "← Cloud security" in r.text
     client.post(f"/items/{item(c)['id']}/done", data={"amount": "45"})
     assert split(c) == {"Learn": (45, 225), "Python": (15, 60), "Project": (20, 105)} and core.progress(c, 1, MON) == 80

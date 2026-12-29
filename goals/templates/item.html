@@ -4,13 +4,12 @@
 {% block title %}{{ it.name }} · Goals{% endblock %}
 {% block head %}{% if it.state == 'done' %}{{ refresh_if(job) }}{% else %}<script src="/static/session.js?v={{ V }}" defer></script>{% endif %}{% endblock %}
 {% block page %}focus{{ ' chatting' if it.state == 'todo' }}{% endblock %}
-{% macro early(cls) %}<form method="post" action="/items/{{ it.id }}/done" class="early {{ cls }}" {% if not answered %}hidden{% endif %}><input type="hidden" name="to" value="/items/{{ it.id }}"><button class="btn">Finish</button></form>{% endmacro %}
 {% block body %}
 <header class="day">
   <p class="back"><a href="{{ home[0] }}">← {{ home[1] }}</a></p>
-  {% if it.state == 'todo' %}{{ early('phone') }}{% endif %}
+  {% if it.state == 'todo' %}<form method="post" action="/items/{{ it.id }}/done" id="finish" class="early phone" {% if not answered %}hidden{% endif %}><input type="hidden" name="to" value="/items/{{ it.id }}"><button class="btn">Finish</button></form>{% endif %}
   <h1>{{ it.name }}</h1>
-  {% if it.state == 'todo' %}<div class="lesson-line"><p class="muted">Lesson with your tutor, about {{ amount_text('minutes', planned) }}</p>{{ early('desk') }}</div>{% endif %}
+  {% if it.state == 'todo' %}<p class="muted">Lesson with your tutor</p>{% endif %}
 </header>
 
 {% if not L or L.state != 'active' %}
@@ -36,6 +35,7 @@
     <form method="post" action="/items/{{ it.id }}/say" id="say" class="say">
       <textarea name="text" rows="1" placeholder="Your answer" aria-label="Your answer" lang="{{ 'de' if 'german' in it.name|lower }}"></textarea>
       <button class="btn primary">Send</button>
+      <button class="btn early desk" form="finish" {% if not answered %}hidden{% endif %}>Finish</button>
     </form>
   {% endif %}
 </section>

@@ -114,7 +114,8 @@ Then, with no more setup:
   run by the session rules in `tutor.py` (from LEARNING.md): review first, then teach an idea before asking about it, one
   question at a time, hint then answer, mix confusables, a recap at the end. It's told what the last sessions covered, and goes on
   from there. Finish logs the time the messages took, long breaks cut short; the
-  local model then notes what the session covered and updates the weak points. The page is only the chat: no time to enter, no weak points.
+  local model then notes what the session covered and updates the weak points. The page is only the chat: no
+  times, no weak points. Finish is beside Send, so it's in view however long the chat is (on the phone, at the top of the screen).
 - **Only whole replies are kept.** One that breaks off (the model stopped) says so, with "Try again".
 - **The week's brief** is what the local model works from, as it would guess at details like policy rules or a regulation:
   the key facts, checked by web search, a worked example, and 3-5 exercises with answers. Claude writes it with the block
@@ -141,8 +142,9 @@ Project 1 h 45". One is the app's own sessions and tests, the others are done el
 to, and they're edited in the goal's settings. A goal without parts works as if there were no such thing.
 
 - It's one token on Today and Week, as long as a day's share of the week, or what's left of it. Opening it (`/run/{goal}`) shows the parts, to
-  do in any order, with each one's own week so far. The one with the smallest share of its time done comes first.
-- The app's part opens the session, or the test when one's due. The others have Done, which can be undone that day, and no
+  do in any order, with a bar for each one's own week so far, and no times (2026-12-29, your words: "I dont want to see the time"). The one with the smallest share of its time done comes first.
+- The app's part opens the session, or the test when one's due, and has Done once something's been answered, the same as the lesson's Finish.
+  The others have Done, which can be undone that day, and no
   time to enter (2026-12-29, your words: "now we cant enter time"): it counts as what's left of the day's share, or of the part's week if that's less.
 - The parts are cards. Bare tiles with only a name were tried on 2026-12-29 and taken back the same day: no way to complete a part from them.
 - Its day is done when a day's share is logged, whichever parts it went to. Ticking it logs what's left of the share to the part

@@ -250,7 +250,6 @@ pre code { font-size: inherit; background: none; border: 0; padding: 0; overflow
 .hljs-meta { color: var(--muted); }
 .hljs-subst, .hljs-params { color: var(--ink); }
 .lesson { max-width: 860px; }
-.lesson-line { display: flex; align-items: center; justify-content: space-between; gap: 14px; max-width: 860px; }
 .early[hidden] { display: none; }
 form.say { display: flex; gap: 8px; align-items: flex-end; position: sticky; bottom: 0; background: var(--bg); padding: 8px 0; }
 form.say textarea { flex: 1; field-sizing: content; max-height: 35vh; resize: none; }
