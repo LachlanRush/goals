@@ -59,11 +59,11 @@ document.addEventListener("DOMContentLoaded", () => {
     // Enter sends; Shift+Enter is a new line. A phone's keyboard may only say that a line break is coming. In the news
     // quiz it ticks that question, which folds it up, and sends once all are ticked.
     const ticks = [...form.querySelectorAll(".shut input")];
-    // A ticked question goes under the open ones (style.css), so the next one comes up under the video. One that's unticked
-    // goes back to its place, and is what's shown.
+    // A ticked question goes under the open ones (style.css), so the next one comes up in its place. One that's unticked goes
+    // back to its own. The page only scrolls if what's next isn't all on screen.
     const show = tick => {
-      const to = tick.checked ? ticks.find(t => !t.checked) : tick;
-      (to?.closest(".q") || button).scrollIntoView({block: to ? "start" : "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+      const to = tick.checked ? ticks.slice(ticks.indexOf(tick)).find(t => !t.checked) || ticks.find(t => !t.checked) : tick;
+      (to?.closest(".q") || button).scrollIntoView({block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
     };
     for (const t of ticks) t.addEventListener("change", () => show(t));
     const send = b => {
@@ -148,10 +148,7 @@ document.addEventListener("DOMContentLoaded", () => {
     video.textTracks.addEventListener("change", () => { if ((track.mode === "showing") !== (cc.ariaPressed === "true")) set(track.mode === "showing"); });
   }
   const beside = document.querySelector(".screen .beside");
-  if (beside) {
-    beside.querySelector("input").addEventListener("focus", () => video.pause());
-    new ResizeObserver(() => document.documentElement.style.setProperty("--ask", beside.offsetHeight + "px")).observe(beside);   // what's stuck above the questions on a phone
-  }
+  if (beside) beside.querySelector("input").addEventListener("focus", () => video.pause());
   // Back to the video from a box: leave the box, or a phone scrolls to it again when the keyboard goes.
   for (const v of document.querySelectorAll("video")) for (const on of ["pointerdown", "play"])
     v.addEventListener(on, () => { if (document.activeElement?.matches("textarea, input")) document.activeElement.blur(); });

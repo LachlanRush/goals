@@ -207,8 +207,8 @@ out each day from it and what's been done:
   correct. About once a week an old corrected text comes back instead.
 - **News** (every day; an earlier one when there's no new one, as at weekends): the newest Tagesschau in Einfacher Sprache not done yet (it comes out in the evening, so
   usually the day before's), ready with its questions when the day starts at 04:00 (`jobs.run_daily`). The video
-  is across the top and stays there, as big as leaves room for one question. The questions, one a story and in their order, are under it: choices, a short answer, and for
-  the last story two sentences on what happened, in their own words, all in simple German. Ticking a question, or Enter in its box, folds it up and puts it under the open ones, so the next one comes up under the video. Claude (Sonnet) separates the transcript into its articles
+  is at the top, as big as leaves room for one question, and scrolls with the rest as one page. The questions, one a story and in their order, are under it: choices, a short answer, and for
+  the last story two sentences on what happened, in their own words, all in simple German. Ticking a question, or Enter in its box, folds it up and puts it under the open ones, so the next one comes up in its place. Claude (Sonnet) separates the transcript into its articles
   and names each (`news.separate`), held to the ones the presenter clearly announces; if it can't, those announcements alone separate them. Each question
   says which article it's on (Nachricht 2 von 4). The transcript shows only afterwards, article by article. Under each result is a box to ask about it.
   - **Help with it** (`sprint.prepare_help`, right after the quiz, which works without it): the episode's own German subtitles, on unless they're turned off
