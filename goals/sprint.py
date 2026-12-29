@@ -400,12 +400,13 @@ def _begun(c: sqlite3.Connection, it: sqlite3.Row, w: dict) -> None:
 
 
 def answer_line(c: sqlite3.Connection, it: sqlite3.Row, mine: str) -> None:
-    """One try at the current sentence, of as many as they need: right, or a hint and they go again. A sentence with its `de`
-    is finished: the correct one stays on the page, to look at and ask about, until `next_line`."""
+    """One try at the current sentence, of as many as they need: right, or a hint and they go again (a word
+    still wrong after a hint is written out). A sentence with its `de` is finished: the correct one stays on the page, to look
+    at and ask about, until `next_line`."""
     w, lang = work(it), get(c, it["goal_id"])["language"]
     line = w["lines"][w["i"]]
     mine = " ".join(mine.split())
-    got = check.line(lang, line["en"], mine)
+    got = check.line(lang, line["en"], mine, line["tries"])
     if work(core.item(c, it["id"])) != w:   # they pressed something else while it was being checked
         return
     _begun(c, it, w)

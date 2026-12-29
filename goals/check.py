@@ -22,6 +22,7 @@ mein meine meinen meinem meiner ich du er sie es wir ihr mich dich ihn uns euch 
 ans auf aus von vom zu zum zur nach bei beim mit für über um durch vor seit bis gegen ohne neben unter zwischen als wie
 wenn ob dass weil denn deshalb trotzdem und aber bin bist ist sind seid war waren hatte hatten habe hast hat haben habt
 werde wird werden wurde wurden wäre hätte würde könnte""".split())}
+JOINED = set("am im ans ins zum zur vom beim".split())   # a preposition with its article
 
 
 def norm(s: str) -> str:
@@ -127,16 +128,18 @@ LINE = {"type": "object", "properties": {
         "required": ["clean", "spelling", "hint", "why"]}
 
 
-def line(language: str, english: str, mine: str) -> dict:
+def line(language: str, english: str, mine: str, tries: list[dict] = ()) -> dict:
     """One try at an English line: {clean, right, slips, hint, marked, why}. The hint's points are numbered, and `marked` has
-    the try with those numbers on the words they're about (`_marked`). By Claude; `fix`, `hint` and `reason` above if it can't."""
+    the try with those numbers on the words they're about (`_marked`). `tries`: the ones before it; a word still wrong after a
+    hint is written out (`_write_out`). By Claude; `fix`, `hint` and `reason` above if it can't."""
     L = language.capitalize()
     system = f"""An A2 {L} learner is writing an English sentence in {L}. Check their try.
 
 - clean: their sentence, correct and saying what the English says. Change only what is wrong: wrong words, word order, \
 case, endings, verb forms, spelling. Keep other wordings that work, informal ones too, and don't be strict about nuances. \
-If it's right, repeat it unchanged. Always write ß where it belongs (große, not grosse).
-- spelling: the words they know but misspelled: mine as they wrote it, and right. If a word looks or sounds like the one they need, it's a \
+If it's right, repeat it unchanged. Always write ß where it belongs (große, not grosse). If you're given their last try, keep \
+to the wording it was corrected to wherever that still fits this one.
+- spelling: every word they know but misspelled, even by one letter (gelessen for gelesen): mine as they wrote it, and right. If a word looks or sounds like the one they need, it's a \
 misspelling, even if it happens to be another {L} word (Statt for Stadt, den for denn). A wrong ending, case, article or \
 verb form is not a misspelling. If a misspelled word also has a wrong ending, give its basic form.
 - hint: if you changed anything besides spelling, what they need to get it right on the next try: 1 to 3 separate points in plain English, \
@@ -145,6 +148,10 @@ beyond case names, verb and article. Put every {L} word you mention in *asterisk
   - A wrong or missing word: give the {L} word, because they can't guess it. For a verb give the infinitive, for a noun its article.
   - Grammar: say where it goes wrong and the rule that fixes it, but leave the finished form for them to write. If a noun's \
 gender matters, give its article.
+  - A form no rule gives them, because it has to be known by heart: a noun's plural, an irregular verb's past or participle, a \
+vowel that changes. Write it out straight away (the plural of *das Buch* is *die Bücher*), and never only say that it's irregular \
+or needs another ending.
+  - A word their last hint was about that's still wrong: write it out as it belongs in the sentence, with the rule.
   - words: the words of theirs that point is about, copied exactly, each on its own: every one that's wrong and no others. For a \
 missing word, the one before the gap.
   - Never mention misspelled words or what they would mean: they are shown from the spelling list.
@@ -153,25 +160,81 @@ someone is *sich treffen*, so a word for myself is missing."}}, {{"words": ["mei
 Dativ, so *mein* needs an ending."}}], with spelling [{{"mine": "gestren", "right": "gestern"}}]
 - why: if you changed something, the rule behind it in one line of plain English, at most 20 words.
 Leave hint and why empty if it's right. Capitals and punctuation alone are not mistakes."""
+    last = "Their last try: {mine}\nCorrected to: {clean}\nThe hint they got: {hint}\n".format(**tries[-1]) if tries else ""
     try:
-        got, _ = claude.run(f"English: {english}\nLearner: {mine}", system=system, schema=LINE, model=claude.MARKER, timeout=30)
+        got, _ = claude.run(f"English: {english}\n{last}Learner: {mine}", system=system, schema=LINE, model=claude.MARKER, timeout=30)
         if not norm(got["clean"]):
             raise claude.Failed("no answer")
     except (claude.Failed, OSError):
         clean = fix(language, mine, english)
         got = {"clean": clean, "spelling": [], "hint": "", "why": ""}
         if not same(mine, clean):
-            got |= {"hint": hint(language, mine, clean, english, again=False), "why": reason(language, mine, clean)}
+            got |= {"hint": hint(language, mine, clean, english, again=bool(tries)), "why": reason(language, mine, clean)}
+    bare = lambda s: norm(s).lower().replace("ß", "ss")
+    got["spelling"] = [x for x in got["spelling"] if not bare(x["mine"]).startswith(bare(x["right"]))]   # ss for ß is fine
+    judged = _judge(mine, got["clean"], [x["right"] for x in got["spelling"]])
     if isinstance(got["hint"], list):
-        bare = lambda s: norm(s).lower().replace("ß", "ss")
-        got["spelling"] = [x for x in got["spelling"] if not bare(x["mine"]).startswith(bare(x["right"]))]   # ss for ß is fine
         got["spelling"].sort(key=lambda x: _first(mine, [x["mine"]]))
         spelled = {"words": [x["mine"] for x in got["spelling"]],
                    "text": "Spelling: " + ", ".join(f"*{x['right']}*" for x in got["spelling"])}
-        points = sorted(got["hint"] + [spelled] * bool(got["spelling"]), key=lambda p: _first(mine, p["words"]))   # numbered in the sentence's order
+        points = got["hint"] + [spelled] * bool(got["spelling"])
+        if not judged["right"]:
+            points = _write_out(mine, got["clean"], points, tries)
+        points = sorted(points, key=lambda p: _first(mine, p["words"]))   # numbered in the sentence's order
         got |= {"hint": "\n".join(f"{n}. {p['text']}" for n, p in enumerate(points, 1)),
                 "marked": _marked(mine, [p["words"] for p in points])}
-    return got | _judge(mine, got["clean"], [x["right"] for x in got["spelling"]])
+    elif got["hint"] and (words := _still_wrong(mine, got["clean"], tries)):
+        got["hint"] += f" Write {', '.join(f'**{w}**' for w in words)}."
+    return got | judged
+
+
+def _wrong(mine: str, clean: str) -> list[tuple[str, str]]:
+    """The correct words they don't have, each with the word of theirs it replaces: the one most like it, or the one in its place;
+    "" if there's neither. Words that only moved, capitals and umlauts don't count."""
+    left, need = norm(mine).split(), []
+    for w in norm(clean).split():
+        if (had := next((x for x in left if same(x, w)), None)) is not None:
+            left.remove(had)
+        else:
+            need.append(w)
+    a, b = norm(mine).split(), norm(clean).split()
+    blocks = difflib.SequenceMatcher(None, [_plain(x) for x in a], [_plain(x) for x in b], False).get_opcodes()
+    place = {y: x for _, i, i2, j, j2 in blocks if i2 - i == j2 - j for x, y in zip(a[i:i2], b[j:j2])}
+    theirs = []
+    for w in need:
+        like = lambda x: difflib.SequenceMatcher(None, _plain(x), _plain(w)).ratio()
+        best = max(left, key=like, default="")
+        theirs.append(best if best and like(best) >= 0.5 else "")
+        if theirs[-1]:
+            left.remove(best)
+    for n, w in enumerate(need):
+        if not theirs[n] and place.get(w) in left:
+            theirs[n] = place[w]
+            left.remove(place[w])
+    return list(zip(need, theirs))
+
+
+def _still_wrong(mine: str, clean: str, tries: list[dict]) -> list[str]:
+    """The correct words they don't have and didn't have in an earlier try either, so a hint wasn't enough."""
+    before = {_plain(w) for t in tries for w, _ in _wrong(t["mine"], t["clean"])}
+    return [w for w, _ in _wrong(mine, clean) if _plain(w) in before]
+
+
+def _write_out(mine: str, clean: str, points: list[dict], tries: list[dict]) -> list[dict]:
+    """The hint's points, with the correct word added where one hint wasn't enough, and a point for a wrong word the model
+    changed without saying so. There's always at least one."""
+    points = [p | {"words": list(p["words"])} for p in points]
+    still = _still_wrong(mine, clean, tries)
+    told = " ".join(p["text"] for p in points)
+    for word, theirs in _wrong(mine, clean):
+        if re.search(rf"\*(\w+ )?{re.escape(word)}\*", told):   # *Bücher* or *die Bücher*
+            continue
+        about = next((p for p in points if theirs and _plain(theirs) in _plain(" ".join(p["words"])).split()), None)
+        if about and word in still:
+            about["text"] = f"{about['text'].rstrip(' .')}. Write **{word}**."
+        elif not about and (word in still or theirs and word.lower() not in JOINED):   # its article has the hint
+            points.append({"words": [theirs] if theirs else [], "text": f"Write **{word}**" + (f", not *{theirs}*." if theirs else ".")})
+    return points or [{"words": [w for w, new in changed(clean, mine) if new], "text": "Something here is in the wrong place, missing or not needed."}]
 
 
 def _first(mine: str, words: list[str]) -> int:

@@ -657,6 +657,8 @@ def test_a_line_without_claude_is_checked_locally(model, monkeypatch):
     monkeypatch.setattr(claude, "run", lambda *a, **k: (_ for _ in ()).throw(claude.Failed("no usage left")))
     got = check.line("german", "I'm going anyway.", "Trotzdem ich gehe.")
     assert (got["clean"], got["right"], got["hint"]) == ("Trotzdem gehe ich", False, "What comes after trotzdem?")
+    got = check.line("german", "", "Ich habe ein Hund", [{"mine": "Ich habe eine Hund", "clean": "Ich habe einen Hund", "hint": ""}])
+    assert got["hint"].endswith(" Write **einen**.")
 
 
 def test_spelling_is_no_mistake(monkeypatch):
@@ -665,12 +667,42 @@ def test_spelling_is_no_mistake(monkeypatch):
     got = check.line("german", "", "nachstes jahr ziehe ich in die Statt")
     assert got["right"] and got["slips"] == ["Nächstes", "Jahr", "Stadt"]
     got = check.line("german", "", "nachstes Jahr ziehe ich in der Statt")
-    assert not got["right"] and got["hint"] == "1. Spelling: *Stadt*"
-    assert got["marked"] == [{"text": "nachstes Jahr ziehe ich in der", "n": ""}, {"text": "Statt", "n": "1"}]
+    assert not got["right"] and got["hint"] == "1. Write **die**, not *der*.\n2. Spelling: *Stadt*"   # changed without a hint: said anyway
+    assert got["marked"] == [{"text": "nachstes Jahr ziehe ich in", "n": ""}, {"text": "der", "n": "1"}, {"text": "Statt", "n": "2"}]
     said |= {"clean": "Nächstes Jahr ziehe ich in die Stadt.", "spelling": [{"mine": "Statt", "right": "Stadt"}, {"mine": "Nachstes", "right": "Nächstes"}],
              "hint": [{"words": ["der"], "text": "Akkusativ."}]}
     got = check.line("german", "", "Nachstes Jahr ziehe ich in der Statt")
     assert got["hint"] == "1. Spelling: *Nächstes*, *Stadt*\n2. Akkusativ."                # in the sentence's order
+
+
+def test_a_word_still_wrong_after_a_hint_is_written_out(monkeypatch):
+    said, sent = {"spelling": [], "why": ""}, []
+    monkeypatch.setattr(claude, "run", lambda prompt, **k: (sent.append(prompt), (dict(said), "sid"))[1])
+    said |= {"clean": "Wir haben Bücher gelesen.", "hint": [{"words": ["Buchen"], "text": "The plural of *das Buch* takes another ending."}]}
+    one = check.line("german", "We read books.", "Wir haben Buchen gelesen.")
+    assert one["hint"] == "1. The plural of *das Buch* takes another ending." and "last try" not in sent[0]
+    tries = [{"mine": "Wir haben Buchen gelesen."} | one]
+    said["hint"][0]["words"] = ["Büche"]                                                    # wrong another way, but the same word
+    two = check.line("german", "We read books.", "Wir haben Büche gelesen.", tries)
+    assert two["hint"] == "1. The plural of *das Buch* takes another ending. Write **Bücher**."
+    assert "Their last try: Wir haben Buchen gelesen." in sent[-1] and sent[-1].endswith("Learner: Wir haben Büche gelesen.")
+    said["hint"][0]["text"] = "The plural is *die Bücher*."                                # said already
+    assert check.line("german", "", "Wir haben Büche gelesen.", tries)["hint"] == "1. The plural is *die Bücher*."
+    said |= {"clean": "Ich bin müde.", "hint": [{"words": ["war"], "text": "It's now, so use the present."}]}
+    got = check.line("german", "", "Ich war müde.", [{"mine": "Ich habe müde.", "clean": "Ich bin müde.", "hint": ""}])
+    assert got["hint"] == "1. It's now, so use the present. Write **bin**."                  # not alike, but in its place
+
+
+def test_a_wrong_try_always_says_what_is_wrong(monkeypatch):
+    said = {"clean": "Wir haben Bücher gelesen.", "spelling": [], "hint": [], "why": ""}
+    monkeypatch.setattr(claude, "run", lambda *a, **k: (dict(said), "sid"))
+    got = check.line("german", "", "Wir haben Bücher gelessen.")
+    assert not got["right"] and got["hint"] == "1. Write **gelesen**, not *gelessen*."
+    assert got["marked"][-1] == {"text": "gelessen.", "n": "1"}
+    got = check.line("german", "", "Wir haben gelesen Bücher.")
+    assert got["hint"].startswith("1. Something here is in the wrong place") and any(x["n"] for x in got["marked"])
+    said |= {"clean": "Ich gehe zum Bahnhof.", "hint": [{"words": ["die"], "text": "It's *der Bahnhof*."}]}
+    assert check.line("german", "", "Ich gehe zu die Bahnhof.")["hint"] == "1. It's *der Bahnhof*."   # zum isn't given away
 
 
 def test_check_compares_words():
