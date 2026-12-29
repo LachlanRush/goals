@@ -131,7 +131,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!words.querySelector("button:not(:disabled)")) meanings.remove();
     });
   }
-  // The news: subtitles on or off, remembered in this browser. Asking about a word stops the video.
+  // The news: subtitles on or off, remembered in this browser.
   const video = document.querySelector(".screen video"), cc = document.getElementById("subtitles");
   if (cc) {
     const track = video.textTracks[0], sent = document.querySelector("input[name=subtitles]");
@@ -147,8 +147,6 @@ document.addEventListener("DOMContentLoaded", () => {
     cc.addEventListener("click", () => set(track.mode !== "showing"));
     video.textTracks.addEventListener("change", () => { if ((track.mode === "showing") !== (cc.ariaPressed === "true")) set(track.mode === "showing"); });
   }
-  const beside = document.querySelector(".screen .beside");
-  if (beside) beside.querySelector("input").addEventListener("focus", () => video.pause());
   // Back to the video from a box: leave the box, or a phone scrolls to it again when the keyboard goes.
   for (const v of document.querySelectorAll("video")) for (const on of ["pointerdown", "play"])
     v.addEventListener(on, () => { if (document.activeElement?.matches("textarea, input")) document.activeElement.blur(); });
@@ -168,27 +166,33 @@ document.addEventListener("DOMContentLoaded", () => {
     d.showModal();
   });
   // A side question: its answer stays until the next one, or the next sentence.
-  for (const form of document.querySelectorAll(".side-question form")) form.addEventListener("submit", async e => {
-    e.preventDefault();
-    const out = form.parentElement.querySelector(".answer"), button = form.querySelector("button"), q = form.elements.text.value;
-    if (button.disabled) return;
-    button.disabled = true;
-    out.innerHTML = '<p class="small muted">…</p>';
-    const more = [["before", form.dataset.before || ""], ["at", form.closest(".screen")?.querySelector("video").currentTime || 0]];
-    try {
-      const r = await fetch(form.action, {method: "POST", body: new URLSearchParams([...new FormData(form), ...more])}), said = await r.text();
-      const asked = document.createElement("p");
-      asked.className = "small muted";
-      asked.textContent = q;
-      out.innerHTML = md(said);
-      out.prepend(asked);
-      if (r.headers.get("X-Kept")) asked.textContent += " · Saved for next time";
-      if (r.ok) { form.elements.text.value = ""; form.dataset.before = `Question: ${q}\nAnswer: ${said}`; }
-    } catch {
-      out.textContent = "That didn't work. Try again.";
-    }
-    button.disabled = false;
-  });
+  for (const form of document.querySelectorAll(".side-question form")) {
+    // The news plays on while they type: it's about what was said when they began.
+    const now = () => form.closest(".screen")?.querySelector("video").currentTime || 0;
+    let at = null;
+    form.elements.text.addEventListener("input", e => { at = e.target.value ? at ?? now() : null; });
+    form.addEventListener("submit", async e => {
+      e.preventDefault();
+      const out = form.parentElement.querySelector(".answer"), button = form.querySelector("button"), q = form.elements.text.value;
+      if (button.disabled) return;
+      button.disabled = true;
+      out.innerHTML = '<p class="small muted">…</p>';
+      const more = [["before", form.dataset.before || ""], ["at", at ?? now()]];
+      try {
+        const r = await fetch(form.action, {method: "POST", body: new URLSearchParams([...new FormData(form), ...more])}), said = await r.text();
+        const asked = document.createElement("p");
+        asked.className = "small muted";
+        asked.textContent = q;
+        out.innerHTML = md(said);
+        out.prepend(asked);
+        if (r.headers.get("X-Kept")) asked.textContent += " · Saved for next time";
+        if (r.ok) { form.elements.text.value = ""; at = null; form.dataset.before = `Question: ${q}\nAnswer: ${said}`; }
+      } catch {
+        out.textContent = "That didn't work. Try again.";
+      }
+      button.disabled = false;
+    });
+  }
   // Answers that have been checked needn't be kept. Only then: a page without the form may just be waiting for something.
   if (document.querySelector("[data-checked]")) {
     const id = location.pathname.split("/").pop();

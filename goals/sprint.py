@@ -468,8 +468,8 @@ def clear_writing(c: sqlite3.Connection, it: sqlite3.Row) -> None:
 
 def ask(c: sqlite3.Connection, it: sqlite3.Row, question: str, today: date, before: str = "", i: int = 0, at: float = 0) -> tuple[str, bool]:
     """A side question: (a one-line answer, whether a word was kept for later). While writing, never the whole sentence they're
-    on. In the news, while watching, `at` is how far the video is (seconds); after it, it's on question `i`. The words they ask
-    about there are kept (`core.words`)."""
+    on. In the news, while watching, `at` is how far the video was (seconds) when they began to type; after it, it's on question
+    `i`. The words they ask about there are kept (`core.words`)."""
     w, lang, on_news = work(it), get(c, it["goal_id"])["language"] or "german", it["task"] == "news"
     about = _text_so_far(w, lang) if not on_news else _news_so_far(w, i) if w.get("result") else _watching(w, at)
     said, new = check.question(lang, question.strip(), about, before, note=on_news)
