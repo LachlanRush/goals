@@ -74,7 +74,7 @@ def told(c, day=MON):
 
 def test_settling_a_decision(client, c, says, builder):   # noqa: F811
     page = client.get("/run/1").text
-    assert page.count(f'href="{AT}"') == 1 and "Minutes today" not in page
+    assert page.count(f'href="{AT}">Open<') == 1 and "Landing zone" in page and ">Done<" in page
     page = client.get(AT).text
     assert "Milestone 1 of 3" in page and "<h1>Landing zone</h1>" in page and "Two accounts, no root use" in page
 
