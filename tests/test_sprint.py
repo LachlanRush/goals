@@ -315,6 +315,44 @@ def test_paragraph(client, german, model):   # noqa: F811
     assert c.execute("SELECT source FROM sprint_texts").fetchone()[0] == "session"
 
 
+def test_how_hard_the_past_makes_a_line():
+    for x in ["I drove home through the village along the river.", "I spent a wonderful day and I want to go again.", "I was tired.",
+              "The bread is made in a village.", "I need a hundred red roses.", "Turn left at the church.", "When I arrive, I call you.",
+              "The shop was closed yesterday.", "It was interesting."]:
+        assert not sprint._too_hard(x), x
+    for x in ["We swam and read books until the sun went down.", "I walked through the forest and arrived at the water.",
+              "My friend was already swimming there.", "Read a book until he arrived.", "I could have gone.", "I like the Straße."]:
+        assert sprint._too_hard(x), x
+    story = {"lines": ["I drove home.", "I ate an apple.", "I slept well.", "I am happy."]}
+    assert sprint._hard(story) == 0 and sprint._hard(story, past_later=True) == 1
+
+
+def test_the_past_waits_for_its_days(german, model, monkeypatch):   # noqa: F811
+    c, gid = german
+    plan = sprint.parse_plan("## Places (1 day)\nuse: an, auf, in\n- a\n\n## Verbs (1 day)\nuse: the past with Perfekt\n- b\n\n## Order (1 day)\n- c")
+    sprint.save(c, gid, TUE, plan=plan)
+    S = sprint.get(c, gid)
+    assert [sprint._past_later(S, t) for t in ("Places", "Verbs", "Order", sprint.MIXED)] == [True, False, False, False]
+    assert not sprint._past_later(S | {"plan": plan[:1]}, "Places")        # a plan without it says nothing about it
+    story = ["I drove home.", "I ate an apple.", "I slept well.", "I am happy.", "It's late."]
+    now = ["I live near a lake.", "I go there today.", "I drove there on Monday.", "It is quiet."]
+    asked, texts = [], []
+    monkeypatch.setattr(llm, "json_answer", lambda messages, schema, **k: (
+        asked.append(messages[0]["content"]), {"title": "x", "lines": texts[len(asked) - 1]})[1])
+
+    def written(topic):
+        i = c.execute("INSERT INTO items (date, goal_id, title, task, topic) VALUES ('2026-12-23', ?, 'x', 'write', ?)", (gid, topic)).lastrowid
+        sprint.prepare_writing(c, i, TUE)
+        return [x["en"] for x in sprint.work(core.item(c, i))["lines"]]
+
+    texts[:] = [story, now]
+    assert written("Places") == now and len(asked) == 2                    # a story is asked for again
+    assert "at most 2 sentences may be in the past" in asked[0] and "a story" not in asked[0]
+    asked.clear()
+    texts[:] = [story]
+    assert written("Verbs") == story and "may be in the past" not in asked[0] and "Never more than one verb in the past" in asked[0]
+
+
 def test_whole_text_right_the_first_time(client, german):   # noqa: F811
     c, gid = german
     client.get("/")
@@ -730,6 +768,13 @@ def test_a_wrong_try_always_says_what_is_wrong(monkeypatch):
     assert got["hint"].startswith("1. Something here is in the wrong place") and any(x["n"] for x in got["marked"])
     said |= {"clean": "Ich gehe zum Bahnhof.", "hint": [{"words": ["die"], "text": "It's *der Bahnhof*."}]}
     assert check.line("german", "", "Ich gehe zu die Bahnhof.")["hint"] == "1. It's *der Bahnhof*."   # zum isn't given away
+
+
+def test_corrections_use_the_perfekt_in_german(monkeypatch):
+    systems = []
+    monkeypatch.setattr(claude, "run", lambda *a, system, **k: (systems.append(system), ({"clean": "x", "spelling": [], "hint": [], "why": ""}, "sid"))[1])
+    check.line("german", "I drove.", "x"), check.line("spanish", "I drove.", "x")
+    assert "Perfekt" in systems[0] and "Perfekt" not in systems[1]
 
 
 def test_check_compares_words():

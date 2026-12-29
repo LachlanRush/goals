@@ -201,7 +201,9 @@ out each day from it and what's been done:
   the last ones drop off. Spare days before the test mix all the groups. Light days have only the short daily tasks.
 - **Tables**: copy a grammar table from the page's picture, close it, write it again from memory, tick the mistakes. Then straight on to the next step.
   When the day's group has none left to write, the next one comes from another group. Only once the whole plan's are done does one repeat, the one with the most mistakes last time, and it says so.
-- **Paragraph** (languages): English lines one at a time, on a topic the app picks, made to need the day's grammar and ready when the day starts. A mistake gets a hint (the words they need, and the rule to use), as
+- **Paragraph** (languages): English lines one at a time, on a topic the app picks, made to need the day's grammar and ready when the day starts. That grammar
+  is what's hard in a sentence, not the past: never more than one past verb in one, and until the plan gets to the past, at most two sentences of a text in it (`sprint._hard`).
+  A past form a correction gives is the Perfekt, except war, hatte and modals; a correct Präteritum of theirs is right. A mistake gets a hint (the words they need, and the rule to use), as
   many times as it takes. A form no rule gives (a plural, an irregular verb) is written out straight away, and so is any word still wrong after one
   hint (`check._write_out`), but never the whole sentence, unless they ask for the answer, which comes with a one-line reason. It never moves on by itself: the correct sentence stays, to
   ask about, until Next. Then the whole text again from memory, checked once. Each sentence that was wrong or left out then comes back on its own, to fix the same way

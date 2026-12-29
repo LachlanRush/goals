@@ -326,9 +326,42 @@ HARD = re.compile(r"\b(could|would|should|might|must)(n't| not)? have \w+|\b(was
                   r"(by|in|until|from|at|on)\b|[äöüß]", re.I)
 
 
-def _hard(text: dict) -> int:
-    """How many English lines need grammar above A2 (hätte gemacht, wurde gemacht) or have German in them."""
-    return sum(1 for x in text["lines"] if HARD.search(x))
+# A past verb in an English line, however German would say it (drove, have visited). Not after is or was (is made, was closed: the
+# passive, or an adjective), and not what only looks like one or is mostly an adjective.
+PAST = re.compile(
+    r"\b(?:was|were|had|did)(?:n't)?\b|\b(?:I|you|he|she|we|they) left\b|(?<!\bis )(?<!\bare )(?<!\bam )(?<!\bbe )(?<!\bwas )(?<!\bwere )\b(?:"
+    r"went|came|became|drove|rode|flew|ran|swam|walked|took|gave|got|forgot|ate|drank|slept|woke|sat|stood|understood|saw|heard|felt|found|"
+    r"lost|won|met|spoke|said|told|thought|knew|wrote|chose|bought|brought|sold|paid|spent|sent|lent|built|made|broke|fell|kept|held|"
+    r"caught|taught|learnt|began|sang|rang|grew|drew|threw|wore|stole|hid|hung|led|"
+    r"been|gone|done|seen|eaten|taken|given|written|driven|ridden|flown|spoken|forgotten|chosen|broken|fallen|"
+    r"(?!(?:need|bleed|breed|exceed|feed|seed|speed|weed|indeed|hundred|tired|bored|excited|interested|worried|married|surprised|scared|relaxed|"
+    r"crowded|closed|used|fried|baked|boiled|grilled|smoked|furnished)\b)\w{2,}ed)\b", re.I)
+# What makes the past hard: the verb at the end after bis, als or während, and "was swimming", which German has no form for.
+PAST_HARD = re.compile(r"\b(?:was|were)(?:n't)?(?: (?:not|already|still|just|always|all|both))? (?!(?:interesting|boring|exciting|amazing|surprising|relaxing|"
+                       r"tiring|annoying|charming|disappointing|nothing|something|everything|anything)\b)\w+ing\b", re.I)
+CLAUSE = re.compile(r"\b(?:until|when|while)\b([^,;.]*)", re.I)
+PAST_GROUP = re.compile(r"\bthe past\b|\bpast tense|\bperfekt|\bpräteritum", re.I)   # in a group's name or `use`
+PAST_LINES = 2           # how many sentences may be in the past before the plan gets to it
+
+
+def _too_hard(line: str) -> bool:
+    """An English line that needs grammar above A2 (hätte gemacht, wurde gemacht), or more than one simple verb in the past, or has
+    German in it."""
+    return bool(HARD.search(line) or PAST_HARD.search(line) or len(PAST.findall(line)) > 1
+                or any(PAST.search(m) for m in CLAUSE.findall(line)))
+
+
+def _hard(text: dict, past_later: bool = False) -> int:
+    """How many English lines are too hard; and with the past still to come in the plan, how many too many are in it."""
+    over = sum(1 for x in text["lines"] if PAST.search(x)) - PAST_LINES if past_later else 0
+    return sum(1 for x in text["lines"] if _too_hard(x)) + max(0, over)
+
+
+def _past_later(S: dict, topic: str) -> bool:
+    """Whether the past is a later group's in the plan, so it isn't what a paragraph should be hard for yet."""
+    has = [bool(PAST_GROUP.search(f"{g['name']} {g['use']}")) for g in S["plan"]]
+    at = next((i for i, g in enumerate(S["plan"]) if g["name"] == topic), len(has))   # a mixed day: after all of them
+    return any(has[at + 1:]) and not any(has[:at + 1])
 
 
 def prepare_writing(c: sqlite3.Connection, item_id: int, today: date) -> None:
@@ -360,25 +393,32 @@ def prepare_writing(c: sqlite3.Connection, item_id: int, today: date) -> None:
         weak = weak[:2] + random.sample(weak[2:], min(2, len(weak[2:])))   # the most frequent, and the older ones come round too
         before = [t for r in c.execute("SELECT * FROM items WHERE goal_id = ? AND task = 'write' ORDER BY id DESC LIMIT 10",
                                        (it["goal_id"],)) if (t := work(r).get("title"))]
+        later = _past_later(S, it["topic"])
+        kinds = "a message, a plan, a description or an opinion" if later else "a message, a story or an opinion"
         ask = [
             {"role": "system", "content":
                 f"You plan a short text that an A2 {L} learner will write in {L}, one sentence at a time. Write it in "
-                "English, 5 to 7 sentences that follow on from each other: a message, a story or an opinion on one topic "
+                f"English, 5 to 7 sentences that follow on from each other: {kinds} on one topic "
                 f"from everyday life. No {L} in it. Plain English, at most 12 "
                 f"words a sentence, everyday A2 words, and nothing that needs grammar above A2 (never 'could have' or "
                 f"'would have'; passive only in the present, like 'is made'). Most sentences must "
                 f"need this grammar in {L}, in different forms: {g['use'] or g['name']}. Don't mention the grammar."
-                + (f" Where it fits, also use: {'; '.join(weak)}." if weak else "")},
+                + (f" Where it fits, also use: {'; '.join(weak)}." if weak else "")
+                + (f" Write in the present or about plans; at most {PAST_LINES} sentences may be in the past." if later else "")
+                + " Never more than one verb in the past in a sentence, and a simple, common one; no 'was doing', and nothing in "
+                "the past after 'until', 'when' or 'while'. The hardest a sentence may be: 'I drove home through the village along the "
+                "river.' or 'I spent a wonderful day and I want to go again.' Too hard: 'We swam and read books until the sun went "
+                "down.' These only show how hard; don't use them."},
             {"role": "user", "content": f"Pick a topic for me. Idea number {random.randint(1, 500)}."
                 + (f" Something different from: {'; '.join(before)}." if before else "")}]
         tries = []
-        for _ in range(3):   # the model slips into harder grammar all the same: the first text without any, or the easiest
+        for _ in range(3):   # the model slips into harder sentences all the same: the first text without any, or the easiest
             tries.append(llm.json_answer(ask, LINES, think=False, max_tokens=800, presence_penalty=0.0))
-            if not _hard(tries[-1]):
+            if not _hard(tries[-1], later):
                 break
-        got = min(tries, key=_hard)
+        got = min(tries, key=lambda t: _hard(t, later))
         title, english = got["title"], [x.strip() for x in got["lines"] if x.strip()]
-        easy = [x for x in english if not HARD.search(x)]
+        easy = [x for x in english if not _too_hard(x)]
         english = easy if len(easy) >= 4 else english
     w |= {"step": "lines", "title": title, "i": 0, "lines": [{"en": en, "tries": []} for en in english]}
     put(c, it["id"], w)

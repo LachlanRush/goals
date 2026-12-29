@@ -136,6 +136,9 @@ def line(language: str, english: str, mine: str, tries: list[dict] = (), practis
     if clean := next((t["clean"] for t in reversed(tries) if same(mine, t["clean"])), None):
         return {"clean": clean, "spelling": [], "hint": "", "why": ""} | _judge(mine, clean, [])
     L = language.capitalize()
+    past = (" If they need a past form and haven't written a correct one, make it the Perfekt (bin gefahren, habe gewartet), in the hints "
+            "too, but war, hatte and the modal verbs (musste, konnte) stay in the Präteritum. A correct Präteritum of theirs is right: leave it."
+            if language.lower() == "german" else "")
     system = f"""An A2 {L} learner is writing an English sentence in {L}. Check their try.
 
 - clean: their sentence, correct and saying what the English says. Change only what is wrong: wrong words, word order, \
@@ -143,7 +146,7 @@ case, endings, verb forms, spelling. Keep other wordings that work, informal one
 If it's right, repeat it unchanged. Always write ß where it belongs (große, not grosse). If you're given their last try, keep \
 to the wording it was corrected to wherever that still fits this one; what that correction left as they had it is right, so leave it \
 now too. If you're given the sentence they practised, they're writing it from memory: other correct wordings are right, but correct \
-towards its wording.
+towards its wording.{past}
 - spelling: every word they know but misspelled, even by one letter (gelessen for gelesen): mine as they wrote it, and right. If a word looks or sounds like the one they need, it's a \
 misspelling, even if it happens to be another {L} word (Statt for Stadt, den for denn). A wrong ending, case, article or \
 verb form is not a misspelling. If a misspelled word also has a wrong ending, give its basic form.
