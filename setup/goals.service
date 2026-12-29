@@ -1,3 +1,4 @@
+# Only the way back: it runs in a container, by idle-code's projects/goals/goals.service (README).
 # User service: cp setup/goals.service ~/.config/systemd/user/ && systemctl --user enable --now goals
 [Unit]
 Description=goals: daily checklist from weekly goals (https://goals.lachlanrush.com)

@@ -4,10 +4,15 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import time
+import urllib.error
 import urllib.request
 from collections.abc import Iterator
 
 URL = os.environ.get("GOALS_LLM_URL", "http://127.0.0.1:8080")
+# In its container the model is reached through idle-code, which is gone for a few seconds when it restarts: keep trying
+# this long (seconds) when nothing's listening there.
+WAIT = float(os.environ.get("GOALS_LLM_WAIT", "0"))
 
 # Qwen's recommended sampling (Unsloth's Qwen4 page): thinking and non-thinking differ.
 THINKING = {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0}
@@ -21,10 +26,15 @@ class Unavailable(Exception):
 def _post(body: dict, timeout: int):
     req = urllib.request.Request(f"{URL}/v1/chat/completions", json.dumps(body).encode(),
                                  {"Content-Type": "application/json"})
-    try:
-        return urllib.request.urlopen(req, timeout=timeout)
-    except OSError as e:
-        raise Unavailable(f"The local model isn't answering ({e})") from e
+    until = time.monotonic() + WAIT
+    while True:
+        try:
+            return urllib.request.urlopen(req, timeout=timeout)
+        except OSError as e:
+            refused = isinstance(getattr(e, "reason", None), ConnectionRefusedError)
+            if not refused or time.monotonic() >= until:
+                raise Unavailable(f"The local model isn't answering ({e})") from e
+        time.sleep(1)
 
 
 def stream(messages: list[dict], max_tokens: int = 1200) -> Iterator[str]:

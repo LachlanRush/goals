@@ -11,8 +11,10 @@ uv run pytest
 GOALS_DATA=/tmp/goals uv run goals serve --port 8799    # scratch data; the real data is ~/.local/share/goals
 ```
 
-On the PC it runs as a user service ([setup/goals.service](setup/goals.service)) on port 8790, on localhost and the
-Tailscale address. `goals.lachlanrush.com` reaches it through the Cloudflare Tunnel, behind the sign-in gate.
+On the PC it runs as a user service on port 8790, on localhost and the Tailscale address, in a container of its own that
+idle-code sets up (its `projects/goals/`, SPEC.md §11): the data folder is `/data` there, this folder is read-only, and the
+model and idle-code are reached through idle-code. [setup/goals.service](setup/goals.service) is the way back, directly on
+the PC. `goals.lachlanrush.com` reaches it through the Cloudflare Tunnel, behind the sign-in gate.
 
 ## How it works
 

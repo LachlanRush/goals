@@ -254,10 +254,12 @@ Work that takes a while (Claude, marking, noting a session) runs in a background
 - **Claude (setup, planning and a project's decisions)**: Claude Code (`claude -p`) on your own subscription, not the API, so there is no
   per-call bill. It sets up learning goals, marks the diagnostic and stage tests, and plans each next block, with web
   search for setting up, planning and deciding. It runs with no tools besides web search, no MCP servers and no settings.
+  In its container it uses idle-code's login, and the chats it resumes are in the data folder (`claude-home`).
 
 ## Running it
 
-- On the PC (the model needs the GPU), as a user service, at `goals.lachlanrush.com` behind the sign-in gate.
+- On the PC (the model needs the GPU), as a user service, at `goals.lachlanrush.com` behind the sign-in gate. It runs in a
+  container that idle-code sets up: from this PC it has its data folder, the model and a way to send tickets, nothing else.
   Mainly used from the phone's browser.
 - Python (FastAPI), SQLite, plain server-rendered pages with a little JavaScript. The same stack as idle-code, so
   idle-code can build on it.
