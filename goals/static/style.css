@@ -328,10 +328,7 @@ section.next .label.warn { color: var(--warn); }
 .note .md em, .answer em { color: var(--muted); font-style: normal; }
 .marked mark { background: none; color: inherit; border-bottom: 2px solid var(--warn); }
 .marked sup { margin-left: 2px; color: var(--warn); font-size: .7em; line-height: 0; }
-.again { margin-bottom: 14px; }
-.again .small { display: flex; flex-wrap: wrap; gap: 2px 16px; }
-.again b { color: var(--warn); }
-.sentence p:not(.marked) mark { background: var(--ok-soft); color: var(--ok); border-radius: 5px; padding: 1px 4px; }
+.sentence mark { background: var(--ok-soft); color: var(--ok); border-radius: 5px; padding: 1px 4px; }
 .sentence .why { font-size: .9rem; color: var(--muted); }
 video, img.book { display: block; width: 100%; border-radius: 10px; background: var(--field); }
 dialog.full { padding: 0; border: 0; background: none; max-width: none; max-height: none; }

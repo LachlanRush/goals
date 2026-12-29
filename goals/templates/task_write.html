@@ -14,18 +14,18 @@
     {{ job_status(job, 'Writing the sentences…', '/items/%d' % it.id) }}
   </section>
 
-{% elif it.state == 'todo' and w.step == 'lines' %}
-  {% set line = w.lines[w.i] %}
+{% elif it.state == 'todo' and w.step in ('lines', 'fix') %}
+  {% set line, fixing = current(w), w.step == 'fix' %}
   <section class="next">
-    <p class="label">{{ w.i + 1 }} of {{ w.lines|length }}</p>
-    <h2>{{ line.en }}</h2>
+    <p class="label">{{ w.i + 1 }} of {{ (w.fixes if fixing else w.lines)|length }}{% if fixing %} to fix{% if line.line is defined %} · Left out{% endif %}{% endif %}</p>
+    <h2>{{ line.en or 'Fix this sentence' }}</h2>
     {% if line.de %}
     <div class="note">
       {{ checked([{'right': line.right, 'mine': line.tries[-1].mine if line.tries, 'clean': line.de, 'slips': line.slips, 'why': line.why}]) }}
     </div>
     <form method="post" action="/items/{{ it.id }}/task/next" class="actions">
       <button class="btn primary">Next →</button>
-      <input type="hidden" name="i" value="{{ w.i }}">
+      <input type="hidden" name="i" value="{{ place(w) }}">
     </form>
     {% else %}
     {% if line.tries %}
@@ -37,14 +37,14 @@
     {% endif %}
     <form method="post" action="/items/{{ it.id }}/task/answer" id="answer" class="stack" data-wait="Checking…" data-keep="{{ keep }}" data-at="{{ kept.at }}">
       <input type="hidden" name="keep" value="{{ keep }}">
-      <input type="hidden" name="i" value="{{ w.i }}">
+      <input type="hidden" name="i" value="{{ place(w) }}">
       <textarea name="text" rows="1" required enterkeyhint="send" lang="{{ code }}" aria-label="In {{ L }}" placeholder="In {{ L }}" autofocus autocomplete="off" autocorrect="off" spellcheck="false">{{ kept.said.text if 'text' in kept.said else line.tries[-1].mine if line.tries }}</textarea>
     </form>
     <div class="actions">
       <button class="btn primary" form="answer">Check</button>
       {% if line.tries %}
       <form method="post" action="/items/{{ it.id }}/task/show" class="inline">
-        <input type="hidden" name="i" value="{{ w.i }}"><button class="link">Show the answer</button>
+        <input type="hidden" name="i" value="{{ place(w) }}"><button class="link">Show the answer</button>
       </form>
       {% endif %}
     </div>
@@ -53,23 +53,12 @@
   {{ side_question(it) }}
 
 {% elif it.state == 'todo' and w.step == 'memory' %}
-  {% set first = w.first %}
   <section class="next">
-    {% if first %}
-    <p class="label">{{ first.sentences|length - first.again|length }} of {{ first.sentences|length }} right</p>
-    <h2>Fix these, then check again</h2>
-    <div class="again">
-      {% for s in first.again %}<div class="sentence">{{ marked(s.marked) }}<p class="small">{% for x in s.clues %}<span><b>{{ loop.index }}</b> {{ x }}</span> {% endfor %}</p></div>{% endfor %}
-      {% for en in first.left %}<div class="sentence"><p class="small"><b>Left out</b> {{ en }}</p></div>{% endfor %}
-    </div>
-    {% else %}
     <h2>Now all of it, from memory</h2>
-    {% endif %}
     <p>{{ w.lines|map(attribute='en')|join(' ') }}</p>
     <form method="post" action="/items/{{ it.id }}/task/finish" class="stack" data-wait="Checking each sentence…" data-keep="{{ keep }}" data-at="{{ kept.at }}">
       <input type="hidden" name="keep" value="{{ keep }}">
-      <input type="hidden" name="go" value="{{ 2 if first else 1 }}">
-      <textarea name="text" rows="9" required enterkeyhint="send" lang="{{ code }}" aria-label="The whole text" autocomplete="off" autocorrect="off" spellcheck="false">{{ kept.said.text if 'text' in kept.said else first.text if first }}</textarea>
+      <textarea name="text" rows="9" required enterkeyhint="send" lang="{{ code }}" aria-label="The whole text" autocomplete="off" autocorrect="off" spellcheck="false">{{ kept.said.text }}</textarea>
       <button class="btn primary">Check</button>
     </form>
   </section>
@@ -77,7 +66,7 @@
 
 {% elif w.final %}
   <section>
-    <p class="label">{{ w.final|selectattr('right')|list|length }} of {{ w.final|length }} right</p>
+    <p class="label">{{ w.final|selectattr('right')|list|length }} of {{ w.final|length }} right{% if w.fixes %} the first time{% endif %}</p>
     <div class="card">{{ checked(w.final) }}</div>
   </section>
   {% if w.missing %}

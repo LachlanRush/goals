@@ -128,17 +128,22 @@ LINE = {"type": "object", "properties": {
         "required": ["clean", "spelling", "hint", "why"]}
 
 
-def line(language: str, english: str, mine: str, tries: list[dict] = ()) -> dict:
+def line(language: str, english: str, mine: str, tries: list[dict] = (), practised: str = "") -> dict:
     """One try at an English line: {clean, right, slips, hint, marked, why}. The hint's points are numbered, and `marked` has
     the try with those numbers on the words they're about (`_marked`). `tries`: the ones before it; a word still wrong after a
-    hint is written out (`_write_out`). By Claude; `fix`, `hint` and `reason` above if it can't."""
+    hint is written out (`_write_out`). What an earlier try was corrected to is right without asking again. `practised`: the
+    correct sentence they worked out before, if they're writing it from memory. By Claude; `fix`, `hint` and `reason` above if it can't."""
+    if clean := next((t["clean"] for t in reversed(tries) if same(mine, t["clean"])), None):
+        return {"clean": clean, "spelling": [], "hint": "", "why": ""} | _judge(mine, clean, [])
     L = language.capitalize()
     system = f"""An A2 {L} learner is writing an English sentence in {L}. Check their try.
 
 - clean: their sentence, correct and saying what the English says. Change only what is wrong: wrong words, word order, \
 case, endings, verb forms, spelling. Keep other wordings that work, informal ones too, and don't be strict about nuances. \
 If it's right, repeat it unchanged. Always write ß where it belongs (große, not grosse). If you're given their last try, keep \
-to the wording it was corrected to wherever that still fits this one.
+to the wording it was corrected to wherever that still fits this one; what that correction left as they had it is right, so leave it \
+now too. If you're given the sentence they practised, they're writing it from memory: other correct wordings are right, but correct \
+towards its wording.
 - spelling: every word they know but misspelled, even by one letter (gelessen for gelesen): mine as they wrote it, and right. If a word looks or sounds like the one they need, it's a \
 misspelling, even if it happens to be another {L} word (Statt for Stadt, den for denn). A wrong ending, case, article or \
 verb form is not a misspelling. If a misspelled word also has a wrong ending, give its basic form.
@@ -161,8 +166,9 @@ Dativ, so *mein* needs an ending."}}], with spelling [{{"mine": "gestren", "righ
 - why: if you changed something, the rule behind it in one line of plain English, at most 20 words.
 Leave hint and why empty if it's right. Capitals and punctuation alone are not mistakes."""
     last = "Their last try: {mine}\nCorrected to: {clean}\nThe hint they got: {hint}\n".format(**tries[-1]) if tries else ""
+    given = (f"English: {english}\n" if english else "") + (f"Practised: {practised}\n" if practised else "") + last
     try:
-        got, _ = claude.run(f"English: {english}\n{last}Learner: {mine}", system=system, schema=LINE, model=claude.MARKER, timeout=30)
+        got, _ = claude.run(f"{given}Learner: {mine}", system=system, schema=LINE, model=claude.MARKER, timeout=30)
         if not norm(got["clean"]):
             raise claude.Failed("no answer")
     except (claude.Failed, OSError):
@@ -294,7 +300,7 @@ def question(language: str, asked: str, about: str, before: str = "", note: bool
     return got["answer"].strip(), got.get("words", [])
 
 
-# What a mistake is called before the second try at a whole text: the model only picks a kind, so it can't give the answer away.
+# What a mistake in a whole text from memory is called before they fix it: the model only picks a kind, so it can't give the answer away.
 KINDS = {"spelling": "Misspelled", "ending": "Wrong ending", "article": "Wrong article", "case": "Wrong case",
          "verb": "Wrong verb form", "word": "Wrong word", "order": "Wrong place in the sentence",
          "missing": "Word missing after this", "extra": "Not needed"}
@@ -372,8 +378,8 @@ is missing), extra (doesn't belong). Empty if nothing changed."""
 
 
 def clues(s: dict) -> dict | None:
-    """A checked sentence before the second try: {marked, clues}, where it's wrong and what kind of mistake each is, numbered,
-    without the right form. None if there's nothing to fix (capitals and umlauts alone aren't worth another go)."""
+    """A checked sentence before they fix it: {marked, clues}, where it's wrong and what kind of mistake each is, numbered,
+    without the right form. None if there's nothing to fix (capitals and umlauts alone aren't worth it)."""
     mine, clean = s["mine"], s["clean"]
     if s["right"]:
         a, b = norm(mine).split(), norm(clean).split()

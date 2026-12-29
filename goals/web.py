@@ -95,7 +95,7 @@ def runs(days: list[dict]) -> list[dict]:
 templates.env.filters["nice_date"] = nice_date
 templates.env.filters["clock"] = clock
 templates.env.filters["fromjson"] = json.loads
-templates.env.globals["changed"] = check.changed
+templates.env.globals.update(changed=check.changed, current=sprint.current, place=sprint.place)
 templates.env.globals.update(ticket_link=idle.link, FIELDS=project.FIELDS, STATES=project.STATES)
 
 
@@ -300,7 +300,7 @@ def create_app() -> FastAPI:
         c = db.connect()
         it = found(core.item(c, item_id))
         w = sprint.work(it)
-        if not (it["task"] == "write" and w.get("step") in ("lines", "memory") or
+        if not (it["task"] == "write" and w.get("step") in ("lines", "memory", "fix") or
                 it["task"] == "news" and (0 <= i < len(w["result"]) if w.get("result") else it["state"] == "todo" and w.get("quiz"))):
             raise HTTPException(409, "There's nothing to ask about.")
         try:
@@ -354,18 +354,18 @@ def create_app() -> FastAPI:
                 sprint.finish_page(c, it, [str(x) for x in form.getlist("missed")], d)
                 n = sprint.after(sprint.run(c, it["goal_id"], d), item_id)
                 return back(f"/items/{n['id']}" if n else "/")
-            elif step[:2] == ("write", "lines"):
-                line = w["lines"][w["i"]]
-                if str(form.get("i")) != str(w["i"]):   # an old page
+            elif it["task"] == "write" and w.get("step") in ("lines", "fix"):
+                line = sprint.current(w)
+                if form.get("i") != sprint.place(w):   # an old page
                     pass
                 elif "de" in line:
                     if action == "next":
-                        sprint.next_line(c, it)
+                        sprint.next_line(c, it, d)
                 elif action == "answer" and text:
                     sprint.answer_line(c, it, text)
                 elif action == "show" and line["tries"]:
                     sprint.show_line(c, it)
-            elif step == ("write", "memory", "finish") and text and str(form.get("go") or 1) == ("2" if w.get("first") else "1"):
+            elif step == ("write", "memory", "finish") and text:
                 sprint.finish_writing(c, it, text, d)
             elif it["task"] == "news" and action == "start":
                 sprint.start_news(c, it, [str(x) for x in form.getlist("right")], [str(x) for x in form.getlist("missed")], d)

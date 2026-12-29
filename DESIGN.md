@@ -201,8 +201,10 @@ out each day from it and what's been done:
 - **Paragraph** (languages): English lines one at a time, on a topic the app picks, made to need the day's grammar and ready when the day starts. A mistake gets a hint (the words they need, and the rule to use), as
   many times as it takes. A form no rule gives (a plural, an irregular verb) is written out straight away, and so is any word still wrong after one
   hint (`check._write_out`), but never the whole sentence, unless they ask for the answer, which comes with a one-line reason. It never moves on by itself: the correct sentence stays, to
-  ask about, until Next. Then the whole text again from memory: the first check only marks what's wrong, with the kind of mistake (misspelled, wrong ending)
-  and never the answer; after a second go come the corrections, which keep to the wording worked out line by line. About once a week an old corrected text comes back instead.
+  ask about, until Next. Then the whole text again from memory, checked once. Each sentence that was wrong or left out then comes back on its own, to fix the same way
+  (the whole text is never written again): first only where it's wrong and the kind of mistake (misspelled, wrong ending), then the hints above. Corrections keep to the
+  wording worked out line by line, and what one was corrected to is right when it's written (`check.line`). At the end is the whole text, what they wrote against what's
+  correct. About once a week an old corrected text comes back instead.
 - **News** (every day; an earlier one when there's no new one, as at weekends): the newest Tagesschau in Einfacher Sprache not done yet (it comes out in the evening, so
   usually the day before's), ready with its questions when the day starts at 04:00 (`jobs.run_daily`). The video
   is across the top and stays there, as big as leaves room for one question. The questions, one a story and in their order, are under it: choices, a short answer, and for

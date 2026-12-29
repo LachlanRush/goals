@@ -4,7 +4,7 @@ show them as one run, done one after the other:
 
 - cards: flashcards done elsewhere, ticked off here
 - page:  grammar tables written from memory on paper, then checked against the book page
-- write: a paragraph, one sentence at a time, then all of it from memory, with a second go at what was wrong
+- write: a paragraph, one sentence at a time, then all of it from memory, then each sentence that was wrong on its own
 - news:  the day's Tagesschau in Einfacher Sprache, and a question on each story
 
 A light day has only cards and news. The days left are planned again from what's been done, so a missed day takes days
@@ -235,12 +235,10 @@ def keep(it: sqlite3.Row) -> str:
     if it["task"] == "news" and w.get("quiz") and w.get("step") != "done":
         return f"news-{i}-{zlib.crc32(json.dumps(w['quiz']).encode()):x}"   # other questions, another name
     name = f"write-{i}" + ("-new" if w.get("cleared") else "")   # what a browser still has from before isn't put back in
-    if it["task"] == "write" and w.get("step") == "lines":
-        line = w["lines"][w["i"]]
-        return "" if "de" in line else f"{name}-{w['i']}-{len(line['tries'])}"
-    if it["task"] == "write" and w.get("step") == "memory":
-        return name + ("-again" if w.get("first") else "")
-    return ""
+    if it["task"] == "write" and w.get("step") in ("lines", "fix"):
+        line = current(w)
+        return "" if "de" in line else f"{name}-{place(w)}-{len(line['tries'])}"
+    return name if it["task"] == "write" and w.get("step") == "memory" else ""
 
 
 def kept(c: sqlite3.Connection, it: sqlite3.Row) -> dict:
@@ -386,6 +384,16 @@ def prepare_writing(c: sqlite3.Connection, item_id: int, today: date) -> None:
     put(c, it["id"], w)
 
 
+def current(w: dict) -> dict:
+    """The sentence they're on: an English line, or after the whole text one of those to fix."""
+    return w["fixes" if w["step"] == "fix" else "lines"][w["i"]]
+
+
+def place(w: dict) -> str:
+    """Which sentence a form is for, so that one from an old page doesn't count for another."""
+    return ("fix" if w["step"] == "fix" else "") + str(w["i"])
+
+
 def _started(w: dict) -> bool:
     return bool(w["i"] or w["lines"][0]["tries"] or "de" in w["lines"][0])
 
@@ -404,9 +412,9 @@ def answer_line(c: sqlite3.Connection, it: sqlite3.Row, mine: str) -> None:
     still wrong after a hint is written out). A sentence with its `de` is finished: the correct one stays on the page, to look
     at and ask about, until `next_line`."""
     w, lang = work(it), get(c, it["goal_id"])["language"]
-    line = w["lines"][w["i"]]
+    line = current(w)
     mine = " ".join(mine.split())
-    got = check.line(lang, line["en"], mine, line["tries"])
+    got = check.line(lang, line["en"], mine, line["tries"], w["lines"][line["line"]]["de"] if "line" in line else "")
     if work(core.item(c, it["id"])) != w:   # they pressed something else while it was being checked
         return
     _begun(c, it, w)
@@ -423,20 +431,23 @@ def answer_line(c: sqlite3.Connection, it: sqlite3.Row, mine: str) -> None:
 def show_line(c: sqlite3.Connection, it: sqlite3.Row) -> None:
     """They'd rather see the answer: their last try, corrected, and why."""
     w = work(it)
-    line = w["lines"][w["i"]]
+    line = current(w)
     t = line["tries"][-1]
     line |= {"de": t["clean"], "right": False, "why": t["why"].replace("*", "")}
     _said(c, it["id"], "assistant", f"They asked for the answer: {t['clean']} ({t['why']})")
     put(c, it["id"], w)
 
 
-def next_line(c: sqlite3.Connection, it: sqlite3.Row) -> None:
+def next_line(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> None:
     w = work(it)
     w["i"] += 1
-    if w["i"] >= len(w["lines"]):
-        w["step"] = "memory"
+    if w["i"] < len(w["fixes" if w["step"] == "fix" else "lines"]):
+        _said(c, it["id"], "assistant", f"Next: {current(w)['en'] or current(w)['tries'][0]['mine']}")
+    elif w["step"] == "fix":
+        _end_writing(c, it, w, today)
+        return
     else:
-        _said(c, it["id"], "assistant", f"Next: {w['lines'][w['i']]['en']}")
+        w["step"] = "memory"
     put(c, it["id"], w)
 
 
@@ -468,21 +479,26 @@ def ask(c: sqlite3.Connection, it: sqlite3.Row, question: str, today: date, befo
 def _text_so_far(w: dict, lang: str) -> str:
     out = ["They're writing a text, sentence by sentence, and it's usually about the sentence they're on or the one before. "
            "The text so far, the last sentence at the end:"]
-    for i, x in enumerate(w["lines"][:w["i"] + 1]):
-        out.append(f"{i + 1}. English: {x['en']}")
-        out += [f"   They wrote: {t['mine']}\n   Hint: {t['hint']}" for t in x["tries"]]
-        if x.get("de"):
-            out.append(f"   Correct: {x['de']}" + (f" ({x['why']})" if x.get("why") else ""))
-    if w["step"] == "lines" and "de" in w["lines"][w["i"]]:
+
+    def tried(x: dict) -> list[str]:
+        return [f"   They wrote: {t['mine']}\n   Hint: {t['hint']}" for t in x["tries"]] + (
+            [f"   Correct: {x['de']}" + (f" ({x['why']})" if x.get("why") else "")] if x.get("de") else [])
+
+    for i, x in enumerate(w["lines"][:w["i"] + 1] if w["step"] == "lines" else w["lines"]):
+        out += [f"{i + 1}. English: {x['en']}", *tried(x)]
+    if w["step"] == "fix":
+        x = current(w)
+        out += ["\nThen they wrote it all from memory, and now they fix what was wrong, one sentence at a time. The one they're on, which "
+                "it's usually about:", f"English: {x['en']}", *tried(x)]
+        if "de" in x:
+            out.append("It's finished, and they're looking at the correct one.")
+        else:
+            out += [f"   Correct, which they can't see, so don't give it whole: {t['clean']} ({t['why']})" for t in x["tries"][-1:]]
+    elif w["step"] == "lines" and "de" in current(w):
         out.append("\nThe last sentence is finished, and they're looking at the correct one.")
     elif w["step"] == "lines":
         out.append(f"\nThe sentence they're putting into {lang.capitalize()} now, so don't translate it whole: "
                    f"\"{w['lines'][w['i']]['en']}\"")
-    elif w.get("first"):
-        out.append("\nThen they wrote it all from memory. They see which words are wrong and what kind of mistake each is, and are fixing "
-                   "them now, so don't give a whole corrected sentence:")
-        out += [f"They wrote: {s['mine']}\n   Correct: {s['clean']}" + (f" ({s['why']})" if s["why"] else "")
-                for s in w["first"]["sentences"] if not s["right"]]
     return "\n".join(out)
 
 
@@ -510,31 +526,59 @@ def _news_so_far(w: dict, i: int) -> str:
 
 
 def finish_writing(c: sqlite3.Connection, it: sqlite3.Row, text: str, today: date) -> None:
-    """All of it from memory: checked as a whole, and what was left out. The first time anything is wrong, only where and
-    what kind of mistake, and they go again; then the answers."""
+    """All of it from memory: checked as a whole, and what was left out. Then only the sentences that need it, one at a time like
+    the English lines (`answer_line`), starting from where each is wrong and what kind of mistake it is."""
     w, lang = work(it), get(c, it["goal_id"])["language"]
-    first = w.get("first")
-    if first and check.norm(text) == check.norm(first["text"]):
-        final = first["sentences"]
-    else:
-        final = check.together(lang, [{"meant": " ".join(x["en"] for x in w["lines"]),
-                                       "practised": " ".join(x["de"] for x in w["lines"]), "learner": text}])[0]["sentences"]
-        before = {check.norm(x["mine"]): x for x in first["sentences"]} if first else {}
-        final = [before.get(check.norm(x["mine"]), x) for x in final]   # a sentence left as it was is marked as it was
-    left = list(range(len(w["lines"])))
-    for x in final:
-        best = max(left, key=lambda i: _alike(x["clean"], w["lines"][i]["de"]), default=None)
-        if best is not None and _alike(x["clean"], w["lines"][best]["de"]) >= 0.45:
-            left.remove(best)
-    if first:
-        _said(c, it["id"], "assistant", "Now again, with help: they saw where the mistakes were.")
-    _said_checked(c, it["id"], final)
-    again = [x for s in final if (x := check.clues(s))]
-    if not first and (again or left):
-        w["first"] = {"text": text, "sentences": final, "again": again, "left": [w["lines"][i]["en"] for i in left]}
-        put(c, it["id"], w)
+    got = check.together(lang, [{"meant": " ".join(x["en"] for x in w["lines"]),
+                                 "practised": " ".join(x["de"] for x in w["lines"]), "learner": text}])[0]["sentences"]
+    if work(core.item(c, it["id"])) != w:   # sent twice
         return
-    w |= {"step": "done", "final": final, "missing": [w["lines"][i]["de"] for i in left]}
+    rows, left = _matched(got, [x["de"] for x in w["lines"]])
+    _said_checked(c, it["id"], rows)
+    fixes, at = [], 0
+    for n, s in enumerate(rows):
+        at = at if s["line"] is None else s["line"]   # in the story's order, with what was left out where it belongs
+        if x := check.clues(s):
+            hint = "\n".join(f"{i}. {clue}" for i, clue in enumerate(x["clues"], 1))
+            fixes.append((at, {"en": "" if s["line"] is None else w["lines"][at]["en"], "row": n, "tries": [
+                {"mine": s["mine"], "clean": s["clean"], "why": s["why"], "hint": hint, "marked": x["marked"]}]}))
+    fixes += [(i, {"en": w["lines"][i]["en"], "line": i, "tries": []}) for i in left]
+    w |= {"step": "fix", "i": 0, "checked": rows, "fixes": [x for _, x in sorted(fixes, key=lambda x: x[0])]}
+    if not fixes:
+        _end_writing(c, it, w, today)
+        return
+    _said(c, it["id"], "assistant", "Now each sentence that was wrong or left out, one at a time.")
+    put(c, it["id"], w)
+
+
+def _matched(got: list[dict], lines: list[str]) -> tuple[list[dict], list[int]]:
+    """The checked sentences, each with the `line` it's for (None: none of them), and the lines nobody wrote. A line written as two
+    sentences is one again, to be fixed as one."""
+    rows, left = [], list(range(len(lines)))
+    for x in got:
+        last = rows[-1]["line"] if rows else None
+        best = max(left + [last] * (last is not None), key=lambda i: _alike(x["clean"], lines[i]), default=None)
+        if best is not None and _alike(x["clean"], lines[best]) < 0.45:
+            best = None
+        if best is not None and best == last:
+            a = rows[-1]
+            a |= {k: " ".join(filter(None, (a[k], x[k]))) for k in ("mine", "clean", "why")}
+            a |= {"right": a["right"] and x["right"], "slips": a["slips"] + x["slips"],
+                  "mistakes": a.get("mistakes", []) + x.get("mistakes", [])}
+            continue
+        rows.append(x | {"line": best})
+        if best is not None:
+            left.remove(best)
+    return rows, left
+
+
+def _end_writing(c: sqlite3.Connection, it: sqlite3.Row, w: dict, today: date) -> None:
+    """What they wrote from memory, against the sentences they ended up with; and the text is kept, to rewrite another day."""
+    rows = w.pop("checked")
+    for x in w["fixes"]:
+        if "row" in x:
+            rows[x["row"]]["clean"] = x["de"]
+    w |= {"step": "done", "final": rows, "missing": [x["de"] for x in w["fixes"] if "line" in x]}
     put(c, it["id"], w)
     if not w.get("text"):
         c.execute("INSERT INTO sprint_texts (goal_id, source, lines, added) VALUES (?, 'session', ?, ?)",

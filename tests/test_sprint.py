@@ -285,17 +285,30 @@ def test_paragraph(client, german, model):   # noqa: F811
     assert "3 of 3" in page and "Ich habe einen Hund." in page and "didn't work" not in page
     page = say("next", i="2")
     assert "from memory" in page and "Ich habe einen Hund." not in page
-    page = say("finish", text="Es regnet. Ich habe ein Hund.")
-    assert "1 of 2 right" in page and "<mark>ein<sup>1</sup></mark>" in page and "Wrong ending" in page   # where and what kind
-    assert "einen" not in page and "Trotzdem gehe ich" not in page and "Dative." not in page               # never the answer
-    assert "Es regnet. Ich habe ein Hund.</textarea>" in page and "Left out</b> I'm going anyway." in page
-    assert "1 of 2 right" in say("finish", text="Es regnet.", go="1") and item(c, "write")["state"] == "todo"   # an old form sent again
     model["down"] = True
-    page = say("finish", text="Es regnet. Trotzdem gehe ich", go="2")
-    assert "That didn't work" in page and "Es regnet. Trotzdem gehe ich</textarea>" in page
+    page = say("finish", text="Es regnet. Ich habe ein Hund.")
+    assert "That didn't work" in page and "Es regnet. Ich habe ein Hund.</textarea>" in page
     model["down"] = False
-    page = say("finish", text="Es regnet. Ich habe ein Hund.", go="2")
-    assert "1 of 2 right" in page and "<mark>einen</mark>" in page
+    page = say("finish", text="Es regnet. Ich habe ein Hund.")                                  # then only what needs it, one at a time
+    assert "1 of 2 to fix · Left out" in page and "I'm going anyway." in page and "</textarea>" in page and "Es regnet" not in page
+    say("finish", text="Es regnet."), say("answer", i="0", text="Es regnet.")                  # old forms sent again
+    assert not sprint.work(item(c, "write"))["fixes"][0]["tries"]
+    page = say("answer", i="fix0", text="Trotzdem ich gehe.")
+    assert "What comes after trotzdem?" in page and "1 of 2 to fix" in page
+    assert client.post(f"/items/{i}/ask", data={"text": "Why?"}).status_code == 200
+    page = say("answer", i="fix0", text="Trotzdem gehe ich.")
+    assert '"ok">Trotzdem gehe ich' in page and "Next →" in page
+    page = say("next", i="fix0")
+    assert "2 of 2 to fix" in page and "Left out" not in page and "I have a dog." in page
+    assert "<mark>ein<sup>1</sup></mark>" in page and "1. Wrong ending" in page and "Ich habe ein Hund.</textarea>" in page   # where and what kind
+    assert "einen" not in page and "Dative." not in page and "Show the answer" in page          # not the answer
+    page = say("answer", i="fix1", text="Ich habe ein Hund.")
+    assert "**einen**" in page and item(c, "write")["state"] == "todo"                          # still wrong: written out
+    model["down"] = True                                                                        # what it was corrected to is right, without asking
+    assert '"ok">Ich habe einen Hund' in say("answer", i="fix1", text="Ich habe einen Hund.")
+    model["down"] = False
+    page = say("next", i="fix1")
+    assert "1 of 2 right the first time" in page and "<mark>einen</mark>" in page and item(c, "write")["state"] == "done"
     assert "Left out" in page and "Trotzdem gehe ich" in page
     client.get(f"/items/{i}")
     assert {w["text"] for w in core.weak_points(c, gid)} == {"verb second after trotzdem"}
@@ -311,7 +324,7 @@ def test_whole_text_right_the_first_time(client, german):   # noqa: F811
         client.post(f"/items/{i}/task/answer", data={"i": str(n), "text": x})
         client.post(f"/items/{i}/task/next", data={"i": str(n)})
     assert "3 of 3 right" in client.post(f"/items/{i}/task/finish", data={"text": " ".join(text)}).text
-    assert item(c, "write")["state"] == "done"                          # nothing to fix: no second go
+    assert item(c, "write")["state"] == "done"                          # nothing to fix
 
 
 @pytest.mark.parametrize("how", ["done", "ticked", "begun"])
@@ -361,6 +374,15 @@ def test_clues_never_give_the_answer():
         [("die", "1")], ["Wrong article"])                                                      # the wrong one of the two
     assert clue("Ich habe ein Hund.", "Ich habe einen Hund.") == ([("ein", "1")], ["Not right yet"])   # no kind given
     assert clue("Ich freue auf morgen.", "Ich freue mich auf morgen.") == ([], ["A word is missing"])
+
+
+def test_sentences_from_memory_find_their_lines():
+    lines = ["Mein Freund war schon da und er wartete auf mich.", "Wir haben Bücher gelesen.", "Ich möchte noch einmal gehen."]
+    said = lambda *xs: [{"mine": x, "clean": x, "why": "", "right": True, "slips": []} for x in xs]
+    rows, left = sprint._matched(said("Mein Freund war schon da.", "Er wartete auf mich.", "Ich möchte noch einmal gehen."), lines)
+    assert [(r["mine"], r["line"]) for r in rows] == [("Mein Freund war schon da. Er wartete auf mich.", 0), (lines[2], 2)] and left == [1]
+    rows, left = sprint._matched(said("Das Wetter ist schön.", lines[1]), lines)
+    assert [r["line"] for r in rows] == [None, 1] and left == [0, 2]
 
 
 def test_old_text(client, german):   # noqa: F811
