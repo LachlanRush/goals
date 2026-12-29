@@ -346,16 +346,27 @@ dialog.full button { position: fixed; top: 12px; right: 16px; width: 44px; heigh
 .side > section > form:first-child { margin-top: 14px; }
 video { aspect-ratio: 16 / 9; }
 form.grow input[name="name"] { flex: 1; }
-/* the news quiz: video on the left and staying put, questions on the right; one under the other on a phone */
-.watch { display: grid; gap: 20px; }
-.watch > section { margin: 0; align-self: start; }
+/* the news quiz: the video across the top and staying there, the questions under it. --top is what's stuck above it, --video its
+   height: as big as it can be with room left for a question. On a screen too short for both (a phone on its side) it scrolls away. */
+.watch { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+.watch > section { margin: 0 0 18px; }
+.screen { background: var(--bg); padding-bottom: 14px; }
+.screen video { width: auto; max-width: 100%; height: var(--video); margin: 0 auto; }
+.options { display: grid; gap: 12px; }
+@media (min-height: 480px) {
+  html:has(.screen) { scroll-padding-top: calc(var(--top) + var(--video) + 14px); }
+  .screen { position: sticky; top: var(--top); z-index: 3; }
+  .watch:has(.screen) { min-height: calc(100dvh - var(--top)); }   /* or the video would move as questions fold up */
+}
 .quiz { display: grid; gap: 18px; min-width: 0; }
 .quiz .q, .quiz .result {
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
   padding: 18px 20px; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0;
 }
 .quiz .q legend { float: left; width: 100%; min-width: 0; box-sizing: border-box; margin: 0; padding: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-/* an answered question is ticked, and only its first line stays */
+/* an answered question is ticked: only its first line stays, under the ones still open */
+.q:has(.shut input:checked) { order: 1; }
+.quiz > .btn { order: 2; }
 .shut { flex: none; padding: 12px; margin: -12px; cursor: pointer; }
 .shut input { display: block; width: 22px; height: 22px; margin: 0; cursor: pointer; }
 .q:has(.shut input:checked) { padding-block: 12px; }
@@ -482,6 +493,11 @@ form.grow input[name="name"] { flex: 1; }
   header.day:has(> .back) { display: contents; }   /* or it would only stick as long as the header is on screen */
   header.day:has(> .back) > :last-child { margin-bottom: 18px; }
 
+  /* the news: the video from edge to edge */
+  html:has(.screen) { --top: 50px; --video: min(56.25vw, 405px, 100dvh - 290px); }
+  .screen { margin-inline: -16px; }
+  .screen video { border-radius: 0; }
+
   /* the session fills the screen, with the answer box at the bottom of it */
   .chatting main { min-height: 100dvh; display: flex; flex-direction: column; padding-bottom: 0; }
   .chatting .cols, .chatting .cols > :first-child, .chatting .cols > :first-child > section { flex: 1; display: flex; flex-direction: column; margin: 0; }
@@ -546,8 +562,12 @@ form.grow input[name="name"] { flex: 1; }
   .on-day { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
   .day-col { display: grid; gap: 8px; padding: 10px 8px; align-content: start; min-height: 260px; }
 
-  .watch { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-  .watch > section { position: sticky; top: 76px; }
+  html:has(.screen) { --top: 56px; --video: min(56.25vw - 36px, 864px, 100dvh - 290px); }
+  main:has(.screen) { padding-top: 68px; }
+  main:has(.screen) header.day { margin-bottom: 0; }
+  .watch > form { width: 100%; max-width: max(900px, var(--video) * 16 / 9); margin-inline: auto; }
+  .options { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .watch textarea { height: 5.6em; }
   .stack > .btn, .quiz > .btn { justify-self: start; }
   .pages, .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px; align-items: start; }
   .results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -566,3 +586,5 @@ form.grow input[name="name"] { flex: 1; }
   nav.tabs a[aria-current="page"] { background: var(--soft); color: var(--accent); }
   nav.tabs svg { display: none; }
 }
+/* too short for a question under the video: the video has the screen, then the questions do */
+@media (max-height: 479.98px) { html:has(.screen) { --video: min(56.25vw, 100dvh - 70px); scroll-padding-top: calc(var(--top) + 10px); } }

@@ -59,10 +59,19 @@ document.addEventListener("DOMContentLoaded", () => {
     // Enter sends; Shift+Enter is a new line. A phone's keyboard may only say that a line break is coming. In the news
     // quiz it ticks that question, which folds it up, and sends once all are ticked.
     const ticks = [...form.querySelectorAll(".shut input")];
+    // A ticked question goes under the open ones (style.css), so the next one comes up under the video. One that's unticked
+    // goes back to its place, and is what's shown.
+    const show = tick => {
+      const to = tick.checked ? ticks.find(t => !t.checked) : tick;
+      (to?.closest(".q") || button).scrollIntoView({block: to ? "start" : "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+    };
+    for (const t of ticks) t.addEventListener("change", () => show(t));
     const send = b => {
       const tick = b.closest(".q")?.querySelector(".shut input");
-      if (tick && b.value.trim()) { b.blur(); tick.checked = true; }
+      const answered = tick && b.value.trim();
+      if (answered) { b.blur(); tick.checked = true; }
       if (ticks.every(t => t.checked)) form.requestSubmit();
+      else if (answered) show(tick);
     };
     // One without an answer that's needed opens again when it's sent.
     form.addEventListener("invalid", e => {

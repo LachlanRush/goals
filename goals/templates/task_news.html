@@ -22,30 +22,26 @@
 {% elif it.state == 'todo' %}
   {% set d = kept.said %}
   <div class="watch">
-    <section class="next">
-      {% if e.video %}<video controls preload="metadata" playsinline src="{{ e.video }}"></video>
-      {% else %}<a class="btn" href="https://www.tagesschau.de/einfache-sprache" target="_blank" rel="noopener">Auf tagesschau.de ansehen</a>{% endif %}
-    </section>
-    <div class="quiz">
-      <form method="post" action="/items/{{ it.id }}/task/answer" class="quiz" data-wait="Checking…" data-keep="{{ keep }}" data-at="{{ kept.at }}">
-        <input type="hidden" name="keep" value="{{ keep }}">
-        {% if kept.earlier %}<div class="note"><p class="small muted">You typed this for questions that have since changed:</p>{% for x in kept.earlier %}<p lang="de">{{ x }}</p>{% endfor %}</div>{% endif %}
-        {% for q in w.quiz %}
-          {% set name = 'q%d' % loop.index0 %}
-          <fieldset class="q" lang="de">
-            <legend><span><span class="n">{{ article(loop.index) }}</span> <span class="ask">{{ q.question }}</span></span>
-              <label class="shut"><input type="checkbox" aria-label="Fertig" autocomplete="off"></label></legend>
-            {% if q.kind == 'choice' %}
-              {% for o in q.options %}<label class="check"><input type="radio" name="{{ name }}" value="{{ loop.index0 }}" required {% if d[name] == loop.index0|string %}checked{% endif %}><span>{{ o }}</span></label>{% endfor %}
-            {% else %}
-              {% set hint = 'Ein einfacher Satz' if q.kind == 'short' else 'Zwei Sätze, mit deinen eigenen Wörtern' %}
-              <textarea name="{{ name }}" rows="{{ 2 if q.kind == 'short' else 4 }}" aria-label="{{ hint }}" placeholder="{{ hint }}" autocomplete="off" autocorrect="off" spellcheck="false">{{ d[name] }}</textarea>
-            {% endif %}
-          </fieldset>
-        {% endfor %}
-        <button class="btn primary">Check</button>
-      </form>
-    </div>
+    {% if e.video %}<div class="screen"><video controls preload="metadata" playsinline src="{{ e.video }}"></video></div>
+    {% else %}<section class="next"><a class="btn" href="https://www.tagesschau.de/einfache-sprache" target="_blank" rel="noopener">Auf tagesschau.de ansehen</a></section>{% endif %}
+    <form method="post" action="/items/{{ it.id }}/task/answer" class="quiz" data-wait="Checking…" data-keep="{{ keep }}" data-at="{{ kept.at }}">
+      <input type="hidden" name="keep" value="{{ keep }}">
+      {% if kept.earlier %}<div class="note"><p class="small muted">You typed this for questions that have since changed:</p>{% for x in kept.earlier %}<p lang="de">{{ x }}</p>{% endfor %}</div>{% endif %}
+      {% for q in w.quiz %}
+        {% set name = 'q%d' % loop.index0 %}
+        <fieldset class="q" lang="de">
+          <legend><span><span class="n">{{ article(loop.index) }}</span> <span class="ask">{{ q.question }}</span></span>
+            <label class="shut"><input type="checkbox" aria-label="Fertig" autocomplete="off"></label></legend>
+          {% if q.kind == 'choice' %}
+            <div class="options">{% for o in q.options %}<label class="check"><input type="radio" name="{{ name }}" value="{{ loop.index0 }}" required {% if d[name] == loop.index0|string %}checked{% endif %}><span>{{ o }}</span></label>{% endfor %}</div>
+          {% else %}
+            {% set hint = 'Ein einfacher Satz' if q.kind == 'short' else 'Zwei Sätze, mit deinen eigenen Wörtern' %}
+            <textarea name="{{ name }}" rows="{{ 2 if q.kind == 'short' else 4 }}" aria-label="{{ hint }}" placeholder="{{ hint }}" autocomplete="off" autocorrect="off" spellcheck="false">{{ d[name] }}</textarea>
+          {% endif %}
+        </fieldset>
+      {% endfor %}
+      <button class="btn primary">Check</button>
+    </form>
   </div>
 
 {% elif w.result %}
