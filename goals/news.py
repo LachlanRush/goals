@@ -6,9 +6,13 @@ import html
 import json
 import logging
 import re
+import tempfile
 import urllib.request
 import xml.etree.ElementTree as ET
+from array import array
 from datetime import datetime
+from itertools import accumulate
+from math import log10
 
 from . import claude
 
@@ -111,6 +115,63 @@ def subtitles(day: str) -> list[dict]:
     """An episode's captions; none once it's no longer on the page (about two weeks)."""
     e = next((e for e in episodes(_get(INDEX)) if e["date"] == day), None)
     return captions(_get(e["subtitles"])) if e else []
+
+
+STEP, REACH = 0.02, 8   # seconds: how finely the sound is looked at, and how far off the subtitles may be
+
+
+def late(video: str, cues: list[dict]) -> float:
+    """How many seconds behind the video the subtitles are; negative if they're ahead. tagesschau's own are off by an amount
+    that's different in every episode (3.5 s ahead to 1.3 s behind). 0 if the sound doesn't clearly say."""
+    if not re.match(r"https://[\w.-]+\.ard-mcdn\.de/", video):
+        raise Unavailable(f"Unexpected address: {video[:80]}")
+    import av
+    with tempfile.TemporaryFile() as f:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(video, headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r:
+                while part := r.read(1 << 20):
+                    f.write(part)
+                if f.tell() < int(r.headers.get("Content-Length") or 0):
+                    raise OSError("it stopped halfway")
+        except OSError as e:
+            raise Unavailable(f"The video isn't answering ({e})") from e
+        f.seek(0)
+        try:
+            levels = loudness(f)
+        except (av.FFmpegError, IndexError) as e:   # it won't be any different the next time
+            log.warning("no sound to time the subtitles by in %s: %s", video, e)
+            return 0.0
+    return behind(levels, cues)
+
+
+def loudness(file) -> list[float]:
+    """How loud a video is, every STEP seconds."""
+    import av
+    rate = 8000
+    n, out, rest = round(rate * STEP), [], array("h")
+    with av.open(file) as f:
+        mono = av.AudioResampler(format="s16", layout="mono", rate=rate)
+        for frame in f.decode(f.streams.audio[0]):
+            for x in mono.resample(frame):
+                rest.frombytes(bytes(x.planes[0])[:x.samples * 2])
+            whole = len(rest) - len(rest) % n
+            out += [log10(1 + sum(map(abs, rest[i:i + n])) / n) for i in range(0, whole, n)]
+            del rest[:whole]
+    return out
+
+
+def behind(levels: list[float], cues: list[dict]) -> float:
+    """The shift at which there's most to hear while a subtitle shows, and so least between them. It has to stand out from all the others."""
+    total, reach = [0.0, *accumulate(levels)], round(REACH / STEP)
+    upto = lambda seconds, by: total[min(len(levels), max(0, round(seconds / STEP) - by))]
+    heard = {by: sum(upto(x["end"], by) - upto(x["start"], by) for x in cues) for by in range(-reach, reach + 1)}
+    best = max(heard, key=heard.get)
+    usual = sum(heard.values()) / len(heard)
+    others = max(v for by, v in heard.items() if abs(by - best) > 1 / STEP)
+    if heard[best] - usual <= 2 * (others - usual) or abs(best) == reach:
+        log.warning("the subtitles' times can't be checked against the sound")
+        return 0.0
+    return round(best * STEP, 2)
 
 
 def announced(said: list[str]) -> list[range]:

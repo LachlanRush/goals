@@ -286,7 +286,8 @@ out each day from it and what's been done:
   and names each (`news.separate`), held to the ones the presenter clearly announces; if it can't, those announcements alone separate them. Each question
   says which article it's on (Nachricht 2 von 4). The transcript shows only afterwards, article by article. Under each result is a box to ask about it.
   - **Help with it** (`sprint.prepare_help`, right after the quiz, which works without it): the episode's own German subtitles, on unless they're turned off
-    (remembered in the browser), and up to 5 words an article to know first, by Claude and held to the transcript. Those come before the
+    (remembered in the browser), moved to when things are said (tagesschau's are off by seconds, differently each day: `news.late` compares them with
+    the video's sound), and up to 5 words an article to know first, by Claude and held to the transcript. Those come before the
     video, and stay beside it (on a phone behind Words). Beside the video is also a box to ask what a word means, while the
     video plays on. It gets what was said just before they began to type, and doesn't answer the quiz.
   - **Words asked about** there or under a result are kept (`words`). From the day after, up to 5 come before the video, to match with their English, as many

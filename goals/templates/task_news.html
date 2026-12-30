@@ -60,7 +60,7 @@
     </div>
   {% endset %}
   <div class="watch">
-    {% if e.video %}<div class="screen"><video controls preload="metadata" playsinline src="{{ e.video }}">{% if w.captions %}<track kind="subtitles" srclang="de" label="Deutsch" src="/items/{{ it.id }}/captions.vtt" default>{% endif %}</video>{{ beside }}</div>
+    {% if e.video %}<div class="screen"><video controls preload="metadata" playsinline src="{{ e.video }}">{% if w.captions %}<track kind="subtitles" srclang="de" label="Deutsch" src="/items/{{ it.id }}/captions.vtt?late={{ w.late }}" default>{% endif %}</video>{{ beside }}</div>
     {% else %}<section class="next"><a class="btn" href="https://www.tagesschau.de/einfache-sprache" target="_blank" rel="noopener">Auf tagesschau.de ansehen</a>{{ beside }}</section>{% endif %}
     <form method="post" action="/items/{{ it.id }}/task/answer" class="quiz" data-wait="Checking…" data-keep="{{ keep }}" data-at="{{ kept.at }}">
       <input type="hidden" name="keep" value="{{ keep }}"><input type="hidden" name="subtitles">

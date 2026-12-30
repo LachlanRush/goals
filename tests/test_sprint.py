@@ -1,5 +1,9 @@
 import html
+import io
 import json
+import random
+import wave
+from array import array
 from datetime import date, timedelta
 
 import pytest
@@ -86,6 +90,7 @@ def model(monkeypatch):
 
     monkeypatch.setattr(news, "subtitles", lambda day: [{"start": 1.0, "end": 2.5, "text": "In Sofia\nist es <kalt>."},
                                                         {"start": 90.0, "end": 93.0, "text": "Alles ist kaputt."}])
+    monkeypatch.setattr(news, "late", lambda video, cues: 0.0)
     monkeypatch.setattr(llm, "answer", answer)
     monkeypatch.setattr(llm, "json_answer", json_answer)
     monkeypatch.setattr(claude, "run", lambda prompt, *, system, schema, **k: (
@@ -570,6 +575,50 @@ def test_help_with_the_news(client, german, now, model):   # noqa: F811
     page = client.get(f"/goals/{gid}").text
     assert "1 of 3" in page and "with subtitles" in page and "broken" in page
     assert "kaputt: broken" in sprint.summary(c, gid) and "1 of 3" in sprint.summary(c, gid)
+
+
+def test_subtitles_are_moved_to_the_sound(client, german, monkeypatch):   # noqa: F811
+    c, _ = german
+    monkeypatch.setattr(news, "late", lambda video, cues: (_ for _ in ()).throw(news.Unavailable("offline")))
+    jobs.tick(c)
+    jobs.tick(c)
+    i = item(c, "news")["id"]
+    client.post(f"/items/{i}/task/start")
+    before = client.get(f"/items/{i}").text
+    assert "00:00:01.000 --> 00:00:02.500" in client.get(f"/items/{i}/captions.vtt").text   # there already, as they came
+    monkeypatch.setattr(news, "late", lambda video, cues: 1.26)
+    jobs.tick(c, retry=True)
+    assert "captions.vtt?late=1.26" in client.get(f"/items/{i}").text and "late=1.26" not in before   # not the browser's kept one
+    said = client.get(f"/items/{i}/captions.vtt").text
+    assert "00:00:00.000 --> 00:00:01.240" in said and "00:01:28.740 --> 00:01:31.740" in said
+
+
+def test_how_late_subtitles_are(monkeypatch):
+    r = random.Random(1)
+    spoken, t = [], 3.0
+    for _ in range(30):
+        spoken.append((t, t + r.uniform(1.5, 4)))
+        t = spoken[-1][1] + r.uniform(.3, 1.2)
+    rate = 8000
+    loud = array("h", (r.randint(-6000, 6000) if any(a <= n / rate < b for a, b in spoken) else r.randint(-60, 60) for n in range(int((t + 5) * rate))))
+    f = io.BytesIO()
+    with wave.open(f, "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(rate), w.writeframes(loud.tobytes())
+
+    class Answer(io.BytesIO):
+        headers = {"Content-Length": str(len(f.getvalue()))}
+    video, sent = "https://tagesschau-progressive.ard-mcdn.de/x.mp4", {"it": f.getvalue()}
+    monkeypatch.setattr(news.urllib.request, "urlopen", lambda *a, **k: Answer(sent["it"]))
+    for by in (1.26, 0, -3.4):
+        assert news.late(video, [{"start": a + by, "end": b + by, "text": "x"} for a, b in spoken]) == pytest.approx(by, abs=.05)
+    assert news.late(video, [{"start": 0, "end": t, "text": "x"}]) == 0             # nothing to go by: left as they are
+    sent["it"] = f.getvalue()[:5000]
+    with pytest.raises(news.Unavailable):                                            # tried again later
+        news.late(video, [])
+    sent["it"] = b"x" * len(f.getvalue())
+    assert news.late(video, []) == 0                                                 # no sound in it: no use trying again
+    with pytest.raises(news.Unavailable):
+        news.late("https://example.com/x.mp4", [])
 
 
 def test_words_come_back_until_right_on_three_days(client, german, now, monkeypatch):   # noqa: F811

@@ -547,7 +547,7 @@ def _text_so_far(w: dict, lang: str) -> str:
 
 
 def _watching(w: dict, at: float) -> str:
-    heard = " ".join(x["text"] for x in w.get("captions", []) if at - 20 <= x["start"] <= at + 1).replace("\n", " ")
+    heard = " ".join(x["text"] for x in captions(w) if at - 20 <= x["start"] <= at + 1).replace("\n", " ")
     return "\n".join(
         ["They're watching the news, and it's usually about a word they've just heard, maybe misspelled the way it sounded.",
          *(f"Story {n}: {s}" for n, s in enumerate(w["stories"], 1))] + [f"What was just said: {heard}"] * bool(heard) +
@@ -736,7 +736,7 @@ def prepare_news(c: sqlite3.Connection, item_id: int, today: date) -> None:
     w = work(it)
     if not needs_news(c, it):
         return
-    for k in ("none", "captions", "words"):   # those are the episode's (prepare_help)
+    for k in ("none", "captions", "late", "words"):   # those are the episode's (prepare_help)
         w.pop(k, None)
     seen = {work(r).get("episode", {}).get("date") for r in
             c.execute("SELECT * FROM items WHERE goal_id = ? AND task = 'news' AND state = 'done'", (it["goal_id"],))}
@@ -781,22 +781,24 @@ def key_words(stories: list[str], quiz: list[dict], lang: str) -> list[list[dict
 
 
 def needs_help(it: sqlite3.Row) -> bool:
-    """Its quiz is ready, but not its subtitles or its words."""
+    """Its quiz is ready, but not its subtitles, how late they are, or its words."""
     w = work(it)
-    return bool(w.get("quiz")) and not ("captions" in w and "words" in w)
+    return bool(w.get("quiz")) and not {"captions", "late", "words"} <= w.keys()
 
 
 def prepare_help(c: sqlite3.Connection, item_id: int, today: date) -> None:
-    """In the background, after the quiz: what makes the video easier, its subtitles and the words to know first. The quiz
-    works without either, so each is added when it's there and a failure is tried again later (jobs.tick)."""
+    """In the background, after the quiz: what makes the video easier, its subtitles, in time with it, and the words to know first. The quiz
+    works without them, so each is added when it's there and a failure is tried again later (jobs.tick)."""
     w = work(core.item(c, item_id))
-    lang, episode = get(c, core.item(c, item_id)["goal_id"])["language"] or "german", w["episode"]["date"]
+    lang, episode = get(c, core.item(c, item_id)["goal_id"])["language"] or "german", w["episode"]
     failed = None
-    for key, make in (("captions", lambda: news.subtitles(episode)), ("words", lambda: key_words(w["stories"], w["quiz"], lang))):
-        if key in w:
+    for key, make in (("captions", lambda: news.subtitles(episode["date"])),
+                      ("late", lambda: news.late(episode["video"], w["captions"]) if w["captions"] and episode["video"] else 0.0),
+                      ("words", lambda: key_words(w["stories"], w["quiz"], lang))):
+        if key in w or key == "late" and "captions" not in w:
             continue
         try:
-            got = make()
+            got = w[key] = make()
         except (news.Unavailable, claude.Failed, OSError) as e:
             failed = failed or e
             continue
@@ -807,6 +809,12 @@ def prepare_help(c: sqlite3.Connection, item_id: int, today: date) -> None:
                 put(c, item_id, work(it) | {key: got})
     if failed:
         raise failed
+
+
+def captions(w: dict) -> list[dict]:
+    """The subtitles, in time with the video."""
+    late = w.get("late", 0)
+    return [x | {"start": max(0, x["start"] - late), "end": x["end"] - late} for x in w.get("captions", []) if x["end"] > late]
 
 
 def before_news(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> dict | None:

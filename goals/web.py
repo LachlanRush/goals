@@ -433,7 +433,7 @@ def create_app() -> FastAPI:
 
     @app.get("/items/{item_id}/captions.vtt")
     def captions(item_id: int):
-        cues = sprint.work(found(core.item(db.connect(), item_id))).get("captions")
+        cues = sprint.captions(sprint.work(found(core.item(db.connect(), item_id))))
         return Response(news.vtt(found(cues or None)), media_type="text/vtt", headers={"Cache-Control": "private, max-age=86400"})
 
     def answers(form) -> dict:
