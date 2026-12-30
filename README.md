@@ -28,5 +28,5 @@ the PC. `goals.lachlanrush.com` reaches it through the Cloudflare Tunnel, behind
   for revising something by a date.
 - **Project**: a learning goal can have one in idle-code. Settle its decisions in a chat with Claude, then send each to be built.
 - **Feedback**, at the end of every page, makes what you write a ticket for goals in idle-code.
-- **Learning area**: tapping a learning item opens its session page, with the plan and weak points. The local model
-  will write and run the sessions (DESIGN.md, build order 3–4).
+- **Learning area**: a learning goal's week is lessons with a tutor, and Python and a project if it has them. Each is finished when it's
+  complete; how long it takes is only predicted, from the last ones. Python runs in the browser, never on the server.

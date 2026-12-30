@@ -28,7 +28,7 @@ def builder(monkeypatch):
 @pytest.fixture
 def c(client):   # noqa: F811
     c = db.connect()
-    gid = core.add_goal(c, name="Cloud security", kind="learning", unit="minutes", weekly_amount=0)
+    gid = core.add_goal(c, name="Cloud security", kind="learning", unit="times", weekly_amount=0)
     ladder.ensure(c, gid)
     ladder.save_plan(c, gid, CLOUD | {"milestones": STEPS}, MON)
     ladder.approve(c, gid, MON)
@@ -259,7 +259,7 @@ def test_the_chat_when_things_go_wrong(client, c, says):   # noqa: F811
 
 
 def test_goals_without_one_are_as_they_were(client, c, fake):   # noqa: F811
-    ladder.ensure(c, gid := core.add_goal(c, name="German", kind="learning", unit="minutes", weekly_amount=0))
+    ladder.ensure(c, gid := core.add_goal(c, name="German", kind="learning", unit="times", weekly_amount=0))
     ladder.save_plan(c, gid, PLAN, MON)
     ladder.approve(c, gid, MON)
     assert project.summary(c, gid) == "" and "project" not in ladder.summary(c, gid, MON).lower()
@@ -269,7 +269,7 @@ def test_goals_without_one_are_as_they_were(client, c, fake):   # noqa: F811
     core.add_goal(c, name="Gym", kind="target", unit="times", weekly_amount=3)
     assert client.get("/goals/3/project").url.path == "/goals/3"
 
-    form = {"name": "German", "kind": "learning", "unit": "minutes", "weekly_amount": "5h", "active": "1", "has_parts": "1"}
+    form = {"name": "German", "kind": "learning", "unit": "times", "weekly_amount": "5", "active": "1", "has_parts": "1"}
     assert client.post(f"/goals/{gid}", data=form | {"idle_project": "../x y"}).status_code == 400
     client.post(f"/goals/{gid}", data=form | {"idle_project": " german-lab "})
     assert core.goal(c, gid)["project"] == "german-lab" and "No milestones yet" in client.get(f"/goals/{gid}/project").text

@@ -1,11 +1,17 @@
-{# A goal's parts, opened from its one token on Today: done in any order, the one furthest behind first. #}
+{# A goal's parts, opened from its one token on Today: what today has first, in order, then what's only for another day. A part is
+   done when what's in it is, so there are counts here and no times. #}
 {% extends "base.html" %}
 {% block title %}{{ g.name }} · Goals{% endblock %}
 {% block page %}focus{% endblock %}
+{% macro status(p) %}{% if p.done_today or p.by_hand %}<p class="ok">Done today</p>{% elif not p.today %}<p class="muted small">{{ 'Done for this week' if p.done >= p.times else 'Not today' }}</p>{% endif %}{% endmacro %}
+{% macro by_hand(p) %}
+  <form method="post" action="/parts/{{ p.id }}" class="inline">
+    {% if p.by_hand %}<button class="link">Undo</button>{% elif not p.done_today %}<input type="hidden" name="on" value="1"><button class="btn">Done</button>{% endif %}
+  </form>
+{% endmacro %}
 {% macro project() %}
-  <p class="small muted">{% if proj.asks %}<strong class="asks">The build has a question.</strong> {% elif proj.building %}Being built now. {% endif %}{% if proj.drafts %}A decision is ready to send.{% endif %}</p>
+  {% if proj.asks or proj.building or proj.drafts %}<p class="small muted">{% if proj.asks %}<strong class="asks">The build has a question.</strong> {% elif proj.building %}Being built now. {% endif %}{% if proj.drafts %}A decision is ready to send.{% endif %}</p>{% endif %}
   <p>{{ proj.now.title if proj.now else 'All milestones finished' if proj.milestones else 'No milestones yet' }}</p>
-  <a class="btn primary" href="/goals/{{ g.id }}/project">Open</a>
 {% endmacro %}
 {% block body %}
 <header class="day">
@@ -14,24 +20,31 @@
 </header>
 <div class="stack pages">
   {% for p in parts %}
+    {% set primary = ' primary' if p.today and not p.done_today %}
     <section class="next part-card">
-      <h2>{{ p.name }}</h2>
-      <span class="bar" style="--pct: {{ [100, p.done * 100 // p.minutes]|min if p.minutes else 100 }}%" aria-hidden="true"></span>
-      {% if p.app %}
-        {% if p.title or focus %}<p>{{ p.title or focus }}</p>{% endif %}
-        <a class="btn{{ ' primary' if p.button != 'Look back' }}" href="/run/{{ g.id }}/session">{{ p.button }}</a>
-        {% if p.finish %}<form method="post" action="/items/{{ p.finish }}/done" class="inline"><input type="hidden" name="to" value="/run/{{ g.id }}"><button class="btn">Done</button></form>
-        {% elif p.button == 'Look back' %}<p>✓ Done today</p>{% endif %}
+      <header><h2>{{ p.name }}</h2><span class="muted small">{{ p.done }} of {{ p.times }} this week</span></header>
+      <span class="bar" style="--pct: {{ [100, p.done * 100 // p.times]|min if p.times else 100 }}%" aria-hidden="true"></span>
+      {% if p.kind == 'lesson' %}
+        {% if p.title or topic %}<p>{{ p.title or topic }}</p>{% endif %}
+        {{ status(p) }}
+        <div class="actions"><a class="btn{{ primary }}" href="/run/{{ g.id }}/session">{{ p.button }}</a>
+          {% if p.finish %}<form method="post" action="/items/{{ p.finish }}/done" class="inline"><input type="hidden" name="to" value="/run/{{ g.id }}"><button class="btn">Done</button></form>{% endif %}</div>
+      {% elif p.kind == 'python' %}
+        {% set back_at = python_done if p.done_today or not python else None %}
+        {% if back_at or python %}<p>{{ (back_at or python).topic }}</p>{% endif %}
+        {{ status(p) }}
+        <div class="actions">{% if back_at %}<a class="btn" href="/python/{{ back_at.id }}">Look back</a>
+          {% else %}<a class="btn{{ primary }}" href="/run/{{ g.id }}/python">{{ 'Carry on' if python and (python.work.ex or python.work.step) else 'Start' }}</a>{% endif %}</div>
+      {% elif p.kind == 'project' and proj %}
+        {{ project() }}
+        {{ status(p) }}
+        <div class="actions"><a class="btn{{ primary }}" href="/goals/{{ g.id }}/project">Open</a>{{ by_hand(p) }}</div>
       {% else %}
-        {% if proj and p.id == proj_part %}{{ project() }}{% endif %}
-        <form method="post" action="/parts/{{ p.id }}" class="inline">
-          <input type="hidden" name="amount" value="{{ 0 if p.said else p.suggest }}">
-          {% if p.said %}<span>✓ Done today</span><button class="link">Undo</button>
-          {% else %}<button class="btn{{ ' primary' if not (proj and p.id == proj_part) }}">Done</button>{% endif %}
-        </form>
+        {{ status(p) }}
+        <div class="actions">{{ by_hand(p) }}</div>
       {% endif %}
     </section>
   {% endfor %}
-  {% if proj and not proj_part %}<section class="next part-card"><h2>Project</h2>{{ project() }}</section>{% endif %}
+  {% if proj and not parts|selectattr('kind', 'equalto', 'project')|list %}<section class="next part-card"><h2>Project</h2>{{ project() }}<div class="actions"><a class="btn" href="/goals/{{ g.id }}/project">Open</a></div></section>{% endif %}
 </div>
 {% endblock %}

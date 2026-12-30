@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% from "_macros.html" import task_head, task_done, task_error, checked, job_status, side_question, sheet_head, reload_in %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
-{% block head %}<script src="/static/task.js?v={{ V }}" defer></script>{% if job.busy and it.state == 'todo' and not w.quiz %}{{ reload_in(4) }}{% endif %}{% endblock %}
+{% block head %}<script src="/static/task.js?v={{ V }}" defer></script>{% if it.state == 'todo' %}
+<script src="/static/active.js?v={{ V }}" data-key="item:{{ it.id }}"></script>{% endif %}{% if job.busy and it.state == 'todo' and not w.quiz %}{{ reload_in(4) }}{% endif %}{% endblock %}
 {% block page %}focus{% endblock %}
 {% macro article(i) %}Nachricht {{ i }} von {{ w.stories|length }}{% if w.titles and w.titles[i - 1] %} · {{ w.titles[i - 1] }}{% endif %}{% endmacro %}
 {# but: words being matched on the same page. #}

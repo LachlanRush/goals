@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 from pathlib import Path
 
@@ -13,7 +14,7 @@ CREATE TABLE IF NOT EXISTS goals (
   name TEXT NOT NULL,
   kind TEXT NOT NULL,                  -- target | learning | sprint | once (typed into a +: not tracked)
   unit TEXT NOT NULL,                  -- times | minutes
-  weekly_amount INTEGER NOT NULL,      -- times, or minutes, per week; once: its minutes
+  weekly_amount INTEGER NOT NULL,      -- times, or minutes, per week; once: its minutes; learning: lessons a week (with parts: days)
   default_days TEXT NOT NULL DEFAULT '',   -- 'mon,wed,fri': offered first on those days
   session_minutes INTEGER,             -- how long doing it once takes: its block's length, and for minutes goals what it logs
   position REAL NOT NULL,
@@ -85,7 +86,7 @@ CREATE TABLE IF NOT EXISTS entries (   -- everything logged; all progress is cou
   goal_id INTEGER NOT NULL REFERENCES goals(id),
   date TEXT NOT NULL,
   amount INTEGER NOT NULL,
-  source TEXT NOT NULL DEFAULT 'manual',   -- manual | session | test | tick (a goal's parts: parts.py)
+  source TEXT NOT NULL DEFAULT 'manual',   -- manual | session (done in the app) | test | tick (a goal's parts: parts.py)
   item_id INTEGER REFERENCES items(id),
   note TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -141,8 +142,30 @@ CREATE TABLE IF NOT EXISTS parts (     -- what a learning goal's week is split i
   id INTEGER PRIMARY KEY AUTOINCREMENT,   -- never used again: entries keep a removed part's
   goal_id INTEGER NOT NULL REFERENCES goals(id),
   name TEXT NOT NULL,
-  minutes INTEGER NOT NULL,            -- a week, as typed; scaled when the goal's week isn't what they add up to
-  app INTEGER NOT NULL DEFAULT 0       -- 1: the app's sessions and tests, one of each goal's; 0: done elsewhere
+  minutes INTEGER NOT NULL,            -- unused since a week is counted in what's done (times); kept for old data
+  app INTEGER NOT NULL DEFAULT 0       -- 1: the lessons and tests, one of each goal's; 0: the others (parts.kind)
+);
+CREATE TABLE IF NOT EXISTS day_tasks ( -- what a day has, and how long each was expected to take when the day began: neither changes as things get done
+  date TEXT NOT NULL,
+  goal_id INTEGER NOT NULL REFERENCES goals(id),
+  task TEXT NOT NULL,                  -- a sprint's: cards | page | write | news; a goal with parts': lesson | python | project | part{id}
+  n INTEGER NOT NULL DEFAULT 1,
+  minutes INTEGER NOT NULL,            -- for one
+  PRIMARY KEY (date, goal_id, task)
+);
+CREATE TABLE IF NOT EXISTS active (    -- time at the screen for what's being done now (active.js), until it's finished and goes in its entry
+  key TEXT PRIMARY KEY,                -- item:{id} | python:{lesson id} | project:{goal id}
+  seconds INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS python_lessons (   -- a goal's Python part, a lesson at a time, one ahead (python.py)
+  id INTEGER PRIMARY KEY,
+  goal_id INTEGER NOT NULL REFERENCES goals(id),
+  topic TEXT NOT NULL,
+  content TEXT NOT NULL,               -- JSON from Claude (python.LESSON). It has hints and answers: no page gets it whole
+  work TEXT NOT NULL DEFAULT '{}',     -- JSON {step, ex: {index: {code, tries, hints, shown, passed, said, reply}}, example}
+  state TEXT NOT NULL DEFAULT 'new',   -- new (its answers not tried yet) | open | done
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  done_at TEXT
 );
 CREATE TABLE IF NOT EXISTS tests (     -- the diagnostic and the checkpoint tests
   id INTEGER PRIMARY KEY,
@@ -257,6 +280,12 @@ COLUMNS = [
     ("items", "work", "TEXT NOT NULL DEFAULT ''"),    # JSON: how far the task has got (sprint.py)
     ("weak_points", "streak", "INTEGER NOT NULL DEFAULT 0"),   # separate sessions got right in a row; 3 closes it
     ("entries", "part_id", "INTEGER"),         # the part it was for; NULL for the app's part, or a goal without parts
+    ("entries", "task", "TEXT NOT NULL DEFAULT ''"),   # what kind of thing was done, as in day_tasks, or test
+    ("entries", "minutes", "INTEGER"),         # how long it really took, if the app could tell; only for predicting (pace.py)
+    ("parts", "times", "INTEGER NOT NULL DEFAULT 0"),  # how many a week
+    ("learning", "weekly_minutes", "INTEGER NOT NULL DEFAULT 0"),   # the time they said they have: how much to plan, never a target
+    ("block_weeks", "lessons", "TEXT NOT NULL DEFAULT ''"),   # JSON [{topic, teach, checks: [{question, answer}]}]: no page shows it
+    ("block_weeks", "light", "INTEGER NOT NULL DEFAULT 0"),   # a week with about half the time
     ("block_weeks", "brief", "TEXT NOT NULL DEFAULT ''"),   # markdown from Claude, for the tutor only: it has answers, so no page shows it
     ("weak_points", "streak_item", "INTEGER"), # the session that last counted, so one session counts once
 ]
@@ -278,7 +307,35 @@ def connect() -> sqlite3.Connection:
             c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
     if c.execute("SELECT 1 FROM goals WHERE kind = 'once' AND weekly_amount = 0").fetchone():   # logged as done, as Today's + did at first
         c.execute("UPDATE goals SET weekly_amount = session_minutes WHERE kind = 'once' AND weekly_amount = 0")
+    if c.execute("SELECT 1 FROM goals WHERE kind = 'learning' AND unit = 'minutes'").fetchone():
+        _count_what_is_done(c)
     return c
+
+
+def _count_what_is_done(c: sqlite3.Connection) -> None:
+    """Learning goals were measured in minutes until #215. Their weeks become lessons (and Python, project steps) to do, about as
+    many as those minutes had room for, and what was logged counts as one each."""
+    from . import parts, pace   # they use this module
+    with c:
+        c.execute("BEGIN IMMEDIATE")
+        for g in c.execute("SELECT * FROM goals WHERE kind = 'learning' AND unit = 'minutes'").fetchall():
+            split = c.execute("SELECT * FROM parts WHERE goal_id = ?", (g["id"],)).fetchall()
+            name = {p["id"]: parts.key(p) for p in split}
+            for e in c.execute("SELECT * FROM entries WHERE goal_id = ?", (g["id"],)).fetchall():
+                c.execute("UPDATE entries SET amount = 1, task = ?, minutes = ? WHERE id = ?",
+                          ("test" if e["source"] == "test" else name.get(e["part_id"], "lesson"),
+                           e["amount"] if e["source"] == "session" else None, e["id"]))
+            method = c.execute("SELECT method FROM learning WHERE goal_id = ?", (g["id"],)).fetchone()
+            text = method[0] if method else ""
+            for p in split:
+                n = min(7, max(1, round(p["minutes"] / pace.GUESS.get(parts.kind(p), pace.OTHER))))
+                c.execute("UPDATE parts SET times = ? WHERE id = ?", (n, p["id"]))
+                text = re.sub(rf"(?m)^- \*\*{re.escape(p['name'])}, [^*\n]*:\*\*.*$",
+                              lambda m, p=p, n=n: f"- **{p['name']}, {n} a week:** {parts.ABOUT[parts.kind(p)]}", text)
+            n = parts.most(c, g["id"]) if split else min(7, max(1, round(g["weekly_amount"] / pace.GUESS["lesson"]))) if g["weekly_amount"] else 0
+            c.execute("UPDATE learning SET weekly_minutes = ?, method = ? WHERE goal_id = ?", (g["weekly_amount"], text, g["id"]))
+            c.execute("UPDATE week_goals SET amount = ? WHERE goal_id = ? AND amount > 0", (n, g["id"]))
+            c.execute("UPDATE goals SET unit = 'times', weekly_amount = ?, session_minutes = NULL WHERE id = ?", (n, g["id"]))
 
 
 def kv_get(c: sqlite3.Connection, key: str) -> str | None:

@@ -15,13 +15,14 @@ document.addEventListener("DOMContentLoaded", () => {
     return inner;
   }
 
-  const FAILED = "\u0000";   // web.py's ERROR
+  const FAILED = "\u0000", DONE = "\u0001", covered = document.getElementById("covered");   // web.py's ERROR and DONE
 
   async function send(text) {
     button.disabled = box.disabled = true;
     if (text) {
       bubble("me", text);
       for (const f of document.querySelectorAll(".early")) f.hidden = false;
+      window.active?.();
     }
     const out = bubble("them", "");
     out.innerHTML = '<p class="working">…</p>';
@@ -39,10 +40,13 @@ document.addEventListener("DOMContentLoaded", () => {
         if (done) break;
         got += dec.decode(value, { stream: true });
         if (got.includes(FAILED)) continue;
-        out.innerHTML = md(got);
+        out.innerHTML = md(got.split(DONE)[0]);
         bottom();
       }
       if (got.includes(FAILED)) throw new Error(got.slice(got.indexOf(FAILED) + 1));
+      const [n, of] = (got.split(DONE)[1] || "").split("/").map(Number);
+      if (of && n === of) { location.reload(); return; }   // that was the last question: the lesson is done
+      if (of && covered) { covered.max = of; covered.value = n; }
     } catch (e) {
       out.parentNode.classList.add("failed");
       out.innerHTML = "";

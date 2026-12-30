@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from goals import claude, coach, core, dayplan, db, jobs, ladder, llm, tutor
+from goals import claude, coach, core, dayplan, db, jobs, ladder, llm, python, tutor
 from goals import days as D
 from goals.web import create_app
 
@@ -30,6 +30,10 @@ def client(tmp_path, monkeypatch, now):
     monkeypatch.setattr(db, "DATA_DIR", tmp_path)
     monkeypatch.setattr(jobs, "SYNC", True)
     monkeypatch.setattr(llm, "prefill", lambda messages: None)
+
+    def out(*a, **k):
+        raise claude.Failed("No Claude in this test")
+    monkeypatch.setattr(claude, "run", out)
     return TestClient(create_app())
 
 
@@ -39,7 +43,7 @@ def q(skill, n=1):
 
 PLAN = {"reply": "Here's the plan.", "aim": "B1 German", "deadline": "2027-12-01", "proof": "Goethe B1 exam",
         "start_level": "A2-ish", "method": "- **Grammar**: retrieval\n- Reading outside the app",
-        "weekly_minutes": 300, "days": ["mon", "tue", "wed", "thu", "fri"],
+        "weekly_minutes": 300, "lessons": 5, "parts": [], "days": ["mon", "tue", "wed", "thu", "fri"],
         "skills": [{"name": "Cases", "gap": "dative", "confusable": "cases"},
                    {"name": "Word order", "gap": "", "confusable": None}],
         "stages": [{"title": "Solid A2", "covers": "cases, word order", "end_date": "2027-03-01",
@@ -49,11 +53,36 @@ PLAN = {"reply": "Here's the plan.", "aim": "B1 German", "deadline": "2027-12-01
                         "test": {"stage_test": False, "questions": [q("cases"), q("cases", 2)]}}}
 
 
+def lessons(week, n=5):
+    return [{"topic": f"Lesson {week}.{i}", "teach": f"TEACH {i}", "checks": [
+        {"question": f"Question {week}.{i}.{q}?", "answer": "KEPT-BACK"} for q in (1, 2)]} for i in range(1, n + 1)]
+
+
+def exercise(name, say=""):
+    return {"prompt": f"Write `{name}(x)`, which gives back x.", "starter": f"def {name}(x):\n", "tests": [{"call": f"{name}(1)", "expected": "1"}] * 3,
+            "hints": ["HINT-ONE", "HINT-TWO"], "answer": f"def {name}(x):\n    return x  # KEPT-BACK", "say": say}
+
+
+PYTHON = {"topic": "Lists", "explain": "A **list**.", "example": "print([1])", "exercises": [exercise("one"), exercise("two"), exercise("three", "How fast is it?")]}
+
+
 class FakeClaude:
     def __init__(self):
-        self.calls = []
+        self.calls, self.judged, self.python = [], {}, PYTHON   # what each answer is, by a word in it: 'wrong: why' or 'other'; else right
 
-    def __call__(self, prompt, *, system, schema, tools="", resume=None, timeout=900):
+    def __call__(self, prompt, *, system, schema, tools="", resume=None, timeout=900, model=""):
+        if schema is tutor.JUDGE:
+            said = next((v for k, v in self.judged.items() if k in prompt.split("The learner said:")[1]), "right")
+            return {"result": said.split(":")[0], "missing": said.partition(": ")[2]}, "sid-3"
+        if schema is python.LESSON:
+            self.lesson = prompt
+            return json.loads(json.dumps(self.python)), "sid-4"
+        if schema is coach.SPLIT:
+            self.split = prompt
+            return {"weeks": [{"week_start": w, "light": False, "lessons": lessons(n)} for n, w in
+                              enumerate(re.findall(r'<week start="(.+?)">', prompt), 1)]}, "sid-5"
+        if schema is python.COMMENT:
+            return {"reply": "Once through, so **linear**."}, "sid-6"
         self.calls.append((prompt, schema, tools, resume))
         if schema is coach.CHAT:
             return {"reply": "What's your level?" if len(self.calls) == 1 else "Thanks.",
@@ -163,7 +192,7 @@ def test_one_off_logged_before_they_were_planned(client):
 def test_learning_goal_from_setup_to_second_block(client, fake, now):
     # added: set up with Claude first, off the list until approved
     r = client.post("/goals", data={"name": "German", "kind": "learning"})
-    settings = 'name="session_minutes"'
+    settings = 'name="has_parts"'
     assert "Set it up with Claude" in r.text and settings not in r.text       # the plan would replace them
     c = db.connect()
     assert core.goal(c, 1)["active"] == 0
@@ -192,23 +221,23 @@ def test_learning_goal_from_setup_to_second_block(client, fake, now):
     assert ladder.learning(c, 1)["state"] == "review"
     assert settings in client.post("/goals/1/approve").text
     g = core.goal(c, 1)
-    assert g["active"] == 1 and g["weekly_amount"] == 300 and g["default_days"] == "mon,tue,wed,thu,fri"
+    assert g["active"] == 1 and (g["unit"], g["weekly_amount"]) == ("times", 5) and g["default_days"] == "mon,tue,wed,thu,fri"
 
     # placed on the day: German, with this week's learning goal
-    assert core.week_amount(c, 1, MON) == 300
+    assert core.week_amount(c, 1, MON) == 5
     assert 'href="/run/1"' in slot(client, MON, 1).text
 
     # a session: the tutor starts, the learner answers, the reply streams back
     item = c.execute("SELECT id FROM items WHERE date = ?", (MON.isoformat(),)).fetchone()[0]
     page = client.get(f"/items/{item}").text
     assert 'data-start="1"' in page
-    assert client.post(f"/items/{item}/say", data={"text": ""}).text == "Hallo! Was ist **der Dativ**?"
-    assert "Review questions to open with" in fake.seen["messages"][0]["content"]
+    assert client.post(f"/items/{item}/say", data={"text": ""}).text == "Hallo! Was ist **der Dativ**?\x010/2"
+    assert "This lesson: Lesson 1.1" in fake.seen["messages"][0]["content"] and "Question 1.1.1?" in fake.seen["messages"][-1]["content"]
     assert client.post(f"/items/{item}/say", data={"text": ""}).status_code == 400    # already started
     client.post(f"/items/{item}/say", data={"text": "dem Mann"})
-    assert "minutes so far" in fake.seen["messages"][-1]["content"]
+    assert "That's right. Then the next question" in fake.seen["messages"][-1]["content"]
     assert [m["role"] for m in tutor.messages(c, item)] == ["assistant", "user", "assistant"]
-    page = client.post(f"/items/{item}/done", data={"amount": "35", "to": f"/items/{item}"}).text
+    page = client.post(f"/items/{item}/done", data={"to": f"/items/{item}"}).text
     assert "Dative practice; good." in page                    # noted after the session
     assert {w["text"]: (w["hits"], w["streak"]) for w in core.weak_points(c, 1)} == {
         "verb second": (2, 0), "dative after mit": (1, 0)}   # missed again (and not also counted right), and new
@@ -249,7 +278,7 @@ def test_failed_job_shows_and_retries(client, fake, monkeypatch):
 
 def test_session_reply_failure(client, fake, monkeypatch):
     c = db.connect()
-    gid = core.add_goal(c, name="German", kind="learning", unit="minutes", weekly_amount=300, default_days="mon")
+    gid = core.add_goal(c, name="German", kind="learning", unit="times", weekly_amount=5, default_days="mon")
     slot(client, MON, gid)
     item = c.execute("SELECT id FROM items").fetchone()[0]
 
@@ -262,19 +291,13 @@ def test_session_reply_failure(client, fake, monkeypatch):
     assert 'data-start="1"' in client.get(f"/items/{item}").text   # answered again on reload
 
 
-def lesson(client, first=300):
+def lesson(client, first=5):
     """A learning goal in use, with its session on today: (connection, goal, item)."""
     c = db.connect()
-    gid = core.add_goal(c, name="Cloud security", kind="learning", unit="minutes", weekly_amount=first, default_days="mon", session_minutes=30)
+    gid = core.add_goal(c, name="Cloud security", kind="learning", unit="times", weekly_amount=first, default_days="mon", session_minutes=30)
     slot(client, MON, gid)
     c.execute("INSERT OR REPLACE INTO learning (goal_id, state, approved_at) VALUES (?, 'active', datetime('now'))", (gid,))
     return c, gid, c.execute("SELECT id FROM items").fetchone()[0]
-
-
-def ago(c, item, *minutes):
-    """The session's messages were this many minutes ago, in order."""
-    for (i,), m in zip(c.execute("SELECT id FROM session_messages WHERE item_id = ? ORDER BY id", (item,)).fetchall(), minutes):
-        c.execute("UPDATE session_messages SET created_at = datetime('now', ?) WHERE id = ?", (f"-{m} minutes", i))
 
 
 def test_a_reply_that_breaks_off_is_not_kept(client, fake, monkeypatch):
@@ -304,19 +327,16 @@ def test_stream_knows_a_whole_reply(monkeypatch, end, whole):
     assert got == ["Good"]
 
 
-def test_the_app_keeps_the_lessons_time(client, fake):
+def test_no_times_on_a_lesson(client, fake):
     c, gid, item = lesson(client)
     client.post(f"/items/{item}/say", data={"text": ""})
     page = client.get(f"/items/{item}").text
-    assert "about 30 min" not in page and "Weak points" not in page and "Minutes spent" not in page
-    client.post(f"/items/{item}/done", data={"amount": ""})
-    assert core.item(c, item)["state"] == "todo"             # nothing answered: nothing to log
+    assert " min" not in page and "Weak points" not in page and "Minutes" not in page
+    client.post(f"/items/{item}/done")
+    assert core.item(c, item)["state"] == "todo"             # nothing answered: nothing to finish
     client.post(f"/items/{item}/say", data={"text": "a"})
-    ago(c, item, 100, 95, 94)                                 # 5 + 1, then a long break that counts as 10
-    client.post(f"/items/{item}/say", data={"text": "b"})
-    assert tutor.spent(c, item) == 16
-    client.post(f"/items/{item}/done", data={"amount": ""})
-    assert core.progress(c, gid, MON) == 16
+    client.post(f"/items/{item}/done")
+    assert core.item(c, item)["state"] == "done" and core.progress(c, gid, MON) == 1
 
 
 def test_the_tutor_teaches_before_it_asks(client, fake):
@@ -325,6 +345,5 @@ def test_the_tutor_teaches_before_it_asks(client, fake):
     c.execute("INSERT INTO notes (goal_id, item_id, date, text) VALUES (?, ?, '2026-12-01', 'Hashing, taught.')", (gid, item))
     said = tutor.session_prompt(c, core.item(c, item), MON)[0]["content"]
     assert "TCP and TLS" not in said and "2026-12-01: Hashing, taught." in said
-    c.execute("DELETE FROM kv")
     c.execute("UPDATE weak_points SET last_seen = datetime('now', '+1 minute')")   # it has come up in a session since
-    assert "TCP and TLS" in tutor.session_prompt(c, core.item(c, item), MON)[0]["content"]
+    assert tutor.due_reviews(c, gid) == ["TCP and TLS"]

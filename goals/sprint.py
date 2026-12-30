@@ -19,10 +19,9 @@ import sqlite3
 import zlib
 from datetime import date, timedelta
 
-from . import check, claude, core, db, llm, news
+from . import check, claude, core, db, llm, news, pace
 from . import days as D
 
-MINUTES = {"cards": 10, "page": 15, "write": 35, "news": 15}
 NAMES = {"cards": "flashcards", "page": "grammar tables", "write": "paragraph", "news": "Tagesschau"}
 STEPS = {"cards": "Flashcards", "page": "Tables", "write": "Paragraph", "news": "Tagesschau"}   # in a run's order
 RUN = "run"              # the day's tasks together, as the day plan's `task`
@@ -173,7 +172,7 @@ def run(c: sqlite3.Connection, goal_id: int, d: date) -> list[dict]:
     """The day's tasks in order: [{id, task, name, detail, minutes, done}]. No news while there's no new episode."""
     rows = c.execute("SELECT * FROM items WHERE goal_id = ? AND date = ? AND task IS NOT NULL AND state IN ('todo', 'done')",
                      (goal_id, d.isoformat())).fetchall()
-    return [{"id": r["id"], "task": r["task"], "name": STEPS[r["task"]], "detail": r["detail"], "minutes": MINUTES[r["task"]],
+    return [{"id": r["id"], "task": r["task"], "name": STEPS[r["task"]], "detail": r["detail"], "minutes": pace.on(c, d, goal_id, r["task"]),
              "done": r["state"] == "done"} for r in sorted(rows, key=lambda r: list(STEPS).index(r["task"]))
             if not work(r).get("none")]
 
@@ -287,7 +286,9 @@ def _said_checked(c: sqlite3.Connection, item_id: int, checked: list[dict]) -> N
 
 
 def _finish(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> None:
-    core.complete(c, it["id"], today, MINUTES[it["task"]], source="session", note=NAMES[it["task"]])
+    took = pace.take(c, f"item:{it['id']}")
+    core.complete(c, it["id"], today, pace.on(c, today, it["goal_id"], it["task"]), source="session", note=NAMES[it["task"]],
+                  minutes=None if it["task"] in pace.AWAY else took)
 
 
 # --- page: tables from memory --------------------------------------------------------------------------------------------
@@ -900,7 +901,7 @@ def summary(c: sqlite3.Connection, goal_id: int) -> str:
 def carry_on(c: sqlite3.Connection, goal_id: int, name: str) -> int:
     """After the sprint: a learning goal that starts with its open weak points and, in the setup, its results."""
     from . import ladder
-    new = core.add_goal(c, name=name, kind="learning", unit="minutes", weekly_amount=0)
+    new = core.add_goal(c, name=name, kind="learning", unit="times", weekly_amount=0)
     c.execute("UPDATE goals SET active = 0 WHERE id = ?", (new,))
     ladder.ensure(c, new)
     t = c.execute("SELECT * FROM tests WHERE goal_id = ? AND state = 'marked' ORDER BY id DESC", (goal_id,)).fetchone()

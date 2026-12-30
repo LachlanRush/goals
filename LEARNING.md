@@ -11,7 +11,7 @@ Work through the levels from top to bottom. Each level's decisions come from res
 | 1. **Goal** | The aim, the deadline, and how you'll prove you've got there | Backward design |
 | 2. **Starting point** | Where you are now, from a short diagnostic test | Backward design; pretesting |
 | 3. **Skill map** | The sub-skills, ordered by what depends on what, with the gap in each | Mastery learning |
-| 4. **Method** | How each sub-skill is practised, and what happens outside the app | The study methods below |
+| 4. **Method** | How each sub-skill is practised | The study methods below |
 | 5. **Stages** | 3–6 stages to the deadline, each ending in a checkpoint test | Mastery learning |
 | 6. **Blocks** | 2–4 weeks each; only the current one is planned in detail | Rolling-wave planning; proximal goals |
 | 7. **Weeks** | One learning goal, a brief for the tutor, and a countable process goal | Proximal goals; learning vs performance goals |
@@ -54,12 +54,10 @@ afterwards (pretesting).
 For each sub-skill, choose from the study methods below:
 - **How it's practised:** retrieval with open answers, worked examples first if it's new, mixing for confusable
   things, practice in the target format.
-- **Where it happens:** in the app's sessions, or outside it (Anki for vocabulary, shows and reading for input, labs,
-  mock interviews with people). Practice outside the app is logged as minutes against the goal.
-- **Parts, only if the learner asks for them:** the weekly time split by what it's spent on, each part with a name and its
-  minutes ("Learn 3 h 45, Python 1 h, Project 1 h 45"). One is the app's sessions and tests, the others are done outside
-  it. They're done in any order, and each shows its own week, so one that's being skipped shows. Weeks and blocks are then sized to
-  the app's part, not the whole.
+- **Where it happens:** in the app. Only flashcards (Anki) are outside it, unless the learner asks for more.
+- **Parts, only if the learner asks for them:** the week split by what it's made of, each part with a name and how many a week ("Learn 5,
+  Python 3, Project 2"). One is the lessons and tests. One called Python has lessons and exercises of its own in the app, and one called Project is
+  decisions settled and milestones finished. Weeks and blocks are then sized to the lessons, not the whole.
 - **Language and level** for explanations.
 
 ## 5. Stages and checkpoints
@@ -89,13 +87,15 @@ this one ends, using its test results.
   - **one worked example,** step by step,
   - **3–5 exercises with answers,** with everything needed to do them: a policy, a log extract, short code, sentences to
     translate.
-- **One process goal** you can count: "5 sessions, 5 hours". This is the week's target on the Today page.
+- **Its lessons,** each one topic with 3–5 questions, in order. A lesson is finished when its questions are covered, however long that takes. The time
+  the learner has a week only decides how many there are (a lesson takes about 45 minutes).
+- **One process goal** you can count: "5 lessons". This is the week's target on the Today page.
 
 ## 8. Days
 
 **Contains:** sessions, each given a time the night before or that morning, on the day plan. Deciding when makes it far
-more likely to happen. The plan's usual days are only which days it's offered first, and where tests fall. Short sessions on most days beat one long one. Each session starts with 2–3 recall questions on earlier
-material and open weak points, then the week's learning goal.
+more likely to happen. The plan's usual days are only which days it's offered first, and where tests fall. Short sessions on most days beat one long one. Each lesson starts with
+one or two questions from earlier (missed ones first), then its own topic.
 
 ## Checkpoint tests
 
@@ -198,14 +198,14 @@ and checks understanding with a question.
 - Vocabulary in Anki with the **FSRS** scheduler on (Anki 23.10+; fewer reviews for the same retention).
 - In sessions: grammar and production (writing, translating into the language, gap-fills with a reason). Mix
   confusable grammar such as cases and preposition groups.
-- Listening and reading (shows, podcasts, graded readers) outside the app, logged as minutes.
+- Listening and reading (shows, podcasts, graded readers) outside the app, ticked off there.
 - Checkpoints use the exam's formats; speaking is checked by writing or saying answers to exam-style prompts.
 
 **A technical or career goal**
 - Yardstick: real job descriptions and interview formats for the role, plus any certification it expects.
 - In sessions: explaining concepts in your own words, scenario and design questions, threat models.
 - New topics start with a worked example. Mix similar concepts (attack types, controls, architecture patterns).
-- Labs and hands-on projects outside the app, logged as minutes.
+- Programming is written, run and checked in the app (a Python part). A project of the learner's own is settled in the app and built from there.
 - Checkpoints are mock interview questions and design exercises, marked against what the role expects.
 
 ## Sources

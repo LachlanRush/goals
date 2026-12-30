@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import check, coach, core, dayplan, db, idle, jobs, ladder, llm, news, parts, project, sprint, tutor
+from . import check, claude, coach, core, dayplan, db, idle, jobs, ladder, llm, news, pace, parts, project, python, sprint, tutor
 from . import days as D
 
 HERE = Path(__file__).parent
@@ -25,6 +25,7 @@ templates.env.globals.update(amount_text=core.amount_text, mins_input=core.mins_
                              V=int(max(f.stat().st_mtime for f in (HERE / "static").glob("*.*s"))))
 
 ERROR = "\x00"   # in a streamed reply: it failed here, and the rest is the reason
+DONE = "\x01"    # at the end of one: how many of the lesson's questions are covered, of how many
 
 
 def back(url: str = "/") -> RedirectResponse:
@@ -57,6 +58,13 @@ def minutes(text: str) -> int:
         return int(float(t.rstrip("min")))
     except ValueError:
         raise HTTPException(400, f"Couldn't read {text!r} as minutes")
+
+
+def count(text: str) -> int:
+    """'3', '3x' -> 3."""
+    if not (m := re.fullmatch(r"\s*(\d{1,3})\s*[x×]?\s*", text)):
+        raise HTTPException(400, f"Couldn't read {text!r} as a number")
+    return int(m[1])
 
 
 def typed(name: str, time: str, unit: str) -> int:
@@ -164,7 +172,7 @@ def create_app() -> FastAPI:
         c, d = db.connect(), D.today()
         n = minutes(amount) if amount.strip() else None
         it = found(core.item(c, item_id))
-        if n is None and tutor.is_session(it):
+        if tutor.is_session(it):
             tutor.finish(c, it, d)
         else:
             core.complete(c, item_id, d, n, note=note.strip())
@@ -178,13 +186,14 @@ def create_app() -> FastAPI:
 
     @app.get("/run/{goal_id}")
     def run(request: Request, goal_id: int):
-        """Today's work on a goal: a sprint's day wherever it's up to, a session or a test, or the goal's parts."""
+        """Today's work on a goal: a sprint's day wherever it's up to, a lesson or a test, or the goal's parts."""
         c, d = db.connect(), D.today()
         core.day(c, d)
         if (g := with_parts(c, goal_id)):
-            today = dayplan.parts_today(c, d, goal_id)
-            return page(request, "parts.html", g=g, focus=ladder.week_focus(c, goal_id, d), nav="today", proj=project_card(c, g),
-                        proj_part=project.part_of(today["parts"]), **today)
+            jobs.kick(c)
+            on, half = python.ready(c, goal_id), tutor.next_topic(c, goal_id, d)
+            return page(request, "parts.html", g=g, topic=half, python=on, nav="today", proj=project_card(c, g), **dayplan.parts_today(c, d, goal_id),
+                        python_done=python.last_done(c, goal_id, d))
         steps = sprint.run(c, goal_id, d)
         if steps:
             return back(f"/items/{next((s for s in steps if not s['done']), steps[0])['id']}")
@@ -198,21 +207,29 @@ def create_app() -> FastAPI:
 
     @app.get("/run/{goal_id}/session")
     def run_session(goal_id: int):
-        """The app's part of a goal with parts: today's session, or the test when one's due."""
+        """The lessons' part of a goal with parts: today's lesson, or the test when one's due."""
         c, d = db.connect(), D.today()
         core.day(c, d)
         return back(f"/items/{dayplan.open_session(c, d, goal_id)}" if with_parts(c, goal_id) else "/")
 
     @app.post("/parts/{part_id}")
-    def log_part(part_id: int, amount: str = Form(...)):
-        """A part done elsewhere: how long it was today, or that it wasn't after all (0)."""
-        c, d, n = db.connect(), D.today(), minutes(amount)
+    def log_part(part_id: int, on: str = Form("")):
+        """One of a part, ticked by hand, or not done after all."""
+        c, d = db.connect(), D.today()
         p = found(c.execute("SELECT * FROM parts WHERE id = ? AND NOT app", (part_id,)).fetchone())
-        if not 0 <= n <= 24 * 60:
-            raise HTTPException(400, "It needs a time like 45 or 1h30")
         core.day(c, d)
-        parts.log(c, p, d, n)
+        parts.log(c, p, d, bool(on))
         return back(f"/run/{p['goal_id']}")
+
+    @app.post("/active")
+    def active(key: str = Form(...), seconds: int = Form(...)):
+        """Time at the screen, for what isn't finished yet (active.js)."""
+        c, (kind, _, n) = db.connect(), key.partition(":")
+        still = {"item": "SELECT 1 FROM items WHERE id = ? AND state = 'todo'", "python": "SELECT 1 FROM python_lessons WHERE id = ? AND state != 'done'",
+                 "project": "SELECT 1 FROM goals WHERE id = ? AND kind = 'learning'"}.get(kind)
+        if still and n.isdecimal() and 0 < seconds <= 3600 and c.execute(still, (int(n),)).fetchone():
+            pace.add(c, key, seconds)
+        return Response(status_code=204)
 
     @app.post("/tick")
     def tick(goal_id: int = Form(...), on: str = Form("")):
@@ -227,7 +244,7 @@ def create_app() -> FastAPI:
         g = with_parts(c, goal_id)
         return (f"/run/{goal_id}", g["name"]) if g else ("/", "Today")
 
-    # --- a learning session with the local model -------------------------------------------------------------
+    # --- a lesson with the local model -----------------------------------------------------------------------
 
     @app.get("/items/{item_id}", response_class=HTMLResponse)
     def session(request: Request, item_id: int):
@@ -239,16 +256,24 @@ def create_app() -> FastAPI:
             return task_page(request, c, it)
         if it["kind"] != "learning":
             return back("/")
-        d = D.today()
+        jobs.kick(c)
+        if it["state"] == "todo":
+            tutor.begin(c, it)
+        it = core.item(c, item_id)
+        planning = jobs.state(c, f"goal:{it['goal_id']}")
         return page(request, "item.html", it=it, home=home(c, it["goal_id"]), said=tutor.messages(c, item_id),
-                    L=ladder.learning(c, it["goal_id"]), answered=bool(tutor.spent(c, item_id)),
+                    L=ladder.learning(c, it["goal_id"]), answered=tutor.answered(c, item_id), w=tutor.work(it),
+                    covered=tutor.covered_so_far(tutor.work(it)), next=dayplan.next_part(c, D.today(), it["goal_id"]) if it["state"] == "done" else None,
+                    # its lessons are being written: it waits for them, unless it has begun
+                    planning=planning if planning["busy"] and it["state"] == "todo" and not it["work"] and not tutor.messages(c, item_id) else None,
                     note=c.execute("SELECT text FROM notes WHERE item_id = ?", (item_id,)).fetchone(),
                     job=jobs.state(c, f"item:{item_id}"), nav="today")
 
     @app.post("/items/{item_id}/say")
     def say(item_id: int, text: str = Form("")):
         """The learner's turn (empty: start the session, or answer again after a failed reply); the tutor's reply
-        streams back as plain text. Only a whole reply is kept: one that broke off is asked for again."""
+        streams back as plain text. Only a whole reply is kept: one that broke off is asked for again. The reply after the last
+        question is covered ends the lesson."""
         c = db.connect()
         it = found(core.item(c, item_id))
         if it["state"] != "todo" or it["kind"] != "learning":
@@ -258,12 +283,16 @@ def create_app() -> FastAPI:
             c.execute("INSERT INTO session_messages (item_id, role, text) VALUES (?, 'user', ?)", (item_id, text.strip()))
         elif said and said[-1]["role"] == "assistant":
             raise HTTPException(400, "Nothing to send.")
-        msgs = tutor.session_prompt(c, it, D.today())
         c.close()
+        d = D.today()
 
         def reply():
-            parts = []
+            parts, c = [], db.connect()
             try:
+                tutor.begin(c, it)
+                tutor.judge(c, it)
+                msgs = tutor.session_prompt(c, core.item(c, item_id), d)
+                c.close()
                 for p in llm.stream(msgs):
                     parts.append(p)
                     yield p
@@ -276,10 +305,90 @@ def create_app() -> FastAPI:
             w = db.connect()
             w.execute("INSERT INTO session_messages (item_id, role, text) VALUES (?, 'assistant', ?)",
                       (item_id, "".join(parts).strip()))
+            now = core.item(w, item_id)
+            n, of = tutor.covered_so_far(tutor.work(now))
+            if of and n == of and tutor.finish(w, now, D.today()):
+                jobs.kick(w)
             w.close()
+            if of:
+                yield f"{DONE}{n}/{of}"
 
         return StreamingResponse(reply(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    # --- Python --------------------------------------------------------------------------------------------------------
+
+    @app.get("/run/{goal_id}/python", response_class=HTMLResponse)
+    def run_python(request: Request, goal_id: int):
+        """The lesson to do now; while it's being written, a page that waits for it."""
+        c, d = db.connect(), D.today()
+        core.day(c, d)
+        g = with_parts(c, goal_id)
+        if not g or not parts.find(c, goal_id, "python"):
+            return back(f"/run/{goal_id}")
+        if L := python.ready(c, goal_id):
+            return back(f"/python/{L['id']}")
+        jobs.kick(c)
+        if L := python.ready(c, goal_id):
+            return back(f"/python/{L['id']}")
+        return page(request, "python.html", L=None, home=home(c, goal_id), job=jobs.state(c, f"python:{goal_id}"), to=f"/run/{goal_id}/python", nav="today")
+
+    @app.get("/python/{lesson_id}", response_class=HTMLResponse)
+    def python_page(request: Request, lesson_id: int):
+        c, d = db.connect(), D.today()
+        L = python.lesson(c, lesson_id)
+        if not L:   # its answers didn't work, so another one is written
+            return back("/")
+        return page(request, "python.html", L=L, data=python.shown(L), home=home(c, L["goal_id"]), nav="today",
+                    next=dayplan.next_part(c, d, L["goal_id"]) if L["state"] == "done" else None)
+
+    @app.get("/python/{lesson_id}/answers")
+    def python_answers(lesson_id: int):
+        L = found(python.lesson(db.connect(), lesson_id))
+        if L["state"] != "new":
+            raise HTTPException(409, "The lesson has begun")
+        return python.answers(L)
+
+    @app.post("/python/{lesson_id}/{action}")
+    def python_step(lesson_id: int, action: str, i: int | None = Form(None), step: int | None = Form(None), code: str = Form(""),
+                    text: str = Form(""), passed: str = Form(""), bad: str = Form("")):
+        """Something done in a lesson (python.js). Most answer with the lesson as the page may have it."""
+        c = db.connect()
+        L = found(python.lesson(c, lesson_id))
+        if i is not None and not 0 <= i < len(L["content"]["exercises"]):
+            raise HTTPException(404)
+        if action != "tried" and L["state"] != "open" or i is None and action in ("checked", "hint", "answer", "say", "read"):
+            raise HTTPException(409, "This lesson isn't open")
+        code = code.replace("\r\n", "\n")[:20000]
+        try:
+            if action == "tried":
+                if not python.tried(c, L, [int(x) for x in bad.split(",") if x.strip().isdecimal()]):
+                    jobs.kick(c)
+                    return {"again": f"/run/{L['goal_id']}/python"}
+            elif action == "save":
+                python.save(c, lesson_id, step, i, code)
+            elif action == "checked":
+                python.checked(c, L, i, code, bool(passed))
+            elif action == "hint":
+                python.hint(c, L, i)
+            elif action == "answer":
+                if not python.show(c, L, i):
+                    raise HTTPException(409, "Try it first")
+            elif action == "say" and text.strip():
+                python.say(c, L, i, text.strip()[:2000])
+            elif action == "ask" and text.strip():
+                return {"reply": python.ask(c, L, i, text.strip()[:2000], code)}
+            elif action == "read":
+                return python.read(c, L, i, code)
+            elif action == "finish":
+                if not python.finish(c, L, D.today()):
+                    raise HTTPException(409, "There's an exercise left")
+                jobs.kick(c)
+            else:
+                raise HTTPException(400, "Nothing to do")
+        except claude.Failed as e:
+            raise HTTPException(503, f"Claude isn't answering: {str(e)[:200]}")
+        return python.shown(python.lesson(c, lesson_id))
 
     # --- a sprint's tasks ----------------------------------------------------------------------------------------
 
@@ -293,7 +402,7 @@ def create_app() -> FastAPI:
                     steps=steps, name=sprint.STEPS[it["task"]],
                     after=sprint.after(steps, it["id"]), S=S,
                     intro=sprint.before_news(c, now, D.today()) if it["task"] == "news" else None, job=jobs.state(c, key),
-                    minutes=sprint.MINUTES[it["task"]], nav="today")
+                    minutes=pace.on(c, D.today(), it["goal_id"], it["task"]), nav="today")
 
     @app.post("/items/{item_id}/ask", response_class=PlainTextResponse)
     def ask(item_id: int, text: str = Form(...), before: str = Form(""), i: int = Form(0), at: float = Form(0)):
@@ -517,13 +626,15 @@ def create_app() -> FastAPI:
         c = db.connect()
         states = {r["goal_id"]: r["state"] for r in c.execute("SELECT goal_id, state FROM learning")}
         ends = {r["goal_id"]: r["test_date"] for r in c.execute("SELECT goal_id, test_date FROM sprints")}
-        return page(request, "goals.html", goals=core.goals(c, active_only=False), states=states, ends=ends, nav="goals")
+        return page(request, "goals.html", goals=core.goals(c, active_only=False), states=states, ends=ends,
+                    split={r[0] for r in c.execute("SELECT DISTINCT goal_id FROM parts")}, nav="goals")
 
     def goal_fields(name, kind, unit, weekly_amount, days, session_minutes) -> dict:
         if kind not in ("target", "learning") or unit not in ("times", "minutes"):
             raise HTTPException(400, "kind is target or learning; unit is times or minutes")
+        unit = "times" if kind == "learning" else unit
         return {"name": name, "kind": kind, "unit": unit,
-                "weekly_amount": int(weekly_amount) if unit == "times" else minutes(weekly_amount),
+                "weekly_amount": count(weekly_amount) if unit == "times" else minutes(weekly_amount),
                 "default_days": ",".join(days),
                 "session_minutes": minutes(session_minutes) or None if session_minutes.strip() else None}
 
@@ -532,7 +643,7 @@ def create_app() -> FastAPI:
                  weekly_amount: str = Form("0"), days: list[str] = Form([]), session_minutes: str = Form("")):
         c = db.connect()
         if kind == "learning":   # set up with Claude first; it goes on the list once its plan is approved
-            gid = core.add_goal(c, name=name, kind="learning", unit="minutes", weekly_amount=0)
+            gid = core.add_goal(c, name=name, kind="learning", unit="times", weekly_amount=0)
             c.execute("UPDATE goals SET active = 0 WHERE id = ?", (gid,))
             ladder.ensure(c, gid)
             return back(f"/goals/{gid}")
@@ -558,8 +669,7 @@ def create_app() -> FastAPI:
             d = D.today()
             L = ladder.ensure(c, goal_id)
             b = ladder.current_block(c, goal_id)
-            split = parts.of(c, goal_id)
-            ctx = dict(L=L, proj=project_card(c, g), parts=[dict(p) | {"minutes": n} for p, n in zip(split, parts.scaled(split, g["weekly_amount"]))], chat=coach.chat(c, goal_id), job=jobs.state(c, f"goal:{goal_id}"),
+            ctx = dict(L=L, proj=project_card(c, g), parts=parts.of(c, goal_id), over=ladder.too_many(c, goal_id, d) if L["state"] == "active" else 0, chat=coach.chat(c, goal_id), job=jobs.state(c, f"goal:{goal_id}"),
                        skills=ladder.skills(c, goal_id), stages=ladder.stages(c, goal_id), block=b,
                        weeks=ladder.block_weeks(c, b["id"]) if b else [], focus=ladder.week_focus(c, goal_id, d),
                        tests=ladder.tests(c, goal_id), this_week=D.week_start(d).isoformat(),
@@ -577,31 +687,27 @@ def create_app() -> FastAPI:
         return page(request, "goal.html", g=g, nav="goals", **ctx)
 
     def edit_parts(c, g, amount: int, typed: list[tuple[str, str, str]]) -> int:
-        """The parts from the goal's settings, the app's first. Gives the goal's week: what they add up to if they were changed,
-        unless another amount was typed too; they're scaled to that."""
-        rows = [{"id": int(i) if i.isdigit() else None, "name": " ".join(name.split()), "minutes": minutes(n)} for i, name, n in typed]
-        have = parts.of(c, g["id"])
-        shown = list(zip([p["id"] for p in have], parts.scaled(have, g["weekly_amount"])))
-        if [(r["id"], r["minutes"]) for r in rows] == shown:   # only the names, if anything: the minutes stay as first typed
-            rows = [r | {"minutes": p["minutes"]} for r, p in zip(rows, have)]   # (a week of 0 shows them all as 0)
-        elif len(rows) > 1 and amount == g["weekly_amount"]:
-            amount = sum(r["minutes"] for r in rows)
-        if len(rows) > 1 and not all(r["name"] and r["minutes"] > 0 for r in rows):
-            raise HTTPException(400, "Each part needs a name, and a time like 45 or 1h30")
+        """The parts from the goal's settings, the lessons' first. Gives the goal's week: with parts, how many days it's on."""
+        rows = [{"id": int(i) if i.isdigit() else None, "name": " ".join(name.split()), "times": count(n)} for i, name, n in typed]
+        if len(rows) > 1 and not all(r["name"] and 0 < r["times"] <= 14 for r in rows):
+            raise HTTPException(400, "Each part needs a name, and how many a week")
+        before = [tuple(p) for p in parts.of(c, g["id"])]
         parts.save(c, g["id"], rows)
-        return amount
+        if before != [tuple(p) for p in parts.of(c, g["id"])]:
+            dayplan.resettle(c, g["id"], D.today())
+        return parts.most(c, g["id"]) or amount
 
     @app.post("/goals/{goal_id}")
     def edit_goal(goal_id: int, name: str = Form(...), kind: str = Form(...), unit: str = Form(...),
-                  weekly_amount: str = Form(...), days: list[str] = Form([]), session_minutes: str = Form(""),
+                  weekly_amount: str = Form("0"), days: list[str] = Form([]), session_minutes: str = Form(""),
                   active: str = Form(""), part_id: list[str] = Form([]), part_name: list[str] = Form([]),
-                  part_minutes: list[str] = Form([]), has_parts: str = Form(""), idle_project: str = Form("")):
+                  part_times: list[str] = Form([]), has_parts: str = Form(""), idle_project: str = Form("")):
         c = db.connect()
         old, new = found(core.goal(c, goal_id)), goal_fields(name, kind, unit, weekly_amount, days, session_minutes)
         if not re.fullmatch(r"[\w.-]*", idle_project := idle_project.strip()):
             raise HTTPException(400, "An idle-code project is one word, like bank-security")
         if has_parts and new["kind"] == "learning":
-            new["weekly_amount"] = edit_parts(c, old, new["weekly_amount"], list(zip(part_id, part_name, part_minutes)))
+            new["weekly_amount"] = edit_parts(c, old, new["weekly_amount"], list(zip(part_id, part_name, part_times)))
         core.update_goal(c, goal_id, **new, active=bool(active))
         if has_parts and new["kind"] == "learning":
             c.execute("UPDATE goals SET project = ? WHERE id = ?", (idle_project, goal_id))
@@ -668,7 +774,9 @@ def create_app() -> FastAPI:
     def milestone_done(milestone_id: int, on: str = Form("")):
         c = db.connect()
         m = found(c.execute("SELECT * FROM milestones WHERE id = ?", (milestone_id,)).fetchone())
-        c.execute("UPDATE milestones SET done_at = ? WHERE id = ?", (D.today().isoformat() if on else None, milestone_id))
+        if bool(on) != bool(m["done_at"]):
+            c.execute("UPDATE milestones SET done_at = ? WHERE id = ?", (D.today().isoformat() if on else None, milestone_id))
+            project.step(c, m["goal_id"], f"milestone {milestone_id}", bool(on))
         return back(f"/goals/{m['goal_id']}/project")
 
     @app.post("/decisions/{decision_id}/{action}")

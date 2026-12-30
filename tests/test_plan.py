@@ -3,11 +3,11 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from goals import core, dayplan, db, ladder, sprint
+from goals import core, db, ladder, sprint
 from goals import days as D
 from test_parts import CLOUD
 from test_sprint import PLAN, german, model  # noqa: F401
-from test_web import MON, client, now, slot  # noqa: F401
+from test_web import MON, client, fake, now, slot  # noqa: F401
 
 TUE, WED, SAT, SUN = (MON + timedelta(days=i) for i in (1, 2, 5, 6))
 
@@ -138,47 +138,44 @@ def test_a_one_off(client, c, plan, now):   # noqa: F811
     assert plan() == []
 
 
-def test_a_goal_with_parts(client, c, plan, now):   # noqa: F811
-    gid = core.add_goal(c, name="Cloud security", kind="learning", unit="minutes", weekly_amount=0)
+def test_a_goal_with_parts(client, c, plan, now, fake):   # noqa: F811
+    gid = core.add_goal(c, name="Cloud security", kind="learning", unit="times", weekly_amount=0)
     ladder.ensure(c, gid)
-    ladder.save_plan(c, gid, CLOUD, MON)                               # 6 h 30 over five days: 80 a day, and 70 on the last
+    ladder.save_plan(c, gid, CLOUD, MON)                               # 5 lessons, 3 Python, 2 project steps, over five days
     ladder.approve(c, gid, MON)
-    want = [("Cloud security", 80)]
-    assert plan() == plan(TUE) == want
-    client.post("/parts/3", data={"amount": "20"})
+    want, other = [("Cloud security", 65)], [("Cloud security", 95)]   # a lesson and Python, a lesson and the project
+    assert plan() == want and plan(TUE) == other
+    client.post("/parts/2", data={"on": "1"})
+    assert plan() == want and plan(TUE) == other
+    client.post("/parts/3", data={"on": "1"})                          # one that was for another day
     assert plan() == want
-    client.get("/run/1/session")
-    it = c.execute("SELECT id FROM items").fetchone()[0]
-    client.post(f"/items/{it}/done", data={"amount": "200"})           # more than the day's share, too
-    assert plan() == want
-    client.post("/parts/3", data={"amount": "100"})                    # 300 in all
+    tick(client, gid)
+    assert plan() == want and plan(TUE) == want
     logged_then(c)
     now["d"] = TUE
     assert plan() == want
-    client.post("/tick", data={"goal_id": gid, "on": "1"})
-    logged_then(c)
+    tick(client, gid)
+    assert plan() == want
     now["d"] = WED
     client.get("/")
-    move(client, gid, was=dayplan.week(c, WED)["days"][2]["date"])
-    assert plan() == []                                                # what's left has no day
+    move(client, gid, was=WED)
+    assert plan() == []
     move(client, gid, to=WED)
-    assert plan() == [("Cloud security", 10)]
-    tick(client, gid)
-    assert core.met(c, gid, MON) and plan() == [("Cloud security", 10)]
+    assert plan() == other                                             # settled when the day began
     now["d"] = date.fromisoformat(c.execute("SELECT date FROM tests").fetchone()[0]) - timedelta(days=1)
     client.get("/")
     move(client, gid, was=now["d"] + timedelta(days=1))
-    assert plan(now["d"] + timedelta(days=1)) == want                  # its test: by the goal's name, still the share
+    assert plan(now["d"] + timedelta(days=1)) == [("Cloud security", 90)]   # its test in a lesson's place (20), and what the week has left
     now["d"] += timedelta(days=1)
-    assert plan() == want
+    before = plan()
     tick(client, gid)
-    assert plan() == want
+    assert plan() == before and before[0][1] >= 20
 
 
 def test_a_test(client, c, plan, now):   # noqa: F811
-    gid = core.add_goal(c, name="German", kind="learning", unit="minutes", weekly_amount=60, default_days="mon")
+    gid = core.add_goal(c, name="German", kind="learning", unit="times", weekly_amount=1, default_days="mon")
     c.execute("INSERT INTO tests (goal_id, kind, date, minutes, questions) VALUES (?, 'block', ?, 20, '[]')", (gid, str(TUE)))
-    assert plan() == [("German", 60)] and plan(TUE) == [("German", 20)]
+    assert plan() == [("German", 45)] and plan(TUE) == [("German", 20)]
     for day in (TUE, WED):                                             # not taken on Tuesday: due on Wednesday
         now["d"] = day
         assert plan() == [("German", 20)]

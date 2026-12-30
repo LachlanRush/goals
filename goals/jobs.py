@@ -63,7 +63,7 @@ def start(key: str, fn: Callable, *args) -> bool:
 
 def pending(c: sqlite3.Connection) -> list[tuple[str, Callable, tuple]]:
     """What should be running, from the data. One key per goal, so a goal's steps happen one at a time."""
-    from . import coach, ladder, project, sprint, tutor
+    from . import coach, ladder, project, python, sprint, tutor
     out = []
     today = D.today()
     for t in c.execute("SELECT id, goal_id FROM tests WHERE state = 'marking'"):
@@ -81,6 +81,10 @@ def pending(c: sqlite3.Connection) -> list[tuple[str, Callable, tuple]]:
             out.append((key, coach.setup_turn, (L["goal_id"],)))
         elif L["state"] == "active" and ladder.needs_next_block(c, L["goal_id"]):
             out.append((key, coach.next_block, (L["goal_id"],)))
+        elif L["state"] == "active" and ladder.without_lessons(c, L["goal_id"], today):
+            out.append((key, coach.write_lessons, (L["goal_id"],)))
+        if L["state"] == "active" and python.missing(c, L["goal_id"]):
+            out.append((f"python:{L['goal_id']}", python.write, (L["goal_id"],)))
     for goal_id in project.waiting(c):
         out.append((f"project:{goal_id}", project.turn, (goal_id,)))
     week_ago = (today - timedelta(days=7)).isoformat()
@@ -144,7 +148,7 @@ def _end_news(c: sqlite3.Connection) -> None:
         if it["state"] in ("todo", "dropped"):   # dropped: it's already the next day
             sprint.put(c, it["id"], sprint.work(it) | {"step": "done"})
             c.execute("UPDATE items SET state = 'todo' WHERE id = ?", (it["id"],))
-            core.complete(c, it["id"], d, sprint.MINUTES["news"], source="session", note=sprint.NAMES["news"])
+            core.complete(c, it["id"], d, 15, source="session", note=sprint.NAMES["news"])
     db.kv_set(c, flag, "1")
 
 
@@ -165,6 +169,20 @@ def _clear_paragraph(c: sqlite3.Connection, today: date) -> None:
                 clear(c, f"item:{it['id']}")
 
 
+def _seed_times(c: sqlite3.Connection) -> None:
+    """Once, for #215: how long the paragraphs so far took, from when each sentence was answered, so their time is predicted from the
+    start. Can go once it has run."""
+    if db.kv_get(c, "seeded:minutes"):
+        return
+    c.execute("UPDATE entries SET task = (SELECT COALESCE(task, '') FROM items WHERE id = item_id) WHERE task = '' AND item_id IS NOT NULL")
+    for e in c.execute("SELECT id, item_id FROM entries WHERE task = 'write' AND source = 'session' AND minutes IS NULL").fetchall():
+        n = c.execute("SELECT SUM(MIN(gap, 5)) FROM (SELECT (julianday(created_at) - julianday(LAG(created_at) OVER (ORDER BY id))) * 1440 AS gap "
+                      "FROM session_messages WHERE item_id = ?) WHERE gap > 0", (e["item_id"],)).fetchone()[0]
+        if n and n >= 5:
+            c.execute("UPDATE entries SET minutes = ? WHERE id = ?", (round(n), e["id"]))
+    db.kv_set(c, "seeded:minutes", "1")
+
+
 def tick(c: sqlite3.Connection, retry: bool = False) -> None:
     """Make today's list and start its work without anyone opening the app, so the day's news quiz and
     paragraph are ready. `retry`: try again what failed (the network, the model), and news that had no new episode."""
@@ -172,9 +190,13 @@ def tick(c: sqlite3.Connection, retry: bool = False) -> None:
     today = D.today()
     _end_news(c)
     _clear_paragraph(c, today)
+    _seed_times(c)
     look(c)
     core.day(c, today)
     if retry:
+        for key, fn, _ in pending(c):   # lessons to have ready
+            if key.startswith("python:") or fn.__name__ == "write_lessons":
+                clear(c, key)
         for it in c.execute("SELECT * FROM items WHERE task IN ('news', 'write') AND state = 'todo' AND date = ?",
                             (today.isoformat(),)).fetchall():
             clear(c, f"help:{it['id']}")   # and what goes with the news: kick starts it

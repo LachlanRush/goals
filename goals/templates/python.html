@@ -1,0 +1,22 @@
+{# A Python lesson: one thing at a time, the idea with an example to run, then each exercise (python.js). Nothing runs on the server. #}
+{% extends "base.html" %}
+{% from "_macros.html" import job_status, refresh_if %}
+{% block title %}Python · Goals{% endblock %}
+{% block head %}{% if not L %}{{ refresh_if(job) }}{% else %}<script src="/static/python.js?v={{ V }}" defer></script>{% if L.state != 'done' %}
+<script src="/static/active.js?v={{ V }}" data-key="python:{{ L.id }}"></script>{% endif %}{% endif %}{% endblock %}
+{% block page %}focus{% endblock %}
+{% block body %}
+<header class="day">
+  <p class="back"><a href="{{ home[0] }}">← {{ home[1] }}</a></p>
+  <h1>{{ L.topic if L else 'Python' }}</h1>
+  {% if L and L.state != 'done' %}<progress id="covered" value="0" max="1" aria-label="How far you are"></progress>{% endif %}
+</header>
+{% if not L %}
+  <section class="next quiet">{{ job_status(job, 'Claude is writing your next lesson. It takes a minute or two.', to) }}
+    {% if not job.busy and not job.error %}<p class="muted">Nothing here yet.</p><a class="btn" href="{{ to }}">Try again</a>{% endif %}</section>
+{% else %}
+  <div id="python" class="python" data-lesson="{{ L.id }}" data-worker="/static/python-worker.js?v={{ V }}"
+       data-next="{{ next.url if next else home[0] }}" data-next-name="{{ 'Next: ' ~ next.name ~ ' →' if next else 'Back to ' ~ home[1] }}"><p class="working">Getting Python ready…</p></div>
+  <script type="application/json" id="lesson">{{ data|tojson }}</script>
+{% endif %}
+{% endblock %}

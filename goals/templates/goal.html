@@ -56,6 +56,7 @@
       {% if next_test %}
         <p class="muted">{{ 'Stage' if next_test.kind == 'stage' else 'Block' }} test {{ next_test.date|nice_date }}{% if next_test.state == 'marking' %} · being marked{% endif %}</p>
       {% endif %}
+      {% if over %}<p class="warned small">{{ over }} lesson{{ 's' if over > 1 }} more than fit{{ 's' if over == 1 }} before the test. What isn't done by then goes into planning what's next.</p>{% endif %}
       {% if block_note %}<div class="md note">{{ block_note }}</div>{% endif %}
     </section>
   {% endif %}
@@ -103,7 +104,7 @@
           <dt>By</dt><dd>{{ L.deadline|nice_date }}</dd>
           <dt>Proven by</dt><dd>{{ L.proof }}</dd>
           <dt>Starting point</dt><dd>{{ L.start_level }}</dd>
-          <dt>Time</dt><dd>{{ amount_text('minutes', g.weekly_amount) }} a week{% if g.default_days %}, {{ g.default_days.replace(',', ', ') }}{% endif %}{% for p in parts %}<br>{{ p.name }} {{ amount_text('minutes', p.minutes) }}{{ ' (in the app)' if p.app }}{% endfor %}</dd>
+          <dt>A week</dt><dd>{% if parts %}{% for p in parts %}{{ p.name }} {{ p.times }}×{{ ', ' if not loop.last }}{% endfor %}{% else %}{{ g.weekly_amount }} lesson{{ 's' if g.weekly_amount != 1 }}{% endif %}{% if g.default_days %}<br>{{ g.default_days.replace(',', ', ') }}{% endif %}</dd>
         </dl>
       </details>
     </section>

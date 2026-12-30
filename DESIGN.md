@@ -14,7 +14,8 @@ teaching (German, career prep). Designed 2026-12-19. How a learning goal is set 
 
 ## Goal-setting rules the app follows
 
-- **Countable goals.** Every weekly goal is a count or minutes: "3 gym sessions", not "get fit".
+- **Countable goals.** Every weekly goal is a count or minutes: "3 gym sessions", not "get fit". What's learnt in the app is counted in
+  what's completed, never in time ("Time is a prediction", below).
 - **Goals get a time, a day ahead.** Planning *when* makes follow-through far more likely than a bare weekly count
   (implementation intentions, LEARNING.md). It's done for one day at a time because what a day allows is only known the
   night before. In an online work experiment daily goals got more done than one weekly goal, as people set higher ones,
@@ -37,8 +38,8 @@ The Today page (`dayplan.py`, `static/dayplan.js`):
   already. Ticking is all that's needed; a time is optional.
 - **The hours**, 8 am to 10 pm. Drag a token to a time (hold first, by touch), or back off. A click on one with Start opens it. They fill
   what's left of the screen.
-- A block is as long as the goal says one takes ("How long one takes"; an hour until it's set). It can be moved or taken
-  off, not resized. One put on another moves what's after it down; if that would pass 10 pm, it isn't placed.
+- A block is as long as the goal says one takes ("How long one takes"; an hour until it's set), or as what's done in the app usually
+  takes ("Time is a prediction"). It can be moved or taken off, not resized. One put on another moves what's after it down; if that would pass 10 pm, it isn't placed.
 - It's only a plan: progress is what's ticked off, whenever that was, and a time gone by is no fault.
 - **Reminders** are the phone app's own alarms (`android/…/Reminders.kt`), so nothing goes through a push service: one
   when each block starts. The app fetches `/reminders.json` when Today opens or the plan changes, and about every 15
@@ -47,6 +48,18 @@ The Today page (`dayplan.py`, `static/dayplan.js`):
   the whole day (`dayplan.planned`). It has only what's on that day: put there, given a time, a sprint's run, a test. **Getting things done
   never changes it**, or it would look like the plan was cut; moving, removing or resizing something does. A goal whose week was met before the
   day began isn't on it, as on the Week page. Asking about tomorrow writes nothing; on a Sunday that's next week, from the usual days.
+
+### Time is a prediction
+
+Work in the app is finished when it's complete, not when a time is up (2026-12-29, your words: "it should be based on whats complete, like how
+german is done"). How long it takes is only predicted (`pace.py`), for the tokens and `/plan.json`. No page of a lesson or a goal's parts has a time on it.
+
+- It's the median of the last 8 done, for each kind of task: lesson, Python, project step, paragraph, news. Until there are 3, the starting
+  guess fills in. With 5 or more, one over three times the median, or under a third of it, is left out.
+- What's measured is time at the screen (`static/active.js`, `POST /active`): from one touch, key, scroll or moment of video to the next. A gap over
+  5 minutes, or the page out of view, is time away. Something finished early or ticked by hand says nothing about the time.
+- Flashcards and tables stay at 10 and 15 minutes: they're done in Anki and on paper, where the screen can't tell.
+- A day's predictions, and which tasks it has, are settled when it begins (`day_tasks`), so blocks don't jump and `/plan.json` holds.
 
 ## The week
 
@@ -107,18 +120,23 @@ Setting one up (on the goal's page):
    point.
 3. **Plan.** Claude writes the rest of the ladder: the skill map, the method, 3-6 stages with checkpoint tests and
    dates, and the first block (2-4 weeks, one learning goal and a brief a week, ending in a test it writes with model answers
-   and a marking guide). The plan sets the goal's weekly minutes and days, and its parts if you asked for them.
+   and a marking guide). The plan sets how many lessons a week, from the time you said you have, the days, and its parts if you asked for them.
 4. **Approve.** Read it on the page; ask for changes in the same chat, or approve it. The goal goes on the list, and
    its settings show from then on: before, the plan would replace what's typed there.
 
 Then, with no more setup:
 
-- **Today**, once it's placed there, shows the week's learning goal on the goal's item. Its **session** is a chat with the local model,
-  run by the session rules in `tutor.py` (from LEARNING.md): review first, then teach an idea before asking about it, one
-  question at a time, hint then answer, mix confusables, a recap at the end. It's told what the last sessions covered, and goes on
-  from there. Finish logs the time the messages took, long breaks cut short; the
-  local model then notes what the session covered and updates the weak points. The page is only the chat: no
-  times, no weak points. Finish is beside Send, so it's in view however long the chat is (on the phone, at the top of the screen).
+- **A lesson** is a chat with the local model on one topic, with a set list of questions: 3-5 of its own, after one or two from earlier. It's
+  finished when they're all covered. Claude writes each week's lessons with the block (`coach.LESSON`, in `block_weeks.lessons`): the topic, what
+  to teach, and each question with what a right answer says. The tutor teaches an idea before asking about it (`tutor.RULES`).
+- **Each answer is checked** (`tutor.judge`), by Claude Sonnet, or by the local model if Claude can't. Right: the next question. Wrong: a hint and another
+  try; wrong twice, it's explained, counts as covered and opens a later lesson. A question back, or "I don't know", isn't a try. The app keeps the
+  place and tells the tutor what's next; the model never decides that a lesson is over. The line over the answer box is how much is covered.
+- **Leaving halfway keeps the place**: the next lesson opened is that one. Finish, beside Send, ends it early: what's left comes back later.
+  Afterwards the local model notes what it covered and updates the weak points.
+- **A missed lesson** isn't lost or doubled up: lessons are done in their order, whichever week they were for. If more are left than fit before the
+  block's test, the goal's page says how many, and Claude gets them when it plans the next block. Once all are done, it's review until the test.
+- If a week has no lessons yet (Claude couldn't write them), the tutor picks the questions from the week's goal, and Finish ends it.
 - **Only whole replies are kept.** One that breaks off (the model stopped) says so, with "Try again".
 - **The week's brief** is what the local model works from, as it would guess at details like policy rules or a regulation:
   the key facts, checked by web search, a worked example, and 3-5 exercises with answers. Claude writes it with the block
@@ -126,8 +144,8 @@ Then, with no more setup:
   never to show an exercise's answer before it's been tried. **It's never shown on a page**: it has the answers. A week
   without one runs from its learning goal alone.
 - **Weak points** come from sessions and tests. Each closes after it's right in 3 separate sessions in a row; a
-  miss starts it over. Sessions open with the ones least recently got right, but not with the diagnostic's until they've come up
-  since: those are for the plan to teach. A learning goal's aren't shown on its pages: the app keeps them.
+  miss starts it over. Lessons open with what was missed in earlier ones, then with the ones least recently got right, but not with the diagnostic's
+  until they've come up since: those are for the plan to teach. A learning goal's aren't shown on its pages: the app keeps them.
 - **Tests** are on known dates (the goal's last day in the block's final week) and replace that day's session.
   Closed-book, typed, cumulative, feedback straight after, 80% to pass. Block tests are marked by the local model
   against Claude's marking guide; the diagnostic and stage tests by Claude. A test stays on Today until taken.
@@ -140,24 +158,42 @@ There is no weekly review by Claude: the blocks and tests do that job.
 
 ### Parts
 
-A learning goal's week can be split into parts (`parts.py`), each with a name and weekly minutes: "Learn 3 h 45, Python 1 h,
-Project 1 h 45". One is the app's own sessions and tests, the others are done elsewhere. Claude's plan sets them when asked
-to, and they're edited in the goal's settings. A goal without parts works as if there were no such thing.
+A learning goal's week can be split into parts (`parts.py`), each so many times a week: "Learn 5, Python 3, Project 2". The first is the lessons
+and tests. Claude's plan sets them when asked to, and they're edited in the goal's settings. A goal without parts has only lessons.
 
-- It's one token on Today and Week, as long as a day's share of the week, or what's left of it. Opening it (`/run/{goal}`) shows the parts, to
-  do in any order, with a bar for each one's own week so far, and no times (2026-12-29, your words: "I dont want to see the time"). The one with the smallest share of its time done comes first.
-- The app's part opens the session, or the test when one's due, and has Done once something's been answered, the same as the lesson's Finish.
-  The others have Done, which can be undone that day, and no
-  time to enter (2026-12-29, your words: "now we cant enter time"): it counts as what's left of the day's share, or of the part's week if that's less.
-- The parts are cards. Bare tiles with only a name were tried on 2026-12-29 and taken back the same day: no way to complete a part from them.
-- Its day is done when a day's share is logged, whichever parts it went to. Ticking it logs what's left of the share to the part
-  furthest behind, and unticking takes only that back. Dragging it to a day gone by does the same for that day.
-- On a test's day the token has the test's name until it's done. A test that's not taken is there again the next day.
-- The parts are scaled to the goal's week: lower that for a light week and put it back, and they're as they were. Changing a
-  part's minutes changes the week to what they add up to.
-- The part with "project" in its name opens the goal's project (below), if it has one.
-- They aren't items: `items.task` means a sprint's task all through the code. What's logged says its part (`entries.part_id`; none
-  is the app's), and what a tick logged has the source `tick`.
+- **What one is**, by the part's name: a lesson; **Python**, a lesson of its own (below); **Project**, a decision sent or a milestone finished (below).
+  Any other part is done outside the app and ticked off.
+- **A day has some of them** (`parts.share_out`): what the week still has, spread over the days it's on, so that days are about as long as each other.
+  With 5, 3 and 2 over five days that's a lesson a day, and Python and the project on alternate days. The project isn't on a day when there's
+  nothing to settle: it's being built, or finished.
+- **The day is done when they are.** A day that's missed moves on to the next, but no day gets more than its usual ones.
+- It's one token on Today and Week. Opening it (`/run/{goal}`) shows a card for each part, today's first, with how many are done this week and no times
+  (2026-12-29, your words: "I dont want to see the time"). At the end of each is a button to the next. The others can be opened on any day too.
+- The project has Done, for a step that ended without a decision, and it can be undone that day. A lesson has it once something's been answered. Python needs
+  none: it can always be finished.
+- The cards stayed: bare tiles with only a name were tried on 2026-12-29 and taken back the same day, as there was no way to complete a part from them.
+- On a test's day the token has the test's name until it's done, and the test takes a lesson's place.
+- Ticking the token logs whatever the day still had, and unticking takes only that back. Dragging it to a day gone by does the same for that day.
+- A week the plan calls light (`block_weeks.light`) has half as many of each.
+- They aren't items: `items.task` means a sprint's task all through the code. What's logged says its part (`entries.part_id`; none is the
+  lessons') and kind (`entries.task`), and what a tick logged has the source `tick`.
+- Before #215 all this was in minutes. `db._count_what_is_done` turned those into counts, once.
+
+### Python
+
+A part called Python is taught in the app (`python.py`, `/python/{lesson}`): nothing is learnt outside it but Anki's cards (2026-12-29).
+
+- **A lesson**, about 20 minutes, one thing on the screen at a time: an idea in plain words with an example to run and change, then 3-4 exercises, each with
+  less given. Claude writes it, one ahead, from the skill map's Python in order and how the last ones went: an answer needed means another
+  lesson on the same topic.
+- **An exercise** is a function to write. Check runs its tests and shows what each should give and gave. Hints come one at a time; the answer only
+  after a try, and then the exercise opens the next lesson. The last one may ask how it works and how its time grows, which Claude (Sonnet) comments on.
+  The lesson is finished when each is solved or its answer was shown.
+- **The code runs only in your browser** (`static/python-worker.js`): Pyodide 314.0.8 (CPython 3.14, MPL 2.0), vendored in `static/pyodide/` and loaded only on
+  this page. The worker can't reach the network, and is stopped after 5 seconds. Never run it, or Claude's, on the server.
+- **Claude's own answers are tried first**, in the browser, before a lesson begins; an exercise whose answer fails is left out, and a lesson with fewer than two left is
+  written again. If Python can't load, Claude checks by reading.
+- Hints and answers leave the server only when they're due (`python.shown`). What's typed is saved as it's typed, so it carries on on another device.
 
 ### Project
 
@@ -189,6 +225,7 @@ goal's settings. A goal with neither that nor milestones works as if there were 
   it was told when it began, so its prompt stays cached.
 - `GOALS_IDLE_URL` is where goals reaches idle-code (`http://127.0.0.1:8780`), `GOALS_IDLE_LINK` where your browser does
   (`https://idle.lachlanrush.com`).
+- With a Project part, sending a decision or finishing a milestone is one of its steps (`project.step`).
 
 ### Sprints
 
@@ -242,7 +279,7 @@ it makes in that language, found by testing it. Pictures of book pages are in `p
 ## Data (SQLite)
 
 All in `db.py`, with what each column is for. Progress comes from `entries` only. Goals, each week's amounts (`week_goals`), the days they're on (`week_days`), the day plan (`slots`) and the day's list
-(`items`) are the checklist; `learning`, `skills`, `stages`, `blocks`, `block_weeks` and `tests` are a learning goal's ladder, and `parts` what its week is split into;
+(`items`, and `day_tasks` with what each was expected to take) are the checklist; `active` is the time at the screen for what isn't finished yet; `learning`, `skills`, `stages`, `blocks`, `block_weeks` and `tests` are a learning goal's ladder, `parts` what its week is split into, and `python_lessons` its Python;
 `milestones`, `project_chats` and `decisions` are its project;
 `sprints` and `sprint_texts` are a sprint's plan and texts, `words` what they had to ask about in its news, and an item's `task` and `work` its daily task;
 `chats` is the setup with Claude, `session_messages` and `notes` the sessions, `weak_points` what keeps going
@@ -263,8 +300,8 @@ Work that takes a while (Claude, marking, noting a session) runs in a background
   After a while unused, its weights have to come back from disk (a minute or two for the first reply), so opening
   Today with a session on it reads that session's opening in ahead of time.
 - **Claude (setup, planning and a project's decisions)**: Claude Code (`claude -p`) on your own subscription, not the API, so there is no
-  per-call bill. It sets up learning goals, marks the diagnostic and stage tests, and plans each next block, with web
-  search for setting up, planning and deciding. It runs with no tools besides web search, no MCP servers and no settings.
+  per-call bill. It sets up learning goals, marks the diagnostic and stage tests, and plans each next block with its lessons, with web
+  search for setting up, planning and deciding. It writes the Python lessons, and Sonnet checks each answer in a lesson. It runs with no tools besides web search, no MCP servers and no settings.
   In its container it uses idle-code's login, and the chats it resumes are in the data folder (`claude-home`).
 
 ## Running it

@@ -1,8 +1,9 @@
 """The day plan: when today's goals are meant to be done, as blocks from 08:00 to 22:00.
 
 - Planned a day at a time, usually the night before or that morning. Only the week's amounts are set ahead (core.py).
-- A block (`slots`) is only a plan. Progress comes from what's ticked off, whenever that was. One a day per goal; a
-  sprint's tasks are one block, and so are a goal's parts (parts.py). How long it is comes from the goal, not the plan.
+- A block (`slots`) is only a plan. Progress comes from what's done, whenever that was. One a day per goal; a
+  sprint's tasks are one block, and so are a goal's parts (parts.py). How long it is comes from the goal, or from how long its
+  tasks usually take (pace.py), not the plan.
 - Blocks don't overlap: one put on another moves what's after it down. If that would pass 22:00, it isn't placed.
 - Placing something today puts it on today's list. Something not done by the day's end can be placed again.
 """
@@ -12,7 +13,7 @@ import math
 import sqlite3
 from datetime import date, datetime, time, timedelta
 
-from . import core, db, ladder, parts, sprint
+from . import core, db, ladder, pace, parts, sprint
 from . import days as D
 
 OPEN, CLOSE = 8 * 60, 22 * 60   # minutes after midnight
@@ -32,15 +33,15 @@ def _due_test(c: sqlite3.Connection, goal_id: int, d: date, today: date) -> sqli
 
 
 def spread(c: sqlite3.Connection, g: sqlite3.Row, start: date, today: date) -> tuple[int, list[str]]:
-    """How many times a goal is still to be done that week, and the days it's expected on: put there on the Week page, or
-    given a time. Days gone by don't count, so what was missed has no day again."""
+    """How many times a goal is still to be done that week (with parts, on how many days), and the days it's expected on: put
+    there on the Week page, or given a time. Days gone by don't count, so what was missed has no day again."""
     amount = core.amount_for(c, g, start)
     if not amount:
         return 0, []
-    to_go = max(0, math.ceil((amount - core.progress(c, g["id"], start)) / core.per_item(g, amount)))
     span = (g["id"], max(start, today).isoformat(), (start + timedelta(days=6)).isoformat())
     if parts.of(c, g["id"]):
-        return _spread_parts(c, g, start, today, amount, span)
+        return _spread_parts(c, g, start, today, span)
+    to_go = max(0, math.ceil((amount - core.progress(c, g["id"], start)) / core.per_item(g, amount)))
     when = c.execute("SELECT date FROM week_days WHERE goal_id = ?1 AND date BETWEEN ?2 AND ?3 "
                      "UNION SELECT date FROM slots WHERE goal_id = ?1 AND task = '' AND date BETWEEN ?2 AND ?3 "
                      "UNION SELECT date FROM items WHERE goal_id = ?1 AND task IS NULL AND state = 'todo' AND date BETWEEN ?2 AND ?3 "
@@ -48,26 +49,65 @@ def spread(c: sqlite3.Connection, g: sqlite3.Row, start: date, today: date) -> t
     return to_go, [r[0] for r in when][:to_go]
 
 
-def _spread_parts(c, g, start: date, today: date, amount: int, span: tuple) -> tuple[int, list[str]]:
-    """The same for a goal with parts: today is over once its share is logged, not when the session is finished, and once
-    something's been logged today, the rest of the share is meant for today too."""
+def _spread_parts(c, g, start: date, today: date, span: tuple) -> tuple[int, list[str]]:
+    """The same for a goal with parts: today is over once its tasks are done, not when the lesson is, and once something's been
+    done today, the rest of them are meant for today too."""
     on = {r[0] for r in c.execute("SELECT date FROM week_days WHERE goal_id = ? AND date BETWEEN ? AND ? "
                                   "UNION SELECT date FROM slots WHERE goal_id = ? AND task = '' AND date BETWEEN ? AND ? "
                                   "UNION SELECT date FROM items WHERE goal_id = ? AND task IS NULL AND state = 'todo' AND date BETWEEN ? AND ?",
                                   span * 3)}
-    rest, begun = amount - core.progress(c, g["id"], start), 0
-    if D.week_start(today) == start:
-        p = parts.day(c, g, today)
-        on.discard(today.isoformat() if p["done"] else "")
-        if p["logged"] and p["left"]:
-            on.add(today.isoformat())
-            rest, begun = rest - p["left"], 1
-    to_go = begun + max(0, math.ceil(rest / core.per_item(g, amount)))
+    now, still = today.isoformat(), {}
+    if D.week_start(today) == start and c.execute("SELECT 1 FROM day_tasks WHERE date = ? AND goal_id = ?", (now, g["id"])).fetchone():
+        p = parts.day(c, g, today, _planned_test(c, g["id"], today, today))
+        if p["done"] or not p["tasks"]:
+            on.discard(now)
+        elif p["logged"]:
+            on.add(now)
+        still = {t["key"]: t["left"] for t in p["tasks"]} if now in on else {}
+    rest = [p | {"left": max(0, p["times"] - p["done"] - still.get(p["key"], 0))} for p in parts.week(c, g, start)]
+    to_go = bool(still) + parts.days_for(g, rest)
     return to_go, sorted(on)[:to_go]
 
 
+def _day_of_parts(c: sqlite3.Connection, g: sqlite3.Row, d: date, today: date, on: list[str]) -> tuple[list[dict], int]:
+    """What a day has of a goal with parts, and its minutes: today's are settled; another's are what they'd be by now."""
+    test = _planned_test(c, g["id"], d, today)
+    if d == today:
+        p = parts.day(c, g, d, test)
+        return p["tasks"], p["minutes"]
+    still = {}
+    if today.isoformat() in on and D.week_start(d) == D.week_start(today):
+        still = {t["key"]: t["left"] for t in parts.day(c, g, today, _planned_test(c, g["id"], today, today))["tasks"]}
+    has = parts.expected(c, g, d, [x for x in on if x > today.isoformat()], still)
+    if test:
+        has["lesson"] = 1
+    tasks = [{"key": k, "kind": parts.kind(p), "id": p["id"], "left": has[k],
+              "minutes": test if test and k == "lesson" else has[k] * pace.minutes(c, g["id"], k)}
+             for p in parts.of(c, g["id"]) if (k := parts.key(p)) in has]
+    return tasks, sum(t["minutes"] for t in tasks)
+
+
+def settle(c: sqlite3.Connection, today: date) -> None:
+    """What today has, and how long each is expected to take, once, when it begins."""
+    for it in c.execute("SELECT goal_id, task FROM items WHERE date = ? AND task IS NOT NULL", (today.isoformat(),)).fetchall():
+        pace.settle(c, today, it["goal_id"], it["task"])
+    for g in core.goals(c):
+        if parts.of(c, g["id"]) and core.amount_for(c, g, D.week_start(today)):
+            parts.settle(c, g, today, spread(c, g, D.week_start(today), today)[1])
+
+
+def resettle(c: sqlite3.Connection, goal_id: int, today: date) -> None:
+    """Its parts were changed: today is worked out again. What's done of it stays done."""
+    c.execute("DELETE FROM day_tasks WHERE goal_id = ? AND date = ?", (goal_id, today.isoformat()))
+
+
 def _length(c: sqlite3.Connection, g: sqlite3.Row, start: date) -> int:
-    """How many minutes doing a goal once takes. Not for one with parts (parts.day), or a sprint."""
+    """How many minutes doing a goal once takes; with parts, a usual day of it. Not for a sprint."""
+    if split := parts.of(c, g["id"]):
+        week = sum(p["times"] * pace.minutes(c, g["id"], parts.key(p)) for p in split)
+        return max(5, round(week / max(1, parts.most(c, g["id"])) / 5) * 5)
+    if g["kind"] == "learning":
+        return pace.minutes(c, g["id"], "lesson")
     return g["session_minutes"] or (core.per_item(g, core.amount_for(c, g, start)) if g["unit"] == "minutes" else UNKNOWN)
 
 
@@ -82,6 +122,15 @@ def _test_title(g: sqlite3.Row, test: sqlite3.Row) -> str:
 
 def _begun(c: sqlite3.Connection, item_id: int) -> bool:
     return bool(c.execute("SELECT 1 FROM session_messages WHERE item_id = ?", (item_id,)).fetchone())
+
+
+def _halfway(c: sqlite3.Connection, goal_id: int, today: date) -> sqlite3.Row | None:
+    """The lesson last begun on an earlier day and not finished, unless one has been done since."""
+    r = c.execute("SELECT i.* FROM items i JOIN goals g ON g.id = i.goal_id WHERE i.goal_id = ? AND g.kind = 'learning' AND i.task IS NULL "
+                  "AND i.test_id IS NULL AND i.state IN ('done', 'dropped') AND i.date BETWEEN ? AND ? AND i.id IN "
+                  "(SELECT item_id FROM session_messages WHERE role = 'user') ORDER BY i.date DESC, i.id DESC LIMIT 1",
+                  (goal_id, (today - timedelta(days=21)).isoformat(), (today - timedelta(days=1)).isoformat())).fetchone()
+    return r if r and r["state"] == "dropped" else None
 
 
 def _answered(c: sqlite3.Connection, item_id: int) -> bool:
@@ -104,15 +153,18 @@ def things(c: sqlite3.Connection, d: date, today: date) -> dict[tuple[int, str],
             "done": bool(it and it["state"] == "done"), "kind": g["kind"], "begun": False, "parts": False, "order": (1, 0)} | more
 
     def add_parts(g, test):
-        """One thing, on a test's day too: the test is in the app's part."""
-        p, it = parts.day(c, g, d), items.get((g["id"], ""))
+        """One thing, on a test's day too: the test takes a lesson's place."""
+        it = items.get((g["id"], ""))
         to_go, when = spread(c, g, start, today)
+        p = parts.day(c, g, d, _planned_test(c, g["id"], d, today)) if d == today else {"logged": 0, "done": False, "ticked": False}
         if not (test or it or p["logged"] or d.isoformat() in when or to_go > len(when)):
             return
+        tasks, minutes = _day_of_parts(c, g, d, today, when)
         waits = test and not p["done"]
         usual = D.day_key(d) in D.parse_days(g["default_days"])
-        add(g, "", g["name"], p["left"] or p["share"], parts=True, done=p["done"], ticked=p["ticked"], test=bool(test),
-            begun=bool(p["logged"] or it and _begun(c, it["id"])), order=(0, 0) if waits else (2 if usual else 3, left - to_go))
+        add(g, "", g["name"], p.get("left") or minutes or _length(c, g, start), parts=True, done=p["done"] or not tasks and bool(p["logged"]),
+            ticked=p["ticked"], test=bool(test), begun=bool(p["logged"] or it and _begun(c, it["id"])),
+            order=(0, 0) if waits else (2 if usual else 3, left - to_go))
         out[g["id"], ""]["title"] = _test_title(g, test) if waits else g["name"]
 
     once = _open_once(c)
@@ -128,7 +180,7 @@ def things(c: sqlite3.Connection, d: date, today: date) -> dict[tuple[int, str],
             if d == today:
                 steps = sprint.run(c, g["id"], d)
             else:
-                steps = [{"name": sprint.STEPS[t], "minutes": sprint.MINUTES[t], "done": False}
+                steps = [{"name": sprint.STEPS[t], "minutes": pace.minutes(c, g["id"], t), "done": False}
                          for t in (sprint.tasks_on(c, S, d) if S else [])]
             if steps:
                 rest = [s for s in steps if not s["done"]]
@@ -265,31 +317,48 @@ def open_session(c: sqlite3.Connection, today: date, goal_id: int) -> int:
 
 
 def parts_today(c: sqlite3.Connection, today: date, goal_id: int) -> dict:
-    """What opening a goal with parts shows: its day, and each part, the one furthest behind first. The app's has what to call
-    its session, and the item to `finish` once they've answered something in it; the others what's been `said` today and the minutes to `suggest`."""
+    """What opening a goal with parts shows: its day (parts.day), and each part's week, with whether `today` has it and it's
+    `done`. The lessons' has what to call the button, and the item to `finish` once something in it has been answered."""
     g = core.goal(c, goal_id)
-    day, out = parts.day(c, g, today), parts.week(c, g, D.week_start(today))
+    day, out = parts.day(c, g, today, _planned_test(c, goal_id, today, today)), parts.week(c, g, D.week_start(today))
+    here = {t["id"]: t for t in day["tasks"]}
     for p in out:
+        t = here.get(p["id"])
+        p["today"], p["done_today"] = bool(t), bool(t and t["done"])
+        p["by_hand"] = bool(parts.said(c, p["id"], today)) if not p["app"] else False
         if p["app"]:
             it = session_item(c, today, goal_id)
-            p["button"] = ("Start" if not it else "Look back" if it["state"] == "done" else "Open the test" if it["test_id"] else
-                           "Carry on" if _begun(c, it["id"]) else "Start")
+            half = it if it and it["state"] == "todo" and _begun(c, it["id"]) else None if it else _halfway(c, goal_id, today)
+            p["button"] = ("Open the test" if it and it["test_id"] and it["state"] == "todo" else "Carry on" if half else
+                           "Look back" if it and it["state"] == "done" else "Start")
             p["finish"] = it["id"] if it and it["state"] == "todo" and not it["test_id"] and _answered(c, it["id"]) else 0
             p["title"] = it["title"].removeprefix(f"{g['name']}: ").capitalize() if it and it["test_id"] else ""
-        else:
-            said = parts.said(c, p["id"], today)
-            p["said"] = said["amount"] if said else 0
-            room = [n for n in (day["left"], p["minutes"] - p["done"]) if n > 0]
-            p["suggest"] = p["said"] or min(room, default=day["share"])
-    return {"day": day, "parts": out}
+    return {"day": day, "parts": sorted(out, key=lambda p: not p["today"])}
+
+
+def next_part(c: sqlite3.Connection, today: date, goal_id: int) -> dict | None:
+    """What today still has of a goal with parts, once one is done: {name, url}."""
+    if not parts.of(c, goal_id):
+        return None
+    for t in parts.day(c, core.goal(c, goal_id), today, _planned_test(c, goal_id, today, today))["tasks"]:
+        if not t["done"] and t["kind"] != "other":
+            return {"name": t["name"], "url": part_url(goal_id, t["kind"])}
+    return None
+
+
+def part_url(goal_id: int, kind: str) -> str:
+    return {"lesson": f"/run/{goal_id}/session", "python": f"/run/{goal_id}/python", "project": f"/goals/{goal_id}/project"}[kind]
 
 
 def tick(c: sqlite3.Connection, today: date, goal_id: int, on: bool) -> None:
     """Done, or not after all, from the box on it. For a sprint, that's what's left of its run. Work done in the app stays
-    done: only what was ticked by hand can be unticked. With parts, a tick logs what's left of the day's share."""
+    done: only what was ticked by hand can be unticked. With parts, a tick logs what the day still had."""
     if parts.of(c, goal_id):
-        if (goal_id, "") in things(c, today, today):
-            (parts.tick if on else parts.untick)(c, core.goal(c, goal_id), today)
+        g = core.goal(c, goal_id)
+        if on and (goal_id, "") in things(c, today, today):
+            parts.tick(c, g, _day_of_parts(c, g, today, today, [])[0], today)
+        elif not on:
+            parts.untick(c, g, today)
         return
     steps = sprint.run(c, goal_id, today)
     one = None if steps else item_for(c, today, goal_id)
@@ -318,11 +387,12 @@ def by_hand(c: sqlite3.Connection, item_id: int) -> bool:
 
 
 def _open_item(c: sqlite3.Connection, today: date, b: dict) -> None:
-    """On today's list: the item it had earlier today if it was taken off, so a session begun isn't lost."""
+    """On today's list: the item it had earlier today if it was taken off, or the lesson that was begun and not finished, so
+    neither is lost."""
     old = c.execute("SELECT id FROM items WHERE date = ? AND goal_id = ? AND task IS NULL AND test_id IS NULL AND "
-                    "state IN ('moved', 'dropped') ORDER BY id DESC LIMIT 1", (today.isoformat(), b["goal_id"])).fetchone()
+                    "state IN ('moved', 'dropped') ORDER BY id DESC LIMIT 1", (today.isoformat(), b["goal_id"])).fetchone() or _halfway(c, b["goal_id"], today)
     if old:
-        c.execute("UPDATE items SET state = 'todo' WHERE id = ?", (old["id"],))
+        c.execute("UPDATE items SET state = 'todo', date = ? WHERE id = ?", (today.isoformat(), old["id"]))
     else:
         c.execute("INSERT INTO items (date, goal_id, title) VALUES (?, ?, ?)", (today.isoformat(), b["goal_id"], b["title"]))
 
@@ -347,9 +417,14 @@ def _by_hand_on(c: sqlite3.Connection, goal_id: int, d: date) -> sqlite3.Row | N
 def _logged(c: sqlite3.Connection, d: date) -> list[dict]:
     """What was done on a day gone by, once for each goal."""
     out = []
+    took = {}   # a learning goal's: as long as each kind usually takes
+    for e in c.execute("SELECT goal_id, amount, task FROM entries WHERE date = ? AND goal_id IN (SELECT id FROM goals WHERE kind = 'learning')",
+                       (d.isoformat(),)).fetchall():
+        took[e["goal_id"]] = took.get(e["goal_id"], 0) + e["amount"] * pace.minutes(c, e["goal_id"], e["task"] if e["task"] not in ("", "test") else "lesson")
     for r in c.execute("SELECT g.*, SUM(e.amount) AS done FROM entries e JOIN goals g ON g.id = e.goal_id WHERE e.date = ? "
-                       "GROUP BY g.id ORDER BY g.position", (d.isoformat(),)):
-        minutes = (r["session_minutes"] or UNKNOWN) * r["done"] if r["unit"] == "times" else r["done"]
+                       "GROUP BY g.id ORDER BY g.position", (d.isoformat(),)).fetchall():
+        minutes = (took[r["id"]] if r["kind"] == "learning" else (r["session_minutes"] or UNKNOWN) * r["done"] if r["unit"] == "times" else
+                   r["done"])
         out.append({"goal_id": r["id"], "title": r["name"], "minutes": minutes, "done": True, "kind": r["kind"],
                     "fixed": r["kind"] == "sprint" or not _by_hand_on(c, r["id"], d)})
     return out
@@ -460,7 +535,9 @@ def move(c: sqlite3.Connection, goal_id: int, was: date | None, to: date | None,
         c.execute("DELETE FROM week_days WHERE date = ? AND goal_id = ?", (was.isoformat(), goal_id))
         unplace(c, was, goal_id, "", today)
     if to and to < today and parts.of(c, goal_id):
-        parts.tick(c, g, to)
+        has = parts.expected(c, g, to, spread(c, g, start, today)[1])
+        parts.tick(c, g, [{"key": parts.key(p), "kind": parts.kind(p), "id": p["id"], "left": has[parts.key(p)]}
+                          for p in parts.of(c, goal_id) if parts.key(p) in has], to)
     elif to and to < today:
         core.log_extra(c, goal_id, core.per_item(g, core.amount_for(c, g, start)), to)
     elif to:
@@ -485,21 +562,22 @@ def _planned_minutes(c: sqlite3.Connection, g: sqlite3.Row, d: date, today: date
     if g["kind"] == "sprint":
         S = sprint.get(c, g["id"])
         steps = ([s["minutes"] for s in sprint.run(c, g["id"], d)] if d == today else
-                 [sprint.MINUTES[t] for t in sprint.tasks_on(c, S, d)] if S else [])
+                 [pace.minutes(c, g["id"], t) for t in sprint.tasks_on(c, S, d)] if S else [])
         return sum(steps) + test
-    amount = core.amount_for(c, g, start)
-    rest = amount - _before(c, g["id"], d)
+    amount, split = core.amount_for(c, g, start), parts.of(c, g["id"])
+    when = [] if d == today else sorted({*spread(c, g, start, today)[1], *(x.isoformat() for x in _to_fill(c, g, start, today))})
     if d == today:
         # not its items: one is also made by starting or ticking something that had no day
-        on = amount and rest > 0 and c.execute(
+        some = _day_of_parts(c, g, d, today, [])[0] if split else amount > _before(c, g["id"], d)
+        on = amount and some and c.execute(
             "SELECT 1 FROM week_days WHERE goal_id = ? AND date = ? UNION ALL "
             "SELECT 1 FROM slots WHERE goal_id = ? AND date = ? AND task = ''", (g["id"], d.isoformat()) * 2).fetchone()
     else:
-        on = d.isoformat() in spread(c, g, start, today)[1] or d in _to_fill(c, g, start, today)
+        on = d.isoformat() in when
     if not (on or test):
         return 0
-    if parts.of(c, g["id"]):   # the test is in the app's part
-        return parts.share(g, amount, rest)
+    if split:   # the test takes a lesson's place
+        return _day_of_parts(c, g, d, today, when)[1]
     return test or _length(c, g, start)
 
 

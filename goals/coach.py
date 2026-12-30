@@ -14,14 +14,18 @@ GUIDE = (Path(__file__).parent.parent / "LEARNING.md").read_text()
 
 ABOUT = ("You plan learning goals in a personal goals app. Follow this guide exactly; it's what the app is built on:"
          f"\n\n<guide>\n{GUIDE}\n</guide>\n\n"
-         "How the app uses the plan: each week the goal gets its weekly minutes. The learner places the sessions a day at a time; "
-         "the plan's days are the usual ones, and the last of them has the tests. A local model "
-         "runs each session from the plan, the week's learning goal and brief, and the weak points, by the guide's rules. It's a small "
-         "model that gets details wrong from memory, so what it needs to know for the week goes in the brief. "
+         "How the app uses the plan: each week has a set number of lessons, and a lesson is finished when its questions are covered, "
+         "not when a time is up. The learner's time a week is what you size that by, never a target they see. They place the lessons a day "
+         "at a time; the plan's days are the usual ones, and the last of them has the tests. A lesson that's missed moves on to the next "
+         "day. A local model teaches each lesson from what you write for it (its topic, what to teach, its questions), the week's brief and the weak "
+         "points, by the guide's rules. It's a small model that gets details wrong from memory, so what it needs to know goes in the brief. "
+         "Everything is learnt and practised in the app; only flashcards (Anki) are outside, unless the learner asks for more. "
          "Checkpoint tests are taken in the app: written answers, typed on a phone, closed-book. A local model marks "
          "block tests against your model answers and marking guides; you mark the diagnostic and stage tests. "
-         "Only when the learner asks for it, a goal's weekly time is split into parts: one is the app's sessions and tests, the "
-         "others they do outside the app and log there. A week's learning goal and brief then have to fit the app's part. "
+         "Only when the learner asks for it, a goal's week is split into parts, each so many times a week: one is the lessons and tests. One "
+         "called Python has lessons and exercises of its own in the app, about 20 minutes each, written one at a time in the order "
+         "of the skill map's Python, so the tutor's lessons and the briefs leave Python out; the tests don't. One called Project is a decision "
+         "settled or a milestone finished. Any other is done outside the app and ticked off there. "
          "A goal can also have a project of the learner's own, built in milestones they give; its design is settled in another chat. "
          "Order the stages and weeks so that a topic is taught before the milestone that needs it. Write "
          f"to the learner directly (\"you\"), plainly and briefly. {tutor.CODE} That goes for test questions and model answers too.")
@@ -42,8 +46,25 @@ TEST = {"type": "object", "properties": {
     "questions": {"type": "array", "items": QUESTION}},
     "required": ["minutes", "questions"]}
 
+LESSON = {"type": "object", "properties": {
+    "topic": {"type": "string", "description": "What it's about, 2-6 words. The learner sees it"},
+    "teach": {"type": "string", "description": "For the tutor: the one or two ideas to teach, in the order the questions need them, in "
+              "plain words, 2-6 sentences, each fact checked"},
+    "checks": {"type": "array", "minItems": 3, "maxItems": 5, "description": "The questions the lesson is made of, easier to harder. When "
+               "they're all answered, it's finished", "items": {"type": "object", "properties": {
+        "question": {"type": "string", "description": "Open, answered in a sentence or a few, typed on a phone. It has everything needed to "
+                     "answer it (the policy, the log extract, the situation), and uses only what's been taught by then"},
+        "answer": {"type": "string", "description": "What a right answer has to say, short. For checking: the learner never sees it before trying"}},
+        "required": ["question", "answer"]}}},
+    "required": ["topic", "teach", "checks"]}
+LESSONS = {"type": "array", "items": LESSON, "maxItems": 14, "description": "The week's lessons in order, as many as it has a week, each about "
+           "45 minutes at most. The week with the test has one fewer: the test takes its place. A lesson builds on the ones before"}
+LIGHT = {"type": "boolean", "description": "True for a week the learner has said they have about half the time for: then about half as many lessons"}
+
 WEEK = {"type": "object", "properties": {
     "learning_goal": {"type": "string", "description": "Specific and about mastering something. The learner sees it"},
+    "light": LIGHT,
+    "lessons": LESSONS,
     "brief": {"type": "string", "description":
         "Markdown, for the tutor only: the learner never sees it, so don't mention or quote it to them. What a small model would "
         "otherwise guess at, compact, at most about 1000 words. Search the web and check every fact against its official source "
@@ -52,7 +73,7 @@ WEEK = {"type": "object", "properties": {
         "by step; ## Exercises, 3-5 from easier to harder, each with what the learner is given in full (a policy, a log extract, "
         "short code, a sentence), the question, and after it 'Answer:' with why. Check that each answer is right. Nothing "
         "from the test"}},
-    "required": ["learning_goal", "brief"]}
+    "required": ["learning_goal", "light", "lessons", "brief"]}
 
 BLOCK = {"type": "object", "properties": {
     "focus": {"type": "string", "description": "What the block covers, a few words"},
@@ -72,16 +93,17 @@ PLAN = {"type": "object", "properties": {
     "deadline": {"type": "string", "description": "YYYY-MM-DD"},
     "proof": {"type": "string", "description": "How it's proven"},
     "start_level": {"type": "string", "description": "The starting point, from the diagnostic"},
-    "method": {"type": "string", "description": "Markdown: each sub-skill's practice, what happens outside the app "
-                                                "(logged as minutes), the language and level for explanations"},
-    "weekly_minutes": {"type": "integer"},
+    "method": {"type": "string", "description": "Markdown: how each sub-skill is practised in the app, the language and level for "
+                                                "explanations"},
+    "weekly_minutes": {"type": "integer", "description": "The time they have a week, to size the plan by"},
+    "lessons": {"type": "integer", "minimum": 1, "maximum": 7, "description": "How many lessons a week, tests included: a lesson takes about 45 minutes"},
     "parts": {"type": "array", "description": "Empty, unless the learner asked for the goal to have parts. Then all of them, "
-                                              "adding up to weekly_minutes",
+                                              "together taking about weekly_minutes: a lesson 45 minutes, Python 20, a project step 50",
               "items": {"type": "object", "properties": {
                   "name": {"type": "string", "description": "A word or two: Learn, Python"},
-                  "minutes": {"type": "integer", "minimum": 1, "description": "A week"},
-                  "in_app": {"type": "boolean", "description": "True for exactly one: the app's own sessions and tests"}},
-                  "required": ["name", "minutes", "in_app"]}},
+                  "times": {"type": "integer", "minimum": 1, "maximum": 14, "description": "How many a week"},
+                  "lessons": {"type": "boolean", "description": "True for exactly one: the tutor's lessons and the tests"}},
+                  "required": ["name", "times", "lessons"]}},
     "milestones": {"type": "array", "description": "The milestones of the learner's own project, in order. Empty, unless they gave "
                                                    "some: then exactly those, never ones you made up",
                    "items": {"type": "object", "properties": {
@@ -100,7 +122,7 @@ PLAN = {"type": "object", "properties": {
         "checkpoint": {"type": "string", "description": "What the stage test checks, in the target format"}},
         "required": ["title", "covers", "end_date", "checkpoint"]}},
     "first_block": BLOCK},
-    "required": ["reply", "aim", "deadline", "proof", "start_level", "method", "weekly_minutes", "parts", "milestones", "days",
+    "required": ["reply", "aim", "deadline", "proof", "start_level", "method", "weekly_minutes", "lessons", "parts", "milestones", "days",
                  "skills", "stages", "first_block"]}
 
 WEB = "WebSearch,WebFetch"
@@ -206,6 +228,34 @@ NEXT = {"type": "object", "properties": {
     "required": ["note", "retake", "block", "stage_dates"]}
 
 
+SPLIT = {"type": "object", "properties": {"weeks": {"type": "array", "items": {"type": "object", "properties": {
+    "week_start": {"type": "string", "description": "YYYY-MM-DD, as given"}, "light": LIGHT, "lessons": LESSONS},
+    "required": ["week_start", "light", "lessons"]}}}, "required": ["weeks"]}
+
+
+def write_lessons(c: sqlite3.Connection, goal_id: int, today: date) -> None:
+    """For a block planned before weeks had their lessons (#215): its weeks from now on, split into them. All else in it stays."""
+    weeks, b = ladder.without_lessons(c, goal_id, today), ladder.current_block(c, goal_id)
+    if not weeks:
+        return
+    notes = c.execute("SELECT date, text FROM notes WHERE goal_id = ? ORDER BY id", (goal_id,)).fetchall()
+    ans, _ = claude.run(
+        f"{ladder.summary(c, goal_id, today)}\n\nThe current block's weeks have a learning goal and a brief each, but no lessons yet. Split each of these "
+        "into its lessons, from its goal and brief. The block, its goals, briefs and test stay as they are.\n\n" +
+        "\n\n".join(f"<week start=\"{w['week_start']}\">\n{w['learning_goal']}\n\n{w['brief']}\n</week>" for w in weeks) +
+        "\n\nSessions so far, whose ground needn't be taught again:\n" + ("\n".join(f"- {n['date']}: {n['text']}" for n in notes) or "(none)") +
+        f"\n\nThe block's test is in the week of {D.week_start(date.fromisoformat(b['end_date'])).isoformat()}. Today is {today.isoformat()}, so this week has "
+        "only the days left in it.", system=ABOUT, schema=SPLIT, tools=WEB, timeout=BRIEFS)
+    got = {w["week_start"]: w for w in ans["weeks"]}
+    if not all(got.get(w["week_start"], {}).get("lessons") for w in weeks):
+        raise claude.Failed("Claude left a week without lessons")
+    with c:
+        c.execute("BEGIN IMMEDIATE")
+        for w in weeks:
+            x = got[w["week_start"]]
+            ladder.set_lessons(c, b["id"], date.fromisoformat(w["week_start"]), x["lessons"], x["light"])
+
+
 def next_block(c: sqlite3.Connection, goal_id: int, today: date) -> None:
     """A block's test is marked: plan the next block (or a re-teaching block and retest), and apply it."""
     t = ladder.needs_next_block(c, goal_id)
@@ -222,6 +272,7 @@ def next_block(c: sqlite3.Connection, goal_id: int, today: date) -> None:
               f"{results}\nSummary: {t['summary']}\n\nOpen weak points:\n" +
               ("\n".join(f"- {w['text']} ({w['hits']}×, right in {w['streak']} of 3)" for w in weak) or "(none)") +
               "\n\nRecent sessions:\n" + ("\n".join(f"- {n['date']}: {n['text']}" for n in notes) or "(none)") +
+              "\n\nLessons of this block that weren't done, to carry on with or leave out: " + ("; ".join(x["topic"] for x in tutor.left(c, goal_id)) or "none") +
               f"\n\nPlan the next block by the guide (levels 5-7, Checkpoint tests, Re-planning), and look up what goes in its "
               f"weeks' briefs. It starts on {start.isoformat()}. Today is {today.isoformat()}.")
     ans, _ = claude.run(prompt, system=ABOUT, schema=NEXT, tools=WEB, timeout=BRIEFS)

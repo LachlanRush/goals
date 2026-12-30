@@ -11,7 +11,8 @@ import re
 import sqlite3
 from datetime import date
 
-from . import claude, core, db, idle
+from . import claude, core, db, idle, pace, parts
+from . import days as D
 
 CHECK = "idle"   # the job that looks at the tickets, one for all goals
 FIELDS = {"title": "Decision", "decided": "What was decided", "why": "Why", "gives_up": "What it gives up", "build": "What to build"}
@@ -24,9 +25,13 @@ def on(c: sqlite3.Connection, g: sqlite3.Row) -> bool:
     return g["kind"] == "learning" and bool(g["project"] or milestones(c, g["id"]))
 
 
-def part_of(parts: list[dict]) -> int | None:
-    """The part of the goal's week the project is: the one named so."""
-    return next((p["id"] for p in parts if not p["app"] and "project" in p["name"].lower()), None)
+def step(c: sqlite3.Connection, goal_id: int, what: str, on: bool = True) -> None:
+    """Something's settled, a decision sent or a milestone finished: one of the goal's Project part, if it has one. Or it isn't
+    after all."""
+    if on:
+        parts.finished(c, goal_id, "project", D.today(), pace.take(c, f"project:{goal_id}"), what)
+    elif e := c.execute("SELECT id FROM entries WHERE goal_id = ? AND task = 'project' AND note = ? ORDER BY id DESC", (goal_id, what)).fetchone():
+        core.delete_entry(c, e["id"], D.today())
 
 
 # --- milestones ------------------------------------------------------------------------------------------------------
@@ -310,6 +315,7 @@ def send(c: sqlite3.Connection, decision_id: int, values: dict[str, str] | None 
 
 def arrived(c: sqlite3.Connection, decision_id: int, ticket: int) -> None:
     c.execute("UPDATE decisions SET state = 'sent', ticket_id = ?, ticket_state = 'queued', error = '' WHERE id = ?", (ticket, decision_id))
+    step(c, decision(c, decision_id)["goal_id"], f"decision {decision_id}")
 
 
 def found_it(c: sqlite3.Connection, decision_id: int, ticket: int) -> None:

@@ -8,7 +8,7 @@ import re
 import sqlite3
 from datetime import date, timedelta
 
-from . import core, parts, project
+from . import core, pace, parts, project, python
 from . import days as D
 
 KINDS = {"diagnostic": "Diagnostic", "block": "Block test", "stage": "Stage test", "sprint": "Final test"}
@@ -103,11 +103,11 @@ def save_plan(c: sqlite3.Connection, goal_id: int, plan: dict, today: date) -> N
             c.execute("INSERT INTO stages (goal_id, n, title, covers, end_date, checkpoint, state) "
                       "VALUES (?, ?, ?, ?, ?, ?, ?)", (goal_id, i, re.sub(r"(?i)^\s*(stage\s*)?\d+\s*[.:)\-–]\s*", "", s["title"]), s.get("covers", ""), s["end_date"],
                                                        s.get("checkpoint", ""), "current" if i == 1 else "upcoming"))
-        c.execute("UPDATE goals SET kind = 'learning', unit = 'minutes', weekly_amount = ?, default_days = ? "
-                  "WHERE id = ?", (plan["weekly_minutes"], D.join_days(plan["days"]), goal_id))
-        split = [p for p in plan.get("parts") or [] if p["name"].strip() and p["minutes"] > 0]
-        parts.save(c, goal_id, [{"name": p["name"].strip(), "minutes": p["minutes"]}
-                                for p in sorted(split, key=lambda p: not p["in_app"])])
+        split = [p for p in plan.get("parts") or [] if p["name"].strip() and p["times"] > 0]
+        parts.save(c, goal_id, [{"name": p["name"].strip(), "times": p["times"]} for p in sorted(split, key=lambda p: not p["lessons"])])
+        c.execute("UPDATE goals SET kind = 'learning', unit = 'times', weekly_amount = ?, default_days = ? "
+                  "WHERE id = ?", (parts.most(c, goal_id) or plan["lessons"], D.join_days(plan["days"]), goal_id))
+        c.execute("UPDATE learning SET weekly_minutes = ? WHERE goal_id = ?", (plan["weekly_minutes"], goal_id))
         project.from_plan(c, goal_id, plan.get("milestones") or [])
         add_block(c, goal_id, plan["first_block"], start=D.week_start(today) if today.weekday() < 4
                   else D.week_start(today) + timedelta(days=7))
@@ -133,12 +133,43 @@ def add_block(c: sqlite3.Connection, goal_id: int, block: dict, start: date, ret
     for i, w in enumerate(weeks):
         c.execute("INSERT INTO block_weeks (block_id, week_start, learning_goal, brief) VALUES (?, ?, ?, ?)",
                   (bid, (start + timedelta(days=7 * i)).isoformat(), w["learning_goal"].strip(), (w.get("brief") or "").strip()))
+        set_lessons(c, bid, start + timedelta(days=7 * i), w.get("lessons") or [], bool(w.get("light")))
     t = block["test"]
     kind = "stage" if t.get("stage_test") else "block"
     c.execute("INSERT INTO tests (goal_id, kind, block_id, date, minutes, questions) VALUES (?, ?, ?, ?, ?, ?)",
               (goal_id, kind, bid, test_day(c, goal_id, end).isoformat(), 40 if kind == "stage" else 20,
                json.dumps(t["questions"])))
     return bid
+
+
+def set_lessons(c: sqlite3.Connection, block_id: int, start: date, lessons: list[dict], light: bool) -> None:
+    lessons = [{"topic": x["topic"].strip(), "teach": x["teach"].strip(), "checks": [{"question": q["question"], "answer": q["answer"]} for q in x["checks"]]}
+               for x in lessons if x["checks"]]
+    c.execute("UPDATE block_weeks SET lessons = ?, light = ? WHERE block_id = ? AND week_start = ?",
+              (json.dumps(lessons, ensure_ascii=False) if lessons else "", int(light), block_id, start.isoformat()))
+
+
+def without_lessons(c: sqlite3.Connection, goal_id: int, today: date) -> list[sqlite3.Row]:
+    """The current block's weeks, from this one on, that aren't split into lessons."""
+    b = current_block(c, goal_id)
+    return [w for w in block_weeks(c, b["id"]) if not w["lessons"] and w["week_start"] >= D.week_start(today).isoformat()] if b else []
+
+
+def too_many(c: sqlite3.Connection, goal_id: int, today: date) -> int:
+    """How many of the block's lessons don't fit any more in the days before its test, at the usual number a week."""
+    from . import tutor
+    b, g = current_block(c, goal_id), core.goal(c, goal_id)
+    if not b or without_lessons(c, goal_id, today) or today.isoformat() > b["end_date"]:
+        return 0
+    first, room, p = D.week_start(today), 0, parts.find(c, goal_id, "lesson")
+    for w in block_weeks(c, b["id"]):
+        if w["week_start"] >= first.isoformat():
+            start = date.fromisoformat(w["week_start"])
+            week = (parts.times(c, g, p, start) if p else core.amount_for(c, g, start)) - (0 if w["week_start"] > first.isoformat() else sum(
+                r[0] for r in c.execute("SELECT amount FROM entries WHERE goal_id = ? AND part_id IS NULL AND date >= ?", (goal_id, first.isoformat()))))
+            room += min(max(0, week), 7 - today.weekday() if start == first else 7)
+    test = c.execute("SELECT 1 FROM tests WHERE block_id = ? AND state IN ('due', 'error')", (b["id"],)).fetchone()
+    return max(0, len(tutor.left(c, goal_id)) - max(0, room - bool(test)))
 
 
 def test_day(c: sqlite3.Connection, goal_id: int, end: date) -> date:
@@ -206,7 +237,8 @@ def save_marks(c: sqlite3.Connection, test_id: int, marks: list[dict], summary: 
         if t["started_at"]:
             r = c.execute("SELECT (julianday('now') - julianday(?)) * 1440", (t["started_at"],)).fetchone()[0]
             mins = max(5, min(int(r or mins), 120))
-        core.complete(c, it["id"], today, mins, source="test", note=f"{t['kind']} test: {round(score * 100)}%")
+        learning_goal = core.goal(c, t["goal_id"])["kind"] == "learning"   # counted in what's done
+        core.complete(c, it["id"], today, 1 if learning_goal else mins, source="test", note=f"{t['kind']} test: {round(score * 100)}%", minutes=mins)
     if t["kind"] == "stage" and passed:
         st = current_stage(c, t["goal_id"])
         if st:
@@ -268,9 +300,14 @@ def summary(c: sqlite3.Connection, goal_id: int, today: date, full: bool = True,
         if full:
             out.append("Method:\n" + L["method"])
         if full and (split := parts.of(c, goal_id)):
-            out.append("Its time each week:\n" + "\n".join(
-                f"- {p['name']}: {core.amount_text('minutes', n)}, " + ("the app's sessions and tests" if p["app"] else "outside the app")
-                for p, n in zip(split, parts.scaled(split, core.amount_for(c, g, D.week_start(today))))))
+            out.append("Each week:\n" + "\n".join(
+                f"- {p['name']}, {p['times']} times: {parts.ABOUT[parts.kind(p)]} Each about {pace.minutes(c, goal_id, parts.key(p))} min" for p in split))
+        elif full and g["weekly_amount"]:
+            out.append(f"Each week: {g['weekly_amount']} lessons, each about {pace.minutes(c, goal_id, 'lesson')} min")
+        if full and L["weekly_minutes"]:
+            out.append(f"Time they have for it: about {core.amount_text('minutes', L['weekly_minutes'])} a week")
+        if full and (learnt := python.summary(c, goal_id)):
+            out.append(learnt)
     sk = skills(c, goal_id)
     if sk and full:
         out.append("Skill map (in order):\n" + "\n".join(

@@ -114,13 +114,16 @@ def progress(c: sqlite3.Connection, goal_id: int, start: date) -> int:
 
 
 def week_amount(c: sqlite3.Connection, goal_id: int, start: date) -> int | None:
-    """The goal's amount this week, or None if it isn't in the week."""
+    """The goal's amount this week, or None if it isn't in the week. With parts, it's only how many days it's on."""
     r = c.execute("SELECT amount FROM week_goals WHERE week_start = ? AND goal_id = ?",
                   (start.isoformat(), goal_id)).fetchone()
     return r["amount"] or None if r else None
 
 
 def met(c: sqlite3.Connection, goal_id: int, start: date) -> bool:
+    from . import parts   # it builds on this module
+    if parts.of(c, goal_id):
+        return parts.met(c, goal(c, goal_id), start)
     amount = week_amount(c, goal_id, start)
     return bool(amount) and progress(c, goal_id, start) >= amount
 
@@ -141,21 +144,24 @@ def item(c: sqlite3.Connection, item_id: int) -> sqlite3.Row | None:
 
 
 def roll_over(c: sqlite3.Connection, today: date) -> None:
-    """Items left open on earlier days are dropped. Safe to run on every page load."""
+    """Items left open on earlier days are dropped. A lesson that was begun goes on where it was the next time one is opened
+    (dayplan._open_item). Safe to run on every page load."""
     c.execute("UPDATE items SET state = 'dropped' WHERE state = 'todo' AND date < ? AND test_id IS NULL",
               (today.isoformat(),))   # tests stay due until taken (ladder.ensure_tests)
 
 
 def complete(c: sqlite3.Connection, item_id: int, today: date, amount: int | None = None, source: str = "manual",
-             note: str = "") -> None:
+             note: str = "", minutes: int | None = None) -> None:
+    """`minutes`: how long it took, if the app could tell."""
     it = item(c, item_id)
     if not it or it["state"] != "todo":
         return
     if amount is None:
         g = goal(c, it["goal_id"])
         amount = per_item(g, week_amount(c, g["id"], D.week_start(today)) or g["weekly_amount"])
-    c.execute("INSERT INTO entries (goal_id, date, amount, source, item_id, note) VALUES (?, ?, ?, ?, ?, ?)",
-              (it["goal_id"], today.isoformat(), amount, source, item_id, note))
+    task = it["task"] or ("" if it["kind"] != "learning" else "test" if it["test_id"] else "lesson")
+    c.execute("INSERT INTO entries (goal_id, date, amount, source, item_id, note, task, minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+              (it["goal_id"], today.isoformat(), amount, source, item_id, note, task, minutes))
     c.execute("UPDATE items SET state = 'done', done_at = datetime('now') WHERE id = ?", (item_id,))
     _drop_rest_if_met(c, it["goal_id"], today)
 
@@ -194,10 +200,10 @@ def _undrop(c: sqlite3.Connection, goal_id: int, today: date) -> None:
 
 
 def log_extra(c: sqlite3.Connection, goal_id: int, amount: int, today: date, note: str = "", part_id: int | None = None,
-              source: str = "manual") -> None:
-    """Logged without an item (an extra gym session, an evening of German nobody planned, a goal's part done elsewhere)."""
-    c.execute("INSERT INTO entries (goal_id, date, amount, note, part_id, source) VALUES (?, ?, ?, ?, ?, ?)",
-              (goal_id, today.isoformat(), amount, note, part_id, source))
+              source: str = "manual", task: str = "", minutes: int | None = None) -> None:
+    """Logged without an item (an extra gym session, an evening of German nobody planned, one of a goal's parts)."""
+    c.execute("INSERT INTO entries (goal_id, date, amount, note, part_id, source, task, minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+              (goal_id, today.isoformat(), amount, note, part_id, source, task, minutes))
     _drop_rest_if_met(c, goal_id, today)
 
 
@@ -232,6 +238,7 @@ def day(c: sqlite3.Connection, today: date) -> dict:
     roll_over(c, today)
     sprint.ensure_items(c, today)
     dayplan.fill(c, today)
+    dayplan.settle(c, today)
     dayplan.make_items(c, today)
     ladder.ensure_tests(c, today)
     times = {(b["goal_id"], b["task"]): b["start"] for b in dayplan.blocks(c, today, today)}
