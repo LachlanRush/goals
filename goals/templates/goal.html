@@ -1,36 +1,74 @@
 {% extends "base.html" %}
-{% from "_macros.html" import job_status, refresh_if %}
+{% from "_macros.html" import job_status, refresh_if, chat_bar, composer, message %}
 {% block title %}{{ g.name }} · Goals{% endblock %}
-{% block head %}{% if job %}{{ refresh_if(job) }}{% endif %}{% if g.kind == 'learning' %}<script src="/static/parts.js?v={{ V }}" defer></script>{% endif %}{% endblock %}
+{% block head %}{% if job %}{{ refresh_if(job) }}{% endif %}{% if L and L.state in ('setup', 'review') %}<script src="/static/chat.js?v={{ V }}" defer></script>{% endif %}{% if g.kind == 'learning' %}<script src="/static/parts.js?v={{ V }}" defer></script>{% endif %}{% endblock %}
+{% set st = L.state if L else '' %}
+{% block page %}{{ 'focus chatting narrow' if st == 'setup' else 'narrow' if st in ('diagnostic', 'planning') or g.kind != 'learning' and not amount else 'mid' if g.kind != 'learning' }}{% endblock %}
+{# The chat's messages, and Claude thinking. In setting up it's the page, beside a plan to approve it's a column, then it folds away. #}
+{% macro talk(st) %}
+  {% for m in chat %}{{ message(m) }}{% endfor %}
+  {% if st in ('setup', 'review') and job.busy and chat and chat[-1].role == 'user' %}<p class="working">Claude is thinking…</p>
+  {% elif st == 'setup' and job.error %}{{ job_status(job, '', '/goals/%d' % g.id) }}{% endif %}
+{% endmacro %}
+{% macro say(placeholder) %}<form method="post" action="/goals/{{ g.id }}/chat" class="say">{{ composer(placeholder, disabled=job.busy, required=True) }}</form>{% endmacro %}
+{% macro tests_taken() %}
+  {% if tests %}
+    <section>
+      <details>
+        <summary class="label">Tests</summary>
+        <ul class="list">
+          {% for t in tests|reverse %}
+            <li class="row">
+              <a class="title" href="/tests/{{ t.id }}">{{ t.kind|capitalize }} test</a>
+              <span class="muted small">
+                {% if t.state == 'marked' %}{{ (t.score * 100)|round|int }}%{{ ' · passed' if t.passed and t.kind != 'diagnostic' }}{% elif t.state == 'marking' %}being marked{% else %}{{ t.date|nice_date }}{% endif %}
+              </span>
+            </li>
+          {% endfor %}
+        </ul>
+      </details>
+    </section>
+  {% endif %}
+{% endmacro %}
+{% macro folded_chat() %}{% if chat %}<section><details><summary class="label">Setting up with Claude</summary><div class="messages">{{ talk('') }}</div></details></section>{% endif %}{% endmacro %}
+{% macro setting_up() %}
+  <ol class="steps" aria-label="Setting up">
+    {% set order = ['setup', 'diagnostic', 'planning', 'review'] %}
+    {% for key, name in [('setup', 'Questions'), ('diagnostic', 'Test'), ('planning', 'Plan'), ('review', 'Approve')] %}
+      <li class="{{ 'now' if key == st else 'done' if order.index(key) < order.index(st) }}">{{ name }}</li>
+    {% endfor %}
+  </ol>
+{% endmacro %}
 {% block body %}
 {% set to = '/goals/%d' % g.id %}
+{% if st == 'setup' %}
+<div class="talk">
+  <header class="day">{{ chat_bar('/goals', 'Goals', g.name) }}<h1>{{ g.name }}</h1>{{ setting_up() }}</header>
+  <div class="messages" data-plain>
+    {% if not chat %}
+      <div>
+        <h2>Set it up with Claude</h2>
+        <p class="muted">Say what you want to reach and by when, where you are now, how you learn it at the moment (classes, apps, anything), and how much time a week you have. Claude asks what else it needs, then writes a short test to find your level.</p>
+      </div>
+    {% endif %}
+    {{ talk(st) }}
+  </div>
+  {{ say('Your answer' if chat else 'e.g. B2 German by next December for a job; I did A2 at school; 5 hours a week') }}
+</div>
+{% else %}
+{% if st == 'review' %}<div class="cols review">{% endif %}
 <header class="day">
   <p class="back"><a href="/goals">← Goals</a></p>
   <h1>{{ g.name }}</h1>
   {% if L and L.aim %}<p class="muted">{{ L.aim }}{% if L.deadline %} · by {{ L.deadline|nice_date }}{% endif %}</p>{% endif %}
+  {% if g.kind == 'learning' and st != 'active' %}{{ setting_up() }}{% endif %}
 </header>
 
 {% if g.kind == 'learning' %}
-<div class="cols">
+{% if st == 'active' %}<div class="cols even">{% endif %}
 <div>
-  {% set st = L.state %}
-
-  {% if st != 'active' %}
-    <ol class="steps" aria-label="Setting up">
-      {% set order = ['setup', 'diagnostic', 'planning', 'review'] %}
-      {% for key, name in [('setup', 'Questions'), ('diagnostic', 'Test'), ('planning', 'Plan'), ('review', 'Approve')] %}
-        <li class="{{ 'now' if key == st else 'done' if order.index(key) < order.index(st) }}">{{ name }}</li>
-      {% endfor %}
-    </ol>
-  {% endif %}
-
   {# --- the step that's waiting ------------------------------------------------------------------------------ #}
-  {% if st == 'setup' and not chat %}
-    <section class="next">
-      <p class="label">Set it up with Claude</p>
-      <p>Say what you want to reach and by when, where you are now, how you learn it at the moment (classes, apps, anything), and how much time a week you have. Claude asks what else it needs, then writes a short test to find your level.</p>
-    </section>
-  {% elif st == 'diagnostic' and diag and diag.state in ('due', 'error') %}
+  {% if st == 'diagnostic' and diag and diag.state in ('due', 'error') %}
     <section class="next">
       <p class="label">Next</p>
       <h2>Take the diagnostic</h2>
@@ -41,6 +79,7 @@
     <section class="next quiet">
       <h2>Writing your plan</h2>
       <p class="muted">Claude is marking your diagnostic, then writing the plan. It takes a few minutes; this page updates by itself.</p>
+      {{ job_status(job, 'Claude is working on it…', to) }}
       {% if diag %}<p><a href="/tests/{{ diag.id }}">Your diagnostic</a></p>{% endif %}
     </section>
   {% elif st == 'review' %}
@@ -61,7 +100,7 @@
     </section>
   {% endif %}
 
-  {{ job_status(job, 'Claude is working on it…' if st != 'active' else 'Planning the next block…', to) }}
+  {% if not (st == 'planning' or (diag and diag.state == 'marking')) %}{{ job_status(job, 'Claude is working on it…' if st != 'active' else 'Planning the next block…', to) }}{% endif %}
 
   {% if proj and st in ('review', 'active') %}
     <section class="next">
@@ -95,7 +134,11 @@
         {% endfor %}
       </ol>
     </section>
+  {% endif %}
 
+  {% if st == 'active' %}</div>
+<div class="side">{% endif %}
+  {% if st in ('review', 'active') %}
     <section>
       <details data-wide {% if st == 'review' %}open{% endif %}>
         <summary class="label">Goal and starting point</summary>
@@ -103,14 +146,14 @@
           <dt>Aim</dt><dd>{{ L.aim }}</dd>
           <dt>By</dt><dd>{{ L.deadline|nice_date }}</dd>
           <dt>Proven by</dt><dd>{{ L.proof }}</dd>
-          <dt>Starting point</dt><dd>{{ L.start_level }}</dd>
+          <dt>Starting point</dt><dd class="md">{{ L.start_level }}</dd>
           <dt>A week</dt><dd>{% if parts %}{% for p in parts %}{{ p.name }} {{ p.times }}×{{ ', ' if not loop.last }}{% endfor %}{% else %}{{ g.weekly_amount }} lesson{{ 's' if g.weekly_amount != 1 }}{% endif %}{% if g.default_days %}<br>{{ g.default_days.replace(',', ', ') }}{% endif %}</dd>
         </dl>
       </details>
     </section>
 
     <section>
-      <details data-wide {% if st == 'review' %}open{% endif %}>
+      <details {% if st == 'review' %}open{% endif %}>
         <summary class="label">Method</summary>
         <div class="md card">{{ L.method }}</div>
       </details>
@@ -127,9 +170,6 @@
       </details>
     </section>
   {% endif %}
-
-</div>
-<div class="side">
   {% if st == 'active' %}
     {% if notes %}
       <section>
@@ -142,58 +182,27 @@
       </section>
     {% endif %}
   {% endif %}
-
-  {% if tests %}
+  {{ tests_taken() }}
+  {% if st != 'review' %}{{ folded_chat() }}{% endif %}
+  {% if st == 'active' %}{# before that, Claude's plan would replace what's set here #}
     <section>
       <details>
-        <summary class="label">Tests</summary>
-        <ul class="list">
-          {% for t in tests|reverse %}
-            <li class="row">
-              <a class="title" href="/tests/{{ t.id }}">{{ t.kind|capitalize }} test</a>
-              <span class="muted small">
-                {% if t.state == 'marked' %}{{ (t.score * 100)|round|int }}%{{ ' · passed' if t.passed and t.kind != 'diagnostic' }}{% elif t.state == 'marking' %}being marked{% else %}{{ t.date|nice_date }}{% endif %}
-              </span>
-            </li>
-          {% endfor %}
-        </ul>
+        <summary class="label">Settings</summary>
+        {% include "_goal_form.html" %}
       </details>
     </section>
   {% endif %}
-
-  {# --- the conversation with Claude ---------------------------------------------------------------------------- #}
-  {% if chat or st == 'setup' or st == 'review' %}
-    <section id="changes">
-      <details {% if st in ('setup', 'review') %}open{% endif %}>
-        <summary class="label">{{ 'Changes' if st == 'review' else 'Setting up' }} with Claude</summary>
-        <div class="chat">
-          {% for m in chat %}
-            <div class="msg {{ 'me' if m.role == 'user' else 'them' }}"><div class="{{ 'md' if m.role != 'user' else 'typed' }}">{{ m.text }}</div></div>
-          {% endfor %}
-          {% if job.busy and chat and chat[-1].role == 'user' %}<div class="msg them"><p class="working">Claude is thinking…</p></div>{% endif %}
-        </div>
-        {% if st in ('setup', 'review') %}
-          <form method="post" action="/goals/{{ g.id }}/chat" class="stack">
-            <textarea name="text" rows="4" required placeholder="{{ 'What would you change?' if st == 'review' else 'Your answer' if chat else 'e.g. B2 German by next December for a job; I did A2 at school; 5 hours a week' }}" {% if job.busy %}disabled{% endif %}></textarea>
-            <button class="btn {{ 'primary' if st == 'setup' }}" {% if job.busy %}disabled{% endif %}>Send</button>
-          </form>
-        {% endif %}
-      </details>
-    </section>
-  {% endif %}
-{% endif %}
-
-{% if g.kind == 'learning' %}
-{% if L.state == 'active' %}{# before that, Claude's plan would replace what's set here #}
-<section>
-  <details>
-    <summary class="label">Settings</summary>
-    {% include "_goal_form.html" %}
-  </details>
-</section>
-{% endif %}
 </div>
+{% if st == 'review' %}
+<div class="side stay">
+  <section class="changes" id="changes">
+    <p class="label">Changes with Claude</p>
+    <div class="messages" data-plain>{{ talk(st) }}</div>
+    {{ say('What would you change?') }}
+  </section>
 </div>
+{% endif %}
+{% if st in ('review', 'active') %}</div>{% endif %}
 {% else %}
 <div class="{{ 'cols lead' if amount }}">
   {% if amount %}
@@ -210,5 +219,6 @@
     {% include "_goal_form.html" %}
   </section>
 </div>
+{% endif %}
 {% endif %}
 {% endblock %}

@@ -1,5 +1,5 @@
 {# Adding a target goal, or a goal's settings. A learning goal's kind is set when it's added (with Claude). #}
-<form method="post" action="{{ '/goals/%d' % g.id if g else '/goals' }}" class="stack{{ ' fields' if g and g.kind != 'learning' }}">
+<form method="post" action="{{ '/goals/%d' % g.id if g else '/goals' }}" class="stack{{ ' fields' if not g or g.kind != 'learning' }}">
   <input type="hidden" name="kind" value="{{ g.kind if g else 'target' }}">
   <label>Name <input name="name" required value="{{ g.name if g }}" placeholder="Gym, Run, Music…"></label>
   {% if g and g.kind == 'learning' %}
@@ -41,7 +41,7 @@
       <input name="idle_project" value="{{ g.project }}" pattern="\s*[\w.\-]*\s*" title="One word, like bank-security" autocomplete="off" autocapitalize="none" spellcheck="false">
     </label>
   {% endif %}
-  <fieldset>
+  <fieldset class="wide">
     <legend>Usual days</legend>
     <div class="days">
       {% for k in DAYS %}
@@ -49,8 +49,8 @@
       {% endfor %}
     </div>
   </fieldset>
-  {% if g %}
-    <label class="check"><input type="checkbox" name="active" value="1" {% if g.active %}checked{% endif %}> <span>Active</span></label>
-  {% endif %}
-  <button class="btn primary">{{ 'Save' if g else 'Add goal' }}</button>
+  <div class="actions wide">
+    <button class="btn primary">{{ 'Save' if g else 'Add goal' }}</button>
+    {% if g %}<label class="check"><input type="checkbox" name="active" value="1" {% if g.active %}checked{% endif %}> <span>Active</span></label>{% endif %}
+  </div>
 </form>

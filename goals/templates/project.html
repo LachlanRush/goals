@@ -1,9 +1,10 @@
 {# A goal's project: the current milestone, a chat with Claude that settles how to build it, and the decisions. On a phone the
    chat has the screen, and the milestones and decisions are a sheet. project.js sends, and swaps in what changes. #}
 {% extends "base.html" %}
-{% from "_macros.html" import job_status, sheet_head %}
+{% from "_macros.html" import job_status, sheet_head, chat_bar, composer, message %}
 {% block title %}{{ now.title if now else 'Project' }} · {{ g.name }}{% endblock %}
-{% block head %}<script src="/static/project.js?v={{ V }}" defer></script>
+{% block head %}<script src="/static/chat.js?v={{ V }}" defer></script>
+<script src="/static/project.js?v={{ V }}" defer></script>
 <script src="/static/active.js?v={{ V }}" data-key="project:{{ g.id }}"></script>{% endblock %}
 {% block page %}focus chatting{% endblock %}
 {% set to = '/goals/%d/project' % g.id %}
@@ -23,24 +24,21 @@
 {% endmacro %}
 
 {% block body %}
+<div class="beside-chat">
+<div class="talk">
 <header class="day">
-  <p class="back"><a href="{{ home }}">← {{ g.name }}</a>
-    <button type="button" class="btn phone" popovertarget="plan" aria-label="Milestones and decisions"><span>{{ now.title if now else 'Milestones' }}</span></button></p>
+  {% call chat_bar(home, g.name, now.title if now else 'All milestones finished' if milestones else 'Project') %}<button type="button" class="btn" popovertarget="plan" aria-label="Milestones and decisions">Milestones</button>{% endcall %}
   {% if milestones %}<p class="muted small">{% if now %}Milestone {{ milestones.index(now) + 1 }} of {{ milestones|length }}{% else %}{{ milestones|length }} of {{ milestones|length }}{% endif %}</p>{% endif %}
   <h1>{{ now.title if now else 'All milestones finished' if milestones else 'Project' }}</h1>
   {% if now and now.detail %}<p class="kept">{{ now.detail }}</p>{% elif not milestones %}<p class="muted">No milestones yet. <button type="button" class="link phone" popovertarget="plan">Add them</button></p>{% endif %}
 </header>
 
-<div class="cols">
-<div>
-<section id="live" data-busy="{{ 1 if busy else 0 }}" data-waits="{{ waits|length }}">
-  <div class="chat" id="chat">
-    {% for m in said %}
-      <div class="msg {{ 'me' if m.role == 'user' else 'them' }}"><div class="{{ 'md' if m.role != 'user' else 'typed' }}">{{ m.text }}</div></div>
-    {% else %}
+<div id="live" data-busy="{{ 1 if busy else 0 }}" data-waits="{{ waits|length }}">
+  <div class="messages" id="chat">
+    {% for m in said %}{{ message(m) }}{% else %}
       <p class="muted">Settle how to build this with Claude. Say which decision you're on, paste what a command printed, or tell it how an attack went.</p>
     {% endfor %}
-    {% if job.busy %}<div class="msg them"><p class="working">Claude is thinking…</p></div>
+    {% if job.busy %}<p class="working">Claude is thinking…</p>
     {% elif unanswered %}{{ job_status(job, '', to) }}{% endif %}
   </div>
 
@@ -89,12 +87,9 @@
     {% set last = (sent|rejectattr('ticket_state', 'equalto', 'waiting')|list)[:1] %}
     {% if last %}<ul class="list phone">{% for d in last %}<li>{{ one(d, 'f') }}</li>{% endfor %}</ul>{% endif %}
   </div>
-</section>
+</div>
 
-<form method="post" action="/goals/{{ g.id }}/project/say" id="say" class="say">
-  <textarea name="text" rows="1" placeholder="Write to Claude" aria-label="Write to Claude" required></textarea>
-  <button class="btn primary">Send</button>
-</form>
+<form method="post" action="/goals/{{ g.id }}/project/say" id="say" class="say">{{ composer('Write to Claude', required=True) }}</form>
 </div>
 
 <div class="side stay sheet" id="plan" popover>

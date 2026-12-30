@@ -77,14 +77,37 @@ week, spread out if there are more of them than times. A sprint's days and tests
 - Days gone by show what was done. A token dragged there is logged as done that day, for what was forgotten; dragged off,
   the log goes. What was planned there and not done has no day again.
 
+## The look
+
+idle-code's, in the dark, with its own values (#219): the variables at the top of `static/style.css` have its names. Neutral greys with no blue, Inter for
+the app, Source Serif 4 for titles and for what a tutor or Claude says.
+
+- **Green (#46c98b) is the only accent**, where idle-code has blue: the button to press, ticks, progress, what's right. Orange is for what to fix. What's
+  selected (a tab, a choice, a day) is a lighter grey, not green.
+- **Ordinary buttons have only an outline.** Buttons that belong together are in one row, as tall as each other.
+- **Always dark**, on both sizes.
+
+### Chats
+
+The lesson, a goal's project and setting up with Claude are one design (`.talk` in the CSS; `chat_bar`, `composer` and `message` in `_macros.html`; `static/chat.js`):
+
+- The tutor's and Claude's words are plain serif text on the page, the width of the column. Only yours have a bubble. The answers to small questions are
+  the same serif text. While a reply is on its way there's one line beside a small green dot.
+- The message box is one box: the text on top, growing as it fills, and under it Finish (in a lesson, on a desktop) and the button that sends.
+- The page scrolls, and the box stays at the bottom of the window, on both sizes. The feedback line is below it, at the end of the scroll.
+- On a phone the top is a bar with the way back, the name on one line, and Finish or the project's Milestones. The title is only on a desktop.
+- While a learning goal is being set up, the chat is its page. With a plan to approve, it's beside the plan on a desktop and after it on a phone. After that it folds away.
+
 ## Phone and desktop
 
 The same pages, laid out differently on purpose (the two blocks at the end of `static/style.css`, split at 900px):
 
 - **A phone** has one column and shows one thing at a time. Tabs are at the bottom. What's only sometimes needed (plan
-  something else, add a task or a goal, finish a session) is a sheet from the bottom:
-  `.sheet`, a native popover. Sessions, tasks and tests (`focus` on the body) hide the tabs and keep the way back at the top.
-- **A desktop** uses the width: two columns, tabs at the top. A sheet that's also `.side` is simply the second column there.
+  something else, add a task or a goal, a project's milestones) is a sheet from the bottom:
+  `.sheet`, a native popover. Sessions, tasks, tests and setting up a goal (`focus` on the body) hide the tabs and keep the way back at the top.
+- **A desktop** has the tabs at the top, and two columns where there's enough for both. A page with one column has it in the middle, at a width to read, with
+  its title and the feedback line (`narrow` or `mid` on the body): the Goals list, a lesson, a test, a paragraph. The hours and the days fill the window's
+  height. A sheet that's also `.side` is simply there, beside the rest or under it.
 - `.phone` and `.desk` mark what only one of them shows.
 - **Enter** in a text box sends on a desktop, as the form's button does, and Shift+Enter is a new line. On a phone it's a new line, and the button
   sends. `static/enter.js` does it for every page, so a new box needs nothing. In a test it goes to the next question, and on the last asks
@@ -97,10 +120,10 @@ ticket in idle-code's `goals` project, whatever project the goal on the page has
   answer came back it may have arrived: it says that, with a link to look, and never sends it again by itself.
 - The text stays until it has arrived, kept in the browser for that page as it's typed.
 - A page that waits for a job loads itself again (`reload_in` in `_macros.html`, not a `<meta http-equiv="refresh">`), but not while a note is being typed or sent.
-- It comes after `main`, so it's in no other form. In a chat on a phone the composer keeps the bottom of the screen, and the line is below it, at
+- It comes after `main`, so it's in no other form. In a chat the message box keeps the bottom of the window, and the line is below it, at
   the end of the scroll. Nothing in a chat takes the focus or the scroll from a note.
 
-Code, wherever a model or the learner writes it (`static/md.js`), gets a dark block of its own, coloured by highlight.js (vendored: 11.11.1's
+Code, wherever a model or the learner writes it (`static/md.js`), gets a block of its own, coloured by highlight.js (vendored: 11.11.1's
 common build with PowerShell, Dockerfile and HTTP). The models are told to fence it (`tutor.CODE`); when nothing in a text is fenced, lines
 that are plainly code are found and drawn the same. `tests/test_md.py` has what counts and what doesn't.
 
@@ -136,8 +159,8 @@ Then, with no more setup:
   none when a lesson is opened (the model was down), it's written there and then.
 - **Each answer is checked** (`tutor.judge`), by Claude Sonnet, or by the local model if Claude can't. Right: the next question. Wrong: a hint and another
   try; wrong twice, it's explained, counts as covered and opens a later lesson. A question back, or "I don't know", isn't a try. The app keeps the
-  place and tells the tutor what's next; the model never decides that a lesson is over. The line over the answer box is how much is covered.
-- **Leaving halfway keeps the place**: the next lesson opened is that one. Finish, beside Send, ends it early: what's left comes back later.
+  place and tells the tutor what's next; the model never decides that a lesson is over. The line over the message box is how much is covered.
+- **Leaving halfway keeps the place**: the next lesson opened is that one. Finish, in the message box (on a phone, at the top), ends it early: what's left comes back later.
   Afterwards the local model notes what it covered and updates the weak points.
 - **A missed lesson** isn't lost or doubled up: lessons are done in their order, whichever week they were for. If more are left than fit before the
   block's test, the goal's page says how many, and Claude gets them when it plans the next block. Once all are done, it's review until the test.

@@ -18,7 +18,7 @@
   <p class="back"><a href="/">← Today</a></p>
   <h1>{{ g.name }}</h1>
 </header>
-<div class="stack pages">
+<div class="part-cards">
   {% for p in parts %}
     {% set primary = ' primary' if p.today and not p.done_today %}
     <section class="next part-card">

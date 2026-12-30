@@ -2,7 +2,7 @@
 {% from "_macros.html" import task_head, task_done %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
 {% block head %}<script src="/static/task.js?v={{ V }}" defer></script>{% endblock %}
-{% block page %}focus{% endblock %}
+{% block page %}focus{{ ' narrow' if it.state != 'todo' else ' mid' if w.pages|length == 1 }}{% endblock %}
 {% block body %}
 {{ task_head(it, name, steps) }}
 

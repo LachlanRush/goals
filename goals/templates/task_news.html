@@ -3,7 +3,8 @@
 {% block title %}{{ it.title }} · Goals{% endblock %}
 {% block head %}<script src="/static/task.js?v={{ V }}" defer></script>{% if it.state == 'todo' %}
 <script src="/static/active.js?v={{ V }}" data-key="item:{{ it.id }}"></script>{% endif %}{% if job.busy and it.state == 'todo' and not w.quiz %}{{ reload_in(4) }}{% endif %}{% endblock %}
-{% block page %}focus{% endblock %}
+{# the quiz and its result have the width, the rest is one column #}
+{% block page %}focus{{ '' if w.quiz and not intro and not w.none and (it.state == 'todo' or w.result) else ' narrow' }}{% endblock %}
 {% macro article(i) %}Nachricht {{ i }} von {{ w.stories|length }}{% if w.titles and w.titles[i - 1] %} · {{ w.titles[i - 1] }}{% endif %}{% endmacro %}
 {# but: words being matched on the same page. #}
 {% macro words(but=[]) %}

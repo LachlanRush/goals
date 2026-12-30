@@ -1,52 +1,45 @@
-{# A lesson: a chat with the tutor. It's finished when its questions are covered, and the line over the answer box shows how far that
+{# A lesson: a chat with the tutor. It's finished when its questions are covered, and the line over the message box shows how far that
    is. The app keeps the time and the weak points (tutor.py), so neither is here. #}
 {% extends "base.html" %}
-{% from "_macros.html" import job_status, refresh_if %}
+{% from "_macros.html" import job_status, refresh_if, chat_bar, composer, message %}
 {% block title %}{{ it.name }} · Goals{% endblock %}
-{% block head %}{% if planning %}{{ refresh_if(planning) }}{% elif it.state == 'done' %}{{ refresh_if(job) }}{% else %}<script src="/static/session.js?v={{ V }}" defer></script>
+{% block head %}{% if planning %}{{ refresh_if(planning) }}{% elif it.state == 'done' %}{{ refresh_if(job) }}{% else %}<script src="/static/chat.js?v={{ V }}" defer></script>
+<script src="/static/session.js?v={{ V }}" defer></script>
 <script src="/static/active.js?v={{ V }}" data-key="item:{{ it.id }}"></script>{% endif %}{% endblock %}
 {% set open = it.state == 'todo' and not planning %}
-{% block page %}focus{{ ' chatting' if it.state == 'todo' and not planning }}{% endblock %}
+{% block page %}focus chatting narrow{% endblock %}
 {% block body %}
+<div class="talk">
 <header class="day">
-  <p class="back"><a href="{{ home[0] }}">← {{ home[1] }}</a></p>
-  {% if open %}<form method="post" action="/items/{{ it.id }}/done" id="finish" class="early phone" {% if not answered %}hidden{% endif %}><input type="hidden" name="to" value="/items/{{ it.id }}"><button class="btn">Finish</button></form>{% endif %}
+  {% call chat_bar(home[0], home[1], w.topic or it.name) %}{% if open %}<form method="post" action="/items/{{ it.id }}/done" id="finish" class="early" {% if not answered %}hidden{% endif %}><input type="hidden" name="to" value="/items/{{ it.id }}"><button class="btn">Finish</button></form>{% endif %}{% endcall %}
   <h1>{{ w.topic or it.name }}</h1>
-  {% if open %}<p class="muted">Lesson with your tutor</p>{% endif %}
+  {% if open %}<p class="muted small desk">Lesson with your tutor</p>{% endif %}
 </header>
 
 {% if not L or L.state != 'active' %}
   <section class="next quiet"><p class="muted">This goal's plan isn't set up yet. <a href="/goals/{{ it.goal_id }}">Set it up →</a></p></section>
 {% endif %}
 
-<div class="lesson">
 {% if planning %}
   <section class="next quiet">{{ job_status(planning, 'Claude is preparing your lessons. It takes a few minutes.', '/items/%d' % it.id) }}</section>
 {% else %}
-<section>
-  <div class="chat" id="chat" data-item="{{ it.id }}" data-start="{{ 1 if open and (not said or said[-1].role == 'user') else 0 }}">
-    {% for m in said %}
-      <div class="msg {{ 'me' if m.role == 'user' else 'them' }}"><div class="{{ 'md' if m.role == 'assistant' else 'typed' }}">{{ m.text }}</div></div>
-    {% endfor %}
+  <div class="messages" id="chat" data-item="{{ it.id }}" data-start="{{ 1 if open and (not said or said[-1].role == 'user') else 0 }}">
+    {% for m in said %}{{ message(m) }}{% endfor %}
   </div>
   {% if open %}
     <form method="post" action="/items/{{ it.id }}/say" id="say" class="say">
       {% if covered[1] %}<progress id="covered" value="{{ covered[0] }}" max="{{ covered[1] }}" aria-label="Questions covered"></progress>{% endif %}
-      <textarea name="text" rows="1" placeholder="Your answer" aria-label="Your answer" lang="{{ 'de' if 'german' in it.name|lower }}"></textarea>
-      <button class="btn primary">Send</button>
-      <button class="btn early desk" form="finish" {% if not answered %}hidden{% endif %}>Finish</button>
+      {% call composer('Your answer', lang='de' if 'german' in it.name|lower else '') %}<button class="btn early desk" form="finish" {% if not answered %}hidden{% endif %}>Finish</button>{% endcall %}
     </form>
+  {% else %}
+    <section class="next quiet" id="over">
+      <h2>{{ 'Lesson done' if it.state == 'done' else 'Not on today any more' }}</h2>
+      {% if note %}<p>{{ note.text }}</p>
+      {% elif said and it.state == 'done' %}{{ job_status(job, 'Noting what the session covered…', '/items/%d' % it.id) }}{% endif %}
+      {% if next %}<a class="btn primary" href="{{ next.url }}">Next: {{ next.name }} →</a>
+      {% else %}<a class="btn" href="{{ home[0] }}">Back to {{ home[1] if home[0] != '/' else 'today' }}</a>{% endif %}
+    </section>
   {% endif %}
-</section>
-{% if not open %}
-  <section class="next quiet" id="over">
-    <h2>{{ 'Lesson done' if it.state == 'done' else 'Not on today any more' }}</h2>
-    {% if note %}<p>{{ note.text }}</p>
-    {% elif said and it.state == 'done' %}{{ job_status(job, 'Noting what the session covered…', '/items/%d' % it.id) }}{% endif %}
-    {% if next %}<a class="btn primary" href="{{ next.url }}">Next: {{ next.name }} →</a>
-    {% else %}<a class="btn" href="{{ home[0] }}">Back to {{ home[1] if home[0] != '/' else 'today' }}</a>{% endif %}
-  </section>
-{% endif %}
 {% endif %}
 </div>
 {% if it.state == 'done' %}<script>history.scrollRestoration = "manual"; addEventListener("load", () => document.getElementById("over").scrollIntoView({ block: "end" }));</script>{% endif %}

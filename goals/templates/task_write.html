@@ -3,7 +3,7 @@
 {% block title %}{{ it.title }} · Goals{% endblock %}
 {% block head %}<script src="/static/task.js?v={{ V }}" defer></script>{% if it.state == 'todo' %}
 <script src="/static/active.js?v={{ V }}" data-key="item:{{ it.id }}"></script>{% endif %}{% if job.busy and it.state == 'todo' and not w.step %}{{ reload_in(4) }}{% endif %}{% endblock %}
-{% block page %}focus{% endblock %}
+{% block page %}focus narrow{% endblock %}
 {% block body %}
 {% set L = S.language|capitalize %}
 {% set code = {'german': 'de', 'french': 'fr', 'spanish': 'es', 'italian': 'it'}.get(S.language, '') %}

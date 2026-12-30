@@ -3,7 +3,7 @@
 {% set name = KINDS[t.kind] %}
 {% block title %}{{ name }} · {{ g.name }}{% endblock %}
 {% block head %}{{ refresh_if(job) }}{% if t.state in ('due', 'error') and t.started_at %}<script src="/static/test.js?v={{ V }}" defer></script>{% endif %}{% endblock %}
-{% block page %}{{ 'focus' if t.state in ('due', 'error') }}{% endblock %}
+{% block page %}{{ 'focus' if t.state in ('due', 'error') }}{{ ' narrow' if t.state in ('due', 'error', 'marking') }}{% endblock %}
 {% block body %}
 <header class="day">
   <p class="back"><a href="{{ home[0] }}">← {{ home[1] }}</a></p>
@@ -36,8 +36,7 @@
 {% elif t.state == 'marking' %}
   <section class="next quiet">
     <h2>Marking</h2>
-    <p class="muted">{{ 'Claude' if t.kind != 'block' else 'The local model' }} is marking it. This page updates by itself.</p>
-    {{ job_status(job, '', '/tests/%d' % t.id) }}
+    {{ job_status(job, ('Claude' if t.kind != 'block' else 'The local model') ~ ' is marking it. This page updates by itself.', '/tests/%d' % t.id) }}
   </section>
 
 {% else %}
@@ -58,7 +57,6 @@
       {{ job_status(job, 'Planning your next block…', '/tests/%d' % t.id) }}
     {% endif %}
   </section>
-
 </div>
 <div>
   <section>

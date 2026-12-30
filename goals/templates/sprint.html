@@ -2,6 +2,26 @@
 {% from "_macros.html" import job_status, refresh_if, weak_list %}
 {% block title %}{{ g.name }} · Goals{% endblock %}
 {% block head %}{{ refresh_if(job) }}{% endblock %}
+{# Beside the plan; without one it's what to do, so it's in the main column. #}
+{% macro settings() %}
+<section>
+  <details {% if not S.plan %}open{% endif %}>
+    <summary class="label">Settings</summary>
+    <form method="post" action="/goals/{{ g.id }}/sprint" class="stack">
+      <label>Name <input name="name" required value="{{ g.name }}"></label>
+      <label>First day <input type="date" name="start_date" required value="{{ S.start_date }}"></label>
+      <label>Final test <input type="date" name="test_date" required value="{{ S.test_date }}"></label>
+      <label><span>Light days</span><textarea name="light" rows="2" placeholder="2026-12-24, 2026-12-25">{{ S.light|join(', ') }}</textarea></label>
+      <label><span>Language</span><input name="language" value="{{ S.language|capitalize }}"></label>
+      <label><span>Flashcards</span><input name="cards" value="{{ S.cards }}"></label>
+      <label class="check"><input type="checkbox" name="news" value="1" {% if S.news %}checked{% endif %}> Tagesschau quiz every day</label>
+      <label><span>Plan</span><textarea name="plan" rows="16" data-enter="line" class="mono" spellcheck="false" placeholder="## group (days)&#10;use: grammar&#10;- table | where | image | parts">{{ plan_text }}</textarea></label>
+      <div class="actions"><button class="btn primary">Save</button>
+        <label class="check"><input type="checkbox" name="active" value="1" {% if g.active %}checked{% endif %}> Active</label></div>
+    </form>
+  </details>
+</section>
+{% endmacro %}
 {% block body %}
 {% set to = '/goals/%d' % g.id %}
 {% set over = S.test_date < today.isoformat() %}
@@ -16,6 +36,7 @@
 <div>
 {% if not S.plan %}
   <section class="next"><h2>Add what to revise</h2><p>Open Settings below and fill in the plan: groups of related material, each with its days.</p></section>
+{{ settings() }}
 {% endif %}
 
 {% for t in tests if t.state == 'marked' %}
@@ -86,23 +107,7 @@
 </section>
 {% endif %}
 
-<section>
-  <details {% if not S.plan %}open{% endif %}>
-    <summary class="label">Settings</summary>
-    <form method="post" action="/goals/{{ g.id }}/sprint" class="stack">
-      <label>Name <input name="name" required value="{{ g.name }}"></label>
-      <label>First day <input type="date" name="start_date" required value="{{ S.start_date }}"></label>
-      <label>Final test <input type="date" name="test_date" required value="{{ S.test_date }}"></label>
-      <label><span>Light days</span><textarea name="light" rows="2" placeholder="2026-12-24, 2026-12-25">{{ S.light|join(', ') }}</textarea></label>
-      <label><span>Language</span><input name="language" value="{{ S.language|capitalize }}"></label>
-      <label><span>Flashcards</span><input name="cards" value="{{ S.cards }}"></label>
-      <label class="check"><input type="checkbox" name="news" value="1" {% if S.news %}checked{% endif %}> Tagesschau quiz every day</label>
-      <label><span>Plan</span><textarea name="plan" rows="16" data-enter="line" class="mono" spellcheck="false" placeholder="## group (days)&#10;use: grammar&#10;- table | where | image | parts">{{ plan_text }}</textarea></label>
-      <label class="check"><input type="checkbox" name="active" value="1" {% if g.active %}checked{% endif %}> Active</label>
-      <button class="btn primary">Save</button>
-    </form>
-  </details>
-</section>
+{% if S.plan %}{{ settings() }}{% endif %}
 </div>
 </div>
 {% endblock %}

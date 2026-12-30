@@ -4,12 +4,15 @@
 {% block head %}<script src="/static/drag.js?v={{ V }}" defer></script>
 <script src="/static/once.js?v={{ V }}" defer></script>
 <script src="/static/dayplan.js?v={{ V }}" defer></script>{% endblock %}
+{% block page %}{{ 'narrow' if not (goals or plan.tray or plan.blocks) }}{% endblock %}
 {% block body %}
 {% if goals or plan.tray or plan.blocks %}
 {% include "_dayplan.html" %}
 {{ add_sheet('Plan something else', 'Goal', '/') }}
 {% else %}
-  <h1>{{ DAY_NAMES[today.weekday()] }} <span class="muted">{{ today.day }} {{ today.strftime('%b') }}</span></h1>
-  <p class="muted">No goals yet. <a href="/goals">Add your first goal →</a></p>
+  <section class="quiet">
+    <h1>{{ DAY_NAMES[today.weekday()] }} <span class="muted">{{ today.day }} {{ today.strftime('%b') }}</span></h1>
+    <p class="muted">No goals yet. <a href="/goals">Add your first goal →</a></p>
+  </section>
 {% endif %}
 {% endblock %}

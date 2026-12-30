@@ -75,7 +75,7 @@ document.addEventListener("DOMContentLoaded", () => {
         delete form.dataset.typed;
         delete source[form.id];
         if (!feedback.typing()) document.activeElement?.blur?.();
-        if (form === say && box.value === text) box.value = "";
+        if (form === say && box.value === text) { box.value = ""; fitBox(box); }
         if (mine === loading && !swap(html)) location.reload();
         if (form === say && !feedback.typing()) scrollTo(0, chatEnd());
       }
@@ -116,6 +116,7 @@ document.addEventListener("DOMContentLoaded", () => {
     sessionStorage.setItem(KEPT, box.value);
   });
   box.value ||= sessionStorage.getItem(KEPT) || "";
+  fitBox(box);
 
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(URLS.page); });   // back from idle-code
 
@@ -131,7 +132,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target.closest(".up") && row.previousElementSibling) row.previousElementSibling.before(row);
   });
 
-  const first = drafts(document)[0];
-  if (first) first.scrollIntoView({ block: "start" }); else scrollTo(0, chatEnd());
+  settle(() => {
+    const first = drafts(document)[0];
+    if (feedback.typing()) return;
+    if (first) first.scrollIntoView({ block: "start" }); else scrollTo(0, chatEnd());
+  });
   wait();
 });

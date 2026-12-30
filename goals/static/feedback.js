@@ -91,8 +91,3 @@ const feedback = (() => {
 
   return { typing };
 })();
-
-// Where a chat is scrolled to its end: its composer at the bottom of a phone's screen, with the feedback line below that.
-function chatEnd() {
-  return (wide.matches ? document.documentElement.scrollHeight : document.querySelector("main").getBoundingClientRect().bottom + scrollY) - innerHeight;
-}

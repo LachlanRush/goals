@@ -166,8 +166,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }, "primary");
     return [
       el("section", { className: "next" }, text(L.explain), side(null, ed)),
-      el("section", {}, el("p", { className: "label", textContent: "Run it, then change something" }), ed.view, el("div", { className: "actions" }, go1), out,
-        el("div", { className: "actions on" }, on)),
+      el("section", {}, el("p", { className: "label", textContent: "Run it, then change something" }), ed.view, el("div", { className: "actions" }, go1, on), out),
     ];
   }
 

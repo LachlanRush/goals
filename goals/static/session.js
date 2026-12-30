@@ -2,14 +2,14 @@
 document.addEventListener("DOMContentLoaded", () => {
   const chat = document.getElementById("chat"), form = document.getElementById("say");
   if (!chat || !form) return;
-  const box = form.querySelector("textarea"), button = form.querySelector("button");
+  const box = form.querySelector("textarea"), button = form.querySelector(".send");
   const bottom = () => { if (!feedback.typing()) window.scrollTo(0, Math.max(scrollY, chatEnd())); };   // never back up from the feedback line
 
   function bubble(who, text) {
     const d = document.createElement("div");
     d.className = "msg " + who;
     const inner = document.createElement("div");
-    if (who === "them") inner.innerHTML = md(text); else inner.innerHTML = typedHtml(text);
+    if (who === "claude") inner.innerHTML = md(text); else inner.innerHTML = typedHtml(text);
     d.appendChild(inner);
     chat.appendChild(d);
     return inner;
@@ -24,10 +24,10 @@ document.addEventListener("DOMContentLoaded", () => {
       for (const f of document.querySelectorAll(".early")) f.hidden = false;
       window.active?.();
     }
-    const out = bubble("them", "");
-    out.innerHTML = '<p class="working">…</p>';
+    const out = bubble("claude", "");
+    out.innerHTML = '<p class="working">Thinking…</p>';
     const slow = setTimeout(() => {
-      if (!got) out.innerHTML = '<p class="working">The model is waking up. After a while unused, the first reply can take a minute or two.</p>';
+      if (!got) out.innerHTML = '<p class="working">Waking the model up. It can take a minute or two…</p>';
     }, 8000);
     bottom();
     let got = "";
@@ -57,6 +57,7 @@ document.addEventListener("DOMContentLoaded", () => {
       again.onclick = () => { out.parentNode.remove(); send(""); };
       p.appendChild(again);
       out.appendChild(p);
+      bottom();
     }
     clearTimeout(slow);
     button.disabled = box.disabled = false;
@@ -68,8 +69,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const text = box.value.trim();
     if (!text || button.disabled) return;
     box.value = "";
+    fitBox(box);
     send(text);
   });
   if (chat.dataset.start === "1") send("");
-  else bottom();
+  else settle(bottom);
 });
