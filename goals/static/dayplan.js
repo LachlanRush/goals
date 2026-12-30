@@ -58,15 +58,15 @@ document.addEventListener("DOMContentLoaded", () => {
     find(k)?.scrollIntoView({ block: "nearest" });
   }
 
-  // A click opens what's done in the app, as Start does, and what was added with the + to change it.
+  // A click anywhere on it opens what's done in the app, as its name does, and what was added with the + to change it.
   function tap(el) {
     if (el.dataset.once) return editOnce(el);
-    const link = el.querySelector(".begin");
+    const link = el.querySelector("a.name");
     if (link) location.href = link.href;
   }
   document.addEventListener("click", e => {
     const el = e.target.closest?.("#plan :is(.chip, .block)");
-    if (el && !e.target.closest(".do")) tap(el);
+    if (el && !e.target.closest(".do, a")) tap(el);
   });
 
   // --- dragging ---

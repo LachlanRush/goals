@@ -236,6 +236,8 @@ def test_run(client, german, now):   # noqa: F811
     sprint._finish(c, item(c, "news"), TUE)
     client.post("/tick", data={"goal_id": gid, "on": "1"})
     assert all(s["done"] for s in sprint.run(c, gid, TUE))
+    page = client.get("/").text
+    assert 'class="block done"' in page and f'<a class="name" href="/run/{gid}"' in page and 'class="do begin"' not in page
     client.post("/tick", data={"goal_id": gid})
     assert [s["task"] for s in sprint.run(c, gid, TUE) if s["done"]] == ["news"]   # work done in the app stays done
     wed, light = TUE + timedelta(days=1), date(2026, 12, 24)

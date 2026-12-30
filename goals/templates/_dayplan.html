@@ -7,8 +7,12 @@
       <label><input type="checkbox" name="on" value="1" aria-label="{{ t.title }} done" {% if t.done %}checked{% endif %} {% if t.fixed %}disabled{% endif %} onchange="this.form.submit()"></label></form>
   {% endif %}
 {% endmacro %}
+{# What's done in the app opens from its name, or anywhere on the token (dayplan.js). A button only where there's something to start. #}
+{% macro name(t) %}
+  {% if t.kind in ('target', 'once') %}<span class="name">{{ t.title }}</span>{% else %}<a class="name" href="/run/{{ t.goal_id }}" draggable="false">{{ t.title }}</a>{% endif %}
+{% endmacro %}
 {% macro start(t) %}
-  {% if t.kind not in ('target', 'once') %}<a class="do begin" href="/run/{{ t.goal_id }}">{{ 'Open' if t.parts else 'Look back' if t.done else 'Carry on' if t.begun else 'Start' }}</a>{% endif %}
+  {% if t.kind not in ('target', 'once') and not t.parts and not t.done %}<a class="do begin" href="/run/{{ t.goal_id }}">{{ 'Carry on' if t.begun else 'Start' }}</a>{% endif %}
 {% endmacro %}
 <section id="plan" class="dayplan" data-day="{{ plan.date.isoformat() }}" data-open="{{ OPEN }}" data-close="{{ CLOSE }}">
   <div class="tray">
@@ -16,7 +20,7 @@
       <div class="chip{{ ' done' if t.done }}" data-goal="{{ t.goal_id }}" data-task="{{ t.task }}" data-room="{{ t.room }}"{{ once(t) }}>
         {{ box(t) }}
         <div class="grab">
-          <span class="name">{{ t.title }}</span>
+          {{ name(t) }}
           <span class="when">{{ mins_short(t.minutes) }}</span>
         </div>
         {{ start(t) }}
@@ -34,7 +38,7 @@
              data-goal="{{ b.goal_id }}" data-task="{{ b.task }}" data-room="{{ b.room }}" data-start="{{ b.start }}"{{ once(b) }}>
           {{ box(b) }}
           <div class="grab">
-            <span class="name">{{ b.title }}</span>
+            {{ name(b) }}
             <span class="when">{{ b.start|clock }} · {{ mins_short(b.minutes) }}</span>
           </div>
           {{ start(b) }}
