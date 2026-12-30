@@ -4,7 +4,7 @@ example to run and change, then exercises to write.
 - Claude writes them one at a time, one ahead, from how the last ones went (`write`). An exercise whose answer had to be shown
   comes back first in the next lesson.
 - The learner's code runs in their browser (static/python.js, python-worker.js), never here: nothing in this module runs any.
-  Claude's own answers are tried there too before the lesson begins, and an exercise whose answer fails its tests is left out.
+  Claude's own answers are tried there too, while the idea is being read, and an exercise whose answer fails its tests is left out.
 - A lesson is finished when every exercise passes, or its answer was asked for."""
 from __future__ import annotations
 
@@ -185,7 +185,7 @@ def shown(L: dict) -> dict:
 
 
 def answers(L: dict) -> list[dict]:
-    """For the browser to try before the lesson begins."""
+    """For the browser to try before the exercises begin."""
     return [{"code": x["answer"], "tests": x["tests"]} for x in L["content"]["exercises"]]
 
 

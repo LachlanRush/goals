@@ -6,6 +6,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let L = JSON.parse(document.getElementById("lesson").textContent), step = L.step, looking = L.state === "done";
   const LONGEST = 5000, bar = document.getElementById("covered"), topic = document.querySelector("header h1").textContent;
   const over = x => x.passed || x.answer !== null;
+  let checking = null;   // a new lesson's exercises, tried while the idea is being read: nothing else is sent until that's done
 
   // --- small things ----------------------------------------------------------------------------------------------------
 
@@ -19,6 +20,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const button = (name, onclick, cls = "") => el("button", { type: "button", className: "btn " + cls, textContent: name, onclick });
 
   async function post(action, data = {}) {
+    if (action !== "tried") await checking;
     const r = await fetch(`/python/${L.id}/${action}`, { method: "POST", body: new URLSearchParams(data), keepalive: action === "save" });
     const got = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(got.detail || `error ${r.status}`);
@@ -41,7 +43,13 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     ready.catch(() => {});
   }
-  async function run(source, tests = []) {
+  let before = Promise.resolve();
+  function run(source, tests) {   // one at a time
+    const r = before.then(() => runNow(source, tests));
+    before = r.catch(() => {});
+    return r;
+  }
+  async function runNow(source, tests = []) {
     await ready.catch(() => { throw new Error("Python didn't load in this browser"); });
     return new Promise(done => {
       const id = ++count;
@@ -149,10 +157,17 @@ document.addEventListener("DOMContentLoaded", () => {
     const ed = editor(L.example, "Example", v => { L.example = v; post("save", { code: v }).catch(() => {}); }), out = el("div", { className: "ran" });
     const go1 = button("Run", () => busy(go1, out, async () => out.replaceChildren(...output(await run(ed.value)).filter(Boolean)), "Running…"));
     ed.area.addEventListener("go", () => go1.click());
+    const on = button(L.exercises.some(over) ? "Next →" : "Start the exercises →", async () => {
+      if (checking) {
+        on.disabled = true; on.textContent = "Getting the exercises ready…";
+        try { await checking; } catch (e) { without(e); return; }
+      }
+      go(1);
+    }, "primary");
     return [
       el("section", { className: "next" }, text(L.explain), side(null, ed)),
       el("section", {}, el("p", { className: "label", textContent: "Run it, then change something" }), ed.view, el("div", { className: "actions" }, go1), out,
-        el("div", { className: "actions on" }, button(L.exercises.some(over) ? "Next →" : "Start the exercises →", () => go(1), "primary"))),
+        el("div", { className: "actions on" }, on)),
     ];
   }
 
@@ -247,27 +262,32 @@ document.addEventListener("DOMContentLoaded", () => {
     progress();
   }
 
-  // --- before it begins: do Claude's own answers work? ---------------------------------------------------------------------
+  // --- as a new one begins: do Claude's own answers work? ------------------------------------------------------------------
 
   async function prepare() {
-    try {
-      await ready;
-      const answers = await (await fetch(`/python/${L.id}/answers`)).json(), bad = [];
-      for (const [i, a] of answers.entries()) {
-        const r = await run(a.code, a.tests);
-        if (r.error || r.broken || !r.results.length || !r.results.every(t => t.ok)) bad.push(i);
-      }
-      const got = await post("tried", { bad: bad.join(",") });
-      if (got.again) { location.replace(got.again); return; }
-      draw();
-    } catch (e) {
-      const why = el("p", { className: "warned", textContent: `Python couldn't start in this browser: ${e.message}` }), note = el("div");
-      const anyway = button("Go on without it", () => busy(anyway, note, async () => { await post("tried", { bad: "" }); draw(); }));
-      box.replaceChildren(el("section", { className: "next" }, why, el("p", { className: "muted", textContent: "Without it you can't run code, but Claude can check it by reading it." }),
-        el("div", { className: "actions" }, button("Try again", () => location.reload(), "primary"), anyway), note));
+    await ready;
+    const answers = await (await fetch(`/python/${L.id}/answers`)).json(), bad = [];
+    for (const [i, a] of answers.entries()) {
+      const r = await run(a.code, a.tests);
+      if (r.error || r.broken || !r.results.length || !r.results.every(t => t.ok)) bad.push(i);
     }
+    await tried(bad.join(","));
+  }
+  async function tried(bad) {
+    const was = L, got = await post("tried", { bad });
+    if (got.again) { location.replace(got.again); return new Promise(() => {}); }
+    L.example = was.example;   // changed while they waited: its save comes after this
+    checking = null;
+    progress();
+  }
+  function without(e) {
+    const why = el("p", { className: "warned", textContent: `Python couldn't start in this browser: ${e.message}` }), note = el("div");
+    const anyway = button("Go on without it", () => busy(anyway, note, async () => { await tried(""); go(1); }));
+    box.replaceChildren(el("section", { className: "next" }, why, el("p", { className: "muted", textContent: "Without it you can't run code, but Claude can check it by reading it." }),
+      el("div", { className: "actions" }, button("Try again", () => location.reload(), "primary"), anyway), note));
   }
 
   start();
-  if (L.state === "new") prepare(); else draw();
+  if (L.state === "new") { checking = prepare(); checking.catch(() => {}); }
+  draw();
 });

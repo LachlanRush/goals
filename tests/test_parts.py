@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from goals import coach, core, dayplan, db, ladder, pace, parts, tutor
+from goals import coach, core, dayplan, db, jobs, ladder, pace, parts, tutor
 from goals import days as D
 from test_web import MON, PLAN, client, fake, lessons, now, q, slot  # noqa: F401
 
@@ -266,6 +266,55 @@ def test_a_reply_that_breaks_off_checks_the_answer_once(client, c, fake, monkeyp
     monkeypatch.setattr(llm, "stream", good)
     assert client.post(f"/items/{it}/say", data={"text": ""}).text.endswith("0/2")
     assert tutor.work(core.item(c, it))["checks"][0]["tries"] == 1
+
+
+def test_a_lesson_is_there_on_arrival(client, c, fake, now, monkeypatch):   # noqa: F811
+    warmed = []
+    from goals import llm
+    kept = lambda: json.loads(db.kv_get(c, "opening:1"))
+    jobs.tick(c)                                                       # nobody has opened the app
+    assert kept()["lesson"]["topic"] == "Lesson 1.1" and "Question 1.1.1?" in fake.seen["messages"][-1]["content"]
+    assert "Start" in card(client, "Learn") and not c.execute("SELECT 1 FROM session_messages").fetchone()   # which doesn't begin it
+    monkeypatch.setattr(llm, "prefill", warmed.append)
+    c.execute("DELETE FROM kv WHERE key LIKE 'warm:%'")
+    page = client.get("/run/1/session").text
+    client.get("/run/1/session")
+    assert "Was ist **der Dativ**?" in page and 'data-start="0"' in page and len(tutor.messages(c, item(c)["id"])) == 1
+    assert [m["role"] for m in warmed[-1]] == ["system", "assistant", "user"] and len(warmed) == 1   # the first answer needn't wait either
+    fake.seen.clear()
+    jobs.tick(c)
+    assert not fake.seen                                               # one's under way: no other yet
+    now["d"] = TUE                                                     # opened, never answered: the same one, still there
+    client.get("/")
+    assert "Was ist" in client.get("/run/1/session").text and tutor.work(item(c, TUE))["topic"] == "Lesson 1.1" and not fake.seen
+    teach(client, c, TUE)
+    jobs.tick(c)
+    assert kept()["lesson"]["topic"] == "Lesson 1.2" and f"{TUE}: " in fake.seen["messages"][0]["content"]   # written after its note
+    c.execute("INSERT INTO weak_points (goal_id, text, last_seen) VALUES (1, 'trust policies', '2099-01-01')")   # what it would open with has changed
+    fake.seen.clear()
+    jobs.tick(c)
+    assert "trust policies" in fake.seen["messages"][-1]["content"] and len(kept()["lesson"]["checks"]) == 3
+
+
+def test_opened_before_its_first_message_is_written(client, c, monkeypatch):   # noqa: F811
+    from goals import llm
+    good = llm.stream
+
+    def down(messages, max_tokens=1200):
+        yield "Good — we'll"
+        raise llm.Unavailable("stopped partway")
+    monkeypatch.setattr(llm, "stream", down)
+    page = client.get("/run/1/session").text
+    it = item(c)["id"]
+    assert 'data-start="1"' in page and jobs.error(c, "opening:1") and not db.kv_get(c, "opening:1")   # half a one isn't kept
+    monkeypatch.setattr(llm, "stream", good)
+    assert client.post(f"/items/{it}/say", data={"text": ""}).text.endswith("\x010/2")                 # written there and then
+    c.execute("DELETE FROM session_messages")
+    jobs.tick(c, retry=True)
+    busy = iter([True, True])                                          # being written as they land: it's waited for, not written twice
+    monkeypatch.setattr(jobs, "busy", lambda key: key == "opening:1" and next(busy, False))
+    monkeypatch.setattr(llm, "stream", down)
+    assert "Was ist" in client.post(f"/items/{it}/say", data={"text": ""}).text and len(tutor.messages(c, it)) == 1
 
 
 def test_after_the_last_lesson_comes_review(client, c, now):   # noqa: F811

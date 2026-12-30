@@ -2,15 +2,16 @@
 came up, and marking block tests. How lessons run comes from LEARNING.md.
 
 A lesson is finished when its questions are covered, never by the clock. The questions come with the week (ladder: `lessons`), after
-one or two from earlier. Each answer is checked (`judge`), and the app says what's next: the tutor only teaches and asks."""
+one or two from earlier. Each answer is checked (`judge`), and the app says what's next: the tutor only teaches and asks. Its first
+message is written before the lesson is opened (`write_opening`), so it's there on arrival."""
 from __future__ import annotations
 
 import json
 import random
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
-from . import claude, core, db, ladder, llm, pace, project
+from . import claude, core, dayplan, db, ladder, llm, pace, project
 
 START = "(Start the lesson: one line on what today is about, then the first question, which is on something from earlier.)"
 START_NEW = ("(Start the session: one line on what today is about, then teach the first idea with its example, then ask one question that "
@@ -99,11 +100,17 @@ def left(c: sqlite3.Connection, goal_id: int) -> list[dict]:
 
 
 def begin(c: sqlite3.Connection, it: sqlite3.Row) -> dict:
-    """What this lesson covers, settled when it's first opened: the next one of the block, after what's due from earlier. Once the
-    block has none left, what was missed or covered in it, until its test."""
+    """What this lesson covers, settled when it's first opened."""
     if it["work"] or messages(c, it["id"]):
         return work(it)
-    goal_id = it["goal_id"]
+    if w := _next(c, it["goal_id"]):
+        _put(c, it["id"], w)
+    return w
+
+
+def _next(c: sqlite3.Connection, goal_id: int) -> dict:
+    """What a lesson opened now covers: the next one of the block, after what's due from earlier. Once the block has none left, what
+    was missed or covered in it, until its test. Empty if its lessons aren't written yet."""
     done, new = _finished(c, goal_id), left(c, goal_id)
     missed = _missed(done)
     if new:
@@ -114,12 +121,11 @@ def begin(c: sqlite3.Connection, it: sqlite3.Row) -> dict:
     elif done:
         some = [{"question": x["question"], "answer": x["answer"], "from": x.get("from") or [i, n]} for i, w in done[-12:]
                 for n, x in enumerate(w["checks"]) if x["question"] and x["state"] == "right"]
-        random.Random(it["id"]).shuffle(some)
+        random.Random(len(done)).shuffle(some)   # the same each time, until another is done
         w = {"lesson": "", "topic": "Review", "teach": "", "checks": (missed + some)[:5]}
     else:
         return {}
     w["checks"] = [{"question": "", "answer": "", "about": ""} | x | {"tries": 0, "state": ""} for x in w["checks"]]
-    _put(c, it["id"], w)
     return w
 
 
@@ -227,16 +233,33 @@ def finish(c: sqlite3.Connection, it: sqlite3.Row, day: date) -> bool:
     return True
 
 
-def covered(c: sqlite3.Connection, it: sqlite3.Row) -> list[str]:
+def covered(c: sqlite3.Connection, goal_id: int, before: str) -> list[str]:
     """What the last sessions covered, oldest first, so this one goes on from there."""
     return [f"{n['date']}: {n['text']}" for n in c.execute(
-        "SELECT date, text FROM notes WHERE goal_id = ? AND date < ? ORDER BY id DESC LIMIT 6", (it["goal_id"], it["date"]))][::-1]
+        "SELECT date, text FROM notes WHERE goal_id = ? AND date < ? ORDER BY id DESC LIMIT 6", (goal_id, before))][::-1]
 
 
 BRIEF = """Brief for this week, written for you with its facts checked. Where it and your own memory differ, trust the brief; what it
 doesn't cover, say you aren't sure of rather than guess. Use its worked example and exercises before making up your own.
 The learner can't see any of it and doesn't know it exists. It has the exercises' answers: they're for you to check against.
 Never show an exercise's answer, or part of it, before the learner has tried that exercise, even if they ask for it."""
+
+
+def _system(c: sqlite3.Connection, goal_id: int, w: dict, today: date, about: str, before: str) -> dict:
+    """`about`: the project; `before`: only sessions earlier than this day are told about."""
+    brief = ladder.week_brief(c, goal_id, today)
+    return {"role": "system", "content": (
+        "You are a tutor teaching one lesson in a learning plan.\n\n"
+        f"{ladder.summary(c, goal_id, today, about_project=about)}\n\n" + (f"{BRIEF}\n\n<brief>\n{brief}\n</brief>\n\n" if brief else "") +
+        "Earlier sessions covered:\n" + ("\n".join(f"- {x}" for x in covered(c, goal_id, before)) or "- (none yet: this is the first)") + "\n\n" +
+        (f"This lesson: {w['topic']}\n" + (f"What to teach in it: {w['teach']}\n" if w["teach"] else "") + f"\n{RULES}" if w else FREE))}
+
+
+def _start(w: dict) -> dict:
+    """What asks the tutor for its first message."""
+    first = w["checks"][current(w)] if w else None
+    early = first and (first["about"] or first.get("from"))
+    return {"role": "user", "content": (START if early else START_NEW) + (f" The question: {_asks(first)}." if w else "")}
 
 
 def session_prompt(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> list[dict]:
@@ -246,21 +269,93 @@ def session_prompt(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> list[
     if about is None:
         about = project.summary(c, it["goal_id"])
         db.kv_set(c, key, about)
-    brief = ladder.week_brief(c, it["goal_id"], today)
-    system = ("You are a tutor teaching one lesson in a learning plan.\n\n"
-              f"{ladder.summary(c, it['goal_id'], today, about_project=about)}\n\n" + (f"{BRIEF}\n\n<brief>\n{brief}\n</brief>\n\n" if brief else "") +
-              "Earlier sessions covered:\n" + ("\n".join(f"- {x}" for x in covered(c, it)) or "- (none yet: this is the first)") + "\n\n" +
-              (f"This lesson: {w['topic']}\n" + (f"What to teach in it: {w['teach']}\n" if w["teach"] else "") + f"\n{RULES}" if w else FREE))
-    out = [{"role": "system", "content": system}]
+    out = [_system(c, it["goal_id"], w, today, about, it["date"])]
     for m in messages(c, it["id"]):
         out.append({"role": m["role"], "content": m["text"]})
     if len(out) == 1:
-        first = w["checks"][current(w)] if w else None
-        early = first and (first["about"] or first.get("from"))
-        out.append({"role": "user", "content": (START if early else START_NEW) + (f" The question: {_asks(first)}." if w else "")})
+        out.append(_start(w))
     elif out[-1]["role"] == "user" and (note := work(core.item(c, it["id"])).get("note")):   # on the newest turn only: earlier ones stay cached
         out[-1] = {"role": "user", "content": f"{out[-1]['content']}\n\n[From the app, not the learner. {note}]"}
     return out
+
+
+# --- ready on arrival --------------------------------------------------------------------------------------------------
+
+
+def _under_way(c: sqlite3.Connection, goal_id: int, today: date) -> sqlite3.Row | None:
+    """The lesson that opening one now goes on with: today's once it has begun, else one left halfway."""
+    it = _today(c, goal_id, today)
+    return it if it and messages(c, it["id"]) else None if it else dayplan._halfway(c, goal_id, today)
+
+
+def _today(c: sqlite3.Connection, goal_id: int, today: date) -> sqlite3.Row | None:
+    return c.execute("SELECT * FROM items WHERE goal_id = ? AND date = ? AND task IS NULL AND test_id IS NULL AND state = 'todo' ORDER BY id DESC LIMIT 1",
+                     (goal_id, today.isoformat())).fetchone()
+
+
+def _coming(c: sqlite3.Connection, goal_id: int, today: date) -> dict:
+    """What the next lesson to begin covers. Empty while one is under way, or if it isn't known."""
+    if _under_way(c, goal_id, today):
+        return {}
+    it = _today(c, goal_id, today)
+    return it and work(it) or _next(c, goal_id)
+
+
+def _opening(c: sqlite3.Connection, goal_id: int, w: dict) -> str:
+    """The first message written ahead for exactly this lesson, or ''."""
+    kept = json.loads(db.kv_get(c, f"opening:{goal_id}") or "{}")
+    return kept["text"] if w and kept.get("lesson") == w else ""
+
+
+def needs_opening(c: sqlite3.Connection, goal_id: int, today: date) -> bool:
+    w = _coming(c, goal_id, today)
+    return bool(w) and not _opening(c, goal_id, w)
+
+
+def write_opening(c: sqlite3.Connection, goal_id: int, today: date) -> None:
+    """In the background, one lesson ahead: the tutor's first message. It's kept with what it was written for, so it's written
+    again if that changes before the lesson is opened."""
+    w = _coming(c, goal_id, today)
+    if not w or _opening(c, goal_id, w):
+        return
+    text = "".join(llm.stream(_before_it_begins(c, goal_id, w, today))).strip()
+    if not text:
+        raise llm.Unavailable("The local model said nothing")
+    db.kv_set(c, f"opening:{goal_id}", json.dumps({"lesson": w, "text": text}, ensure_ascii=False))
+
+
+def _before_it_begins(c: sqlite3.Connection, goal_id: int, w: dict, today: date) -> list[dict]:
+    # it may be opened tomorrow: today's session counts as an earlier one
+    return [_system(c, goal_id, w, today, project.summary(c, goal_id), (today + timedelta(days=1)).isoformat()), _start(w)]
+
+
+def open_ready(c: sqlite3.Connection, it: sqlite3.Row) -> str:
+    """Begin the lesson with the message written ahead for it. '' if there's none, or it has begun."""
+    text = _opening(c, it["goal_id"], begin(c, it))
+    if not text:
+        return ""
+    with c:
+        c.execute("BEGIN IMMEDIATE")   # so a page opened twice doesn't get it twice
+        if messages(c, it["id"]):
+            return ""
+        db.kv_set(c, f"project_said:{it['id']}", project.summary(c, it["goal_id"]))   # as it is now, for the whole session
+        c.execute("INSERT INTO session_messages (item_id, role, text) VALUES (?, 'assistant', ?)", (it["id"], text))
+    return text
+
+
+def warm(c: sqlite3.Connection, goal_id: int, today: date) -> None:
+    """Read the lesson so far into the model ahead of time: after a while unused, the model's weights have to come back from disk
+    (a minute or two), and this way that happens before the learner's next answer is sent, not after."""
+    if it := _under_way(c, goal_id, today):
+        prompt = session_prompt(c, it, today)
+    else:
+        w = _coming(c, goal_id, today)
+        prompt, text = _before_it_begins(c, goal_id, w, today), _opening(c, goal_id, w)
+        if text:
+            prompt[1:] = [{"role": "assistant", "content": text}]
+    if prompt[-1]["role"] == "assistant":   # a server may take a last turn of its own as one to go on with
+        prompt.append({"role": "user", "content": "…"})
+    llm.prefill(prompt)
 
 
 LABEL = {"type": "string",
@@ -343,14 +438,6 @@ def mark_prompt(c: sqlite3.Connection, t: dict, today: date) -> str:
             f"\n\nMark this {t['kind']} test, one mark object per question in order. Use the marking guide; give "
             f"part marks where the guide allows. A blank answer scores 0. Feedback is for the learner: what was "
             f"right, what wasn't, and the rule. {CODE}\n\n{json.dumps(qs, ensure_ascii=False, indent=1)}")
-
-
-def warm(c: sqlite3.Connection, item_id: int, today: date) -> None:
-    """Read a session's opening prompt into the model ahead of time: after a while unused, the model's weights have
-    to come back from disk (a minute or two), and this way that happens while Today is open, not after Start."""
-    it = core.item(c, item_id)
-    if it and it["state"] == "todo" and not messages(c, item_id):
-        llm.prefill(session_prompt(c, it, today))
 
 
 def mark_test(c: sqlite3.Connection, test_id: int, today: date) -> None:

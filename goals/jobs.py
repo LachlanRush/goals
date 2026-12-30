@@ -87,11 +87,17 @@ def pending(c: sqlite3.Connection) -> list[tuple[str, Callable, tuple]]:
             out.append((f"python:{L['goal_id']}", python.write, (L["goal_id"],)))
     for goal_id in project.waiting(c):
         out.append((f"project:{goal_id}", project.turn, (goal_id,)))
-    week_ago = (today - timedelta(days=7)).isoformat()
-    for it in c.execute("SELECT i.id FROM items i WHERE i.state = 'done' AND i.date >= ? "
+    week_ago, noting = (today - timedelta(days=7)).isoformat(), {}
+    for it in c.execute("SELECT i.id, i.goal_id FROM items i WHERE i.state = 'done' AND i.date >= ? "
                         "AND EXISTS (SELECT 1 FROM session_messages m WHERE m.item_id = i.id AND m.role = 'user') "
                         "AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.item_id = i.id)", (week_ago,)).fetchall():
         out.append((f"item:{it['id']}", tutor.review_session, (it["id"],)))
+        noting[it["goal_id"]] = f"item:{it['id']}"
+    for L in c.execute("SELECT goal_id FROM learning l JOIN goals g ON g.id = goal_id WHERE l.state = 'active' AND g.active = 1").fetchall():
+        # not while what it opens with may still change: its lessons, or what was missed in the last one
+        first = [k for k in {f"goal:{L['goal_id']}", noting.get(L["goal_id"])} if k in {o[0] for o in out} and not error(c, k)]
+        if not first and tutor.needs_opening(c, L["goal_id"], today):
+            out.append((f"opening:{L['goal_id']}", tutor.write_opening, (L["goal_id"],)))
     for g in c.execute("SELECT goal_id FROM sprints JOIN goals g ON g.id = goal_id WHERE g.active = 1").fetchall():
         if sprint.needs_test(c, sprint.get(c, g["goal_id"]), today):
             out.append((f"goal:{g['goal_id']}", coach.write_sprint_test, (g["goal_id"],)))
@@ -108,17 +114,19 @@ def pending(c: sqlite3.Connection) -> list[tuple[str, Callable, tuple]]:
     return out
 
 
-def warm(c: sqlite3.Connection, today) -> None:
-    """Today has a learning session still to start: have its opening read in by the model now (tutor.warm)."""
-    from . import tutor
-    for it in c.execute("SELECT i.id FROM items i JOIN goals g ON g.id = i.goal_id WHERE i.date = ? AND "
-                        "i.state = 'todo' AND g.kind = 'learning' AND i.test_id IS NULL AND NOT EXISTS "
-                        "(SELECT 1 FROM session_messages m WHERE m.item_id = i.id)", (today.isoformat(),)).fetchall():
-        key = f"warm:{it['id']}"
+def warm(c: sqlite3.Connection, today: date, goal_id: int | None = None) -> None:
+    """A lesson may be about to start or go on: have the model read it in now (tutor.warm). `goal_id`: that goal's, whose page is
+    open; else those today has."""
+    from . import dayplan, ladder, tutor
+    has = {} if goal_id else dayplan.things(c, today, today)
+    for g in [goal_id] if goal_id else [i for (i, task), t in has.items() if not task and t["kind"] == "learning" and not t["done"]]:
+        L, key = ladder.learning(c, g), f"warm:goal:{g}"
+        if not L or L["state"] != "active" or busy(f"opening:{g}"):   # writing that wakes the model up too
+            continue
         if time.time() - float(db.kv_get(c, key) or 0) > 20 * 60:   # the page cache keeps it a while
             db.kv_set(c, key, str(time.time()))
             clear(c, key)
-            start(key, tutor.warm, it["id"])
+            start(key, tutor.warm, g)
 
 
 def kick(c: sqlite3.Connection) -> None:
@@ -185,7 +193,7 @@ def _seed_times(c: sqlite3.Connection) -> None:
 
 def tick(c: sqlite3.Connection, retry: bool = False) -> None:
     """Make today's list and start its work without anyone opening the app, so the day's news quiz and
-    paragraph are ready. `retry`: try again what failed (the network, the model), and news that had no new episode."""
+    paragraph, and the next lessons, are ready. `retry`: try again what failed (the network, the model), and news that had no new episode."""
     from . import core, sprint
     today = D.today()
     _end_news(c)
@@ -195,7 +203,7 @@ def tick(c: sqlite3.Connection, retry: bool = False) -> None:
     core.day(c, today)
     if retry:
         for key, fn, _ in pending(c):   # lessons to have ready
-            if key.startswith("python:") or fn.__name__ == "write_lessons":
+            if key.startswith(("python:", "opening:")) or fn.__name__ == "write_lessons":
                 clear(c, key)
         for it in c.execute("SELECT * FROM items WHERE task IN ('news', 'write') AND state = 'todo' AND date = ?",
                             (today.isoformat(),)).fetchall():

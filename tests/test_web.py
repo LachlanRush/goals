@@ -227,11 +227,10 @@ def test_learning_goal_from_setup_to_second_block(client, fake, now):
     assert core.week_amount(c, 1, MON) == 5
     assert 'href="/run/1"' in slot(client, MON, 1).text
 
-    # a session: the tutor starts, the learner answers, the reply streams back
+    # a session: the tutor's first message is there already, the learner answers, the reply streams back
     item = c.execute("SELECT id FROM items WHERE date = ?", (MON.isoformat(),)).fetchone()[0]
     page = client.get(f"/items/{item}").text
-    assert 'data-start="1"' in page
-    assert client.post(f"/items/{item}/say", data={"text": ""}).text == "Hallo! Was ist **der Dativ**?\x010/2"
+    assert 'data-start="0"' in page and "Hallo! Was ist **der Dativ**?" in page
     assert "This lesson: Lesson 1.1" in fake.seen["messages"][0]["content"] and "Question 1.1.1?" in fake.seen["messages"][-1]["content"]
     assert client.post(f"/items/{item}/say", data={"text": ""}).status_code == 400    # already started
     client.post(f"/items/{item}/say", data={"text": "dem Mann"})

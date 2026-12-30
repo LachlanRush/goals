@@ -16,7 +16,7 @@
     {% if not job.busy and not job.error %}<p class="muted">Nothing here yet.</p><a class="btn" href="{{ to }}">Try again</a>{% endif %}</section>
 {% else %}
   <div id="python" class="python" data-lesson="{{ L.id }}" data-worker="/static/python-worker.js?v={{ V }}"
-       data-next="{{ next.url if next else home[0] }}" data-next-name="{{ 'Next: ' ~ next.name ~ ' →' if next else 'Back to ' ~ home[1] }}"><p class="working">Getting Python ready…</p></div>
+       data-next="{{ next.url if next else home[0] }}" data-next-name="{{ 'Next: ' ~ next.name ~ ' →' if next else 'Back to ' ~ home[1] }}"></div>
   <script type="application/json" id="lesson">{{ data|tojson }}</script>
 {% endif %}
 {% endblock %}

@@ -191,6 +191,7 @@ def create_app() -> FastAPI:
         core.day(c, d)
         if (g := with_parts(c, goal_id)):
             jobs.kick(c)
+            jobs.warm(c, d, goal_id)
             on, half = python.ready(c, goal_id), tutor.next_topic(c, goal_id, d)
             return page(request, "parts.html", g=g, topic=half, python=on, nav="today", proj=project_card(c, g), **dayplan.parts_today(c, d, goal_id),
                         python_done=python.last_done(c, goal_id, d))
@@ -258,7 +259,9 @@ def create_app() -> FastAPI:
             return back("/")
         jobs.kick(c)
         if it["state"] == "todo":
-            tutor.begin(c, it)
+            tutor.open_ready(c, it)
+            if tutor.messages(c, item_id):
+                jobs.warm(c, D.today(), it["goal_id"])
         it = core.item(c, item_id)
         planning = jobs.state(c, f"goal:{it['goal_id']}")
         return page(request, "item.html", it=it, home=home(c, it["goal_id"]), said=tutor.messages(c, item_id),
@@ -289,6 +292,15 @@ def create_app() -> FastAPI:
         def reply():
             parts, c = [], db.connect()
             try:
+                if not said and not text.strip():   # the page came before its first message was written
+                    until = time.monotonic() + 60
+                    while jobs.busy(f"opening:{it['goal_id']}") and time.monotonic() < until:
+                        time.sleep(0.2)
+                    if ready := tutor.open_ready(c, it):
+                        n, of = tutor.covered_so_far(tutor.work(core.item(c, item_id)))
+                        c.close()
+                        yield f"{ready}{DONE}{n}/{of}"
+                        return
                 tutor.begin(c, it)
                 tutor.judge(c, it)
                 msgs = tutor.session_prompt(c, core.item(c, item_id), d)

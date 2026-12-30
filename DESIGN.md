@@ -129,6 +129,10 @@ Then, with no more setup:
 - **A lesson** is a chat with the local model on one topic, with a set list of questions: 3-5 of its own, after one or two from earlier. It's
   finished when they're all covered. Claude writes each week's lessons with the block (`coach.LESSON`, in `block_weeks.lessons`): the topic, what
   to teach, and each question with what a right answer says. The tutor teaches an idea before asking about it (`tutor.RULES`).
+- **It's there on arrival** (2026-12-29, your words: "this should have been already loaded when i landed"). The tutor's first message is written in the
+  background, one lesson ahead (`tutor.write_opening`), as German's paragraph and news are. It's kept with exactly what the lesson covers, so if that changes
+  before it's opened (new lessons, something else to bring back), it's written again. It isn't written while the last lesson is still being noted. If there's
+  none when a lesson is opened (the model was down), it's written there and then.
 - **Each answer is checked** (`tutor.judge`), by Claude Sonnet, or by the local model if Claude can't. Right: the next question. Wrong: a hint and another
   try; wrong twice, it's explained, counts as covered and opens a later lesson. A question back, or "I don't know", isn't a try. The app keeps the
   place and tells the tutor what's next; the model never decides that a lesson is over. The line over the answer box is how much is covered.
@@ -191,7 +195,8 @@ A part called Python is taught in the app (`python.py`, `/python/{lesson}`): not
   The lesson is finished when each is solved or its answer was shown.
 - **The code runs only in your browser** (`static/python-worker.js`): Pyodide 314.0.8 (CPython 3.14, MPL 2.0), vendored in `static/pyodide/` and loaded only on
   this page. The worker can't reach the network, and is stopped after 5 seconds. Never run it, or Claude's, on the server.
-- **Claude's own answers are tried first**, in the browser, before a lesson begins; an exercise whose answer fails is left out, and a lesson with fewer than two left is
+- **The idea shows straight away.** Python loads while it's being read, and only the exercises wait for it.
+- **Claude's own answers are tried first**, in the browser, before the exercises begin; an exercise whose answer fails is left out, and a lesson with fewer than two left is
   written again. If Python can't load, Claude checks by reading.
 - Hints and answers leave the server only when they're due (`python.shown`). What's typed is saved as it's typed, so it carries on on another device.
 
@@ -298,7 +303,7 @@ Work that takes a while (Claude, marking, noting a session) runs in a background
   analysis keeps its models in RAM and borrows ~0.7 GB for a second a track. Thinking is off unless a request asks for it
   (`chat_template_kwargs: {"enable_thinking": true}`).
   After a while unused, its weights have to come back from disk (a minute or two for the first reply), so opening
-  Today with a session on it reads that session's opening in ahead of time.
+  Today with a lesson on it, the goal or the lesson itself reads the lesson so far in ahead of the next answer (`jobs.warm`).
 - **Claude (setup, planning and a project's decisions)**: Claude Code (`claude -p`) on your own subscription, not the API, so there is no
   per-call bill. It sets up learning goals, marks the diagnostic and stage tests, and plans each next block with its lessons, with web
   search for setting up, planning and deciding. It writes the Python lessons, and Sonnet checks each answer in a lesson. It runs with no tools besides web search, no MCP servers and no settings.
