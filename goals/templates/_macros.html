@@ -43,14 +43,21 @@
   <p class="marked">{% for x in pieces %}{% if x.n %}<mark>{{ x.text }}<sup>{{ x.n }}</sup></mark>{% else %}{{ x.text }}{% endif %} {% endfor %}</p>
 {%- endmacro %}
 
+{# Words that were only slightly off, each with the right form. #}
+{% macro slightly(words) -%}
+  <p class="small slight">{% for x in words %}<span>{{ x.mine }} → <b>{{ x.right }}</b></span> {% endfor %}</p>
+{%- endmacro %}
+
 {% macro checked(rows, ticks=True) -%}
   {% for s in rows %}
     <div class="sentence">
       {% if s.right %}<p class="{{ 'ok' if ticks else 'clean' }}">{{ s.clean }}</p>
-        {% if s.slips %}<p class="small muted">Spelling: {{ s.slips|join(', ') }}</p>{% endif %}
+        {% if s.slight %}{{ slightly(s.slight) }}{% if s.why %}<p class="why">{{ s.why }}</p>{% endif %}
+        {% elif s.slips %}<p class="small muted">Spelling: {{ s.slips|join(', ') }}</p>{% endif %}
       {% else %}
         <p class="yours">{{ s.mine }}</p>
-        <p class="clean">{% for word, new in changed(s.mine, s.clean) %}{% if new %}<mark>{{ word }}</mark>{% else %}{{ word }}{% endif %} {% endfor %}</p>
+        <p class="clean">{% for word, new in changed(s.mine, s.clean, s.slight) %}{% if new %}<mark>{{ word }}</mark>{% else %}{{ word }}{% endif %} {% endfor %}</p>
+        {% if s.slight %}{{ slightly(s.slight) }}{% endif %}
         <p class="why">{{ s.why }}</p>
       {% endif %}
     </div>

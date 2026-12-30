@@ -288,9 +288,10 @@ def create_app() -> FastAPI:
         jobs.kick(c)
         now = core.item(c, it["id"])
         steps = sprint.run(c, it["goal_id"], date.fromisoformat(it["date"])) if it["date"] == D.today().isoformat() else []
-        return page(request, f"task_{it['task']}.html", it=it, w=sprint.work(now), keep=sprint.keep(now), kept=sprint.kept(c, now),
+        S, w = sprint.get(c, it["goal_id"]), sprint.work(now)
+        return page(request, f"task_{it['task']}.html", it=it, w=w, final=sprint.final(S, now, w), keep=sprint.keep(now), kept=sprint.kept(c, now),
                     steps=steps, name=sprint.STEPS[it["task"]],
-                    after=sprint.after(steps, it["id"]), S=sprint.get(c, it["goal_id"]),
+                    after=sprint.after(steps, it["id"]), S=S,
                     intro=sprint.before_news(c, now, D.today()) if it["task"] == "news" else None, job=jobs.state(c, key),
                     minutes=sprint.MINUTES[it["task"]], nav="today")
 

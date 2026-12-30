@@ -281,7 +281,9 @@ def _said(c: sqlite3.Connection, item_id: int, role: str, text: str) -> None:
 def _said_checked(c: sqlite3.Connection, item_id: int, checked: list[dict]) -> None:
     for s in checked:
         _said(c, item_id, "user", s["mine"])
-        _said(c, item_id, "assistant", "Right." if s["right"] else f"Should be: {s['clean']} ({s['why']})")
+        off = ", ".join(f"{x['mine']} should be {x['right']}" for x in s.get("slight", []))
+        _said(c, item_id, "assistant", f"Should be: {s['clean']} ({s['why']})" if not s["right"] else
+              f"Right, only slightly off: {off}." if off else "Right.")
 
 
 def _finish(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> None:
@@ -454,7 +456,8 @@ def answer_line(c: sqlite3.Connection, it: sqlite3.Row, mine: str) -> None:
     w, lang = work(it), get(c, it["goal_id"])["language"]
     line = current(w)
     mine = " ".join(mine.split())
-    got = check.line(lang, line["en"], mine, line["tries"], w["lines"][line["line"]]["de"] if "line" in line else "")
+    got = check.line(lang, line["en"], mine, line["tries"], w["lines"][line["line"]]["de"] if "line" in line else "",
+                     line.get("slight", []))
     if work(core.item(c, it["id"])) != w:   # they pressed something else while it was being checked
         return
     _begun(c, it, w)
@@ -566,21 +569,24 @@ def _news_so_far(w: dict, i: int) -> str:
 
 
 def finish_writing(c: sqlite3.Connection, it: sqlite3.Row, text: str, today: date) -> None:
-    """All of it from memory: checked as a whole, and what was left out. Then only the sentences that need it, one at a time like
-    the English lines (`answer_line`), starting from where each is wrong and what kind of mistake it is."""
-    w, lang = work(it), get(c, it["goal_id"])["language"]
+    """All of it from memory: checked as a whole, and what was left out. A word only slightly off is shown with the right form, and
+    isn't wrong (`check.ease`). Then only the sentences that need it, one at a time like the English lines (`answer_line`),
+    starting from where each is wrong and what kind of mistake it is, or the hint the same mistake got before."""
+    S = get(c, it["goal_id"])
+    w, lang = work(it), S["language"]
     got = check.together(lang, [{"meant": " ".join(x["en"] for x in w["lines"]),
                                  "practised": " ".join(x["de"] for x in w["lines"]), "learner": text}])[0]["sentences"]
     if work(core.item(c, it["id"])) != w:   # sent twice
         return
     rows, left = _matched(got, [x["de"] for x in w["lines"]])
+    rows = [check.ease(lang, x, _past_later(S, it["topic"])) for x in rows]
     _said_checked(c, it["id"], rows)
     fixes, at = [], 0
     for n, s in enumerate(rows):
         at = at if s["line"] is None else s["line"]   # in the story's order, with what was left out where it belongs
-        if x := check.clues(s):
+        if x := check.clues(s, [] if s["line"] is None else w["lines"][at]["tries"]):
             hint = "\n".join(f"{i}. {clue}" for i, clue in enumerate(x["clues"], 1))
-            fixes.append((at, {"en": "" if s["line"] is None else w["lines"][at]["en"], "row": n, "tries": [
+            fixes.append((at, {"en": "" if s["line"] is None else w["lines"][at]["en"], "row": n, "slight": s["slight"], "tries": [
                 {"mine": s["mine"], "clean": s["clean"], "why": s["why"], "hint": hint, "marked": x["marked"]}]}))
     fixes += [(i, {"en": w["lines"][i]["en"], "line": i, "tries": []}) for i in left]
     w |= {"step": "fix", "i": 0, "checked": rows, "fixes": [x for _, x in sorted(fixes, key=lambda x: x[0])]}
@@ -617,7 +623,10 @@ def _end_writing(c: sqlite3.Connection, it: sqlite3.Row, w: dict, today: date) -
     rows = w.pop("checked")
     for x in w["fixes"]:
         if "row" in x:
-            rows[x["row"]]["clean"] = x["de"]
+            row, has = rows[x["row"]], check.norm(x["de"]).split()   # maybe worded another way in the end
+            row["clean"] = x["de"]
+            if "slight" in row:
+                row["slight"] = [s for s in row["slight"] if s["right"] in has]
     w |= {"step": "done", "final": rows, "missing": [x["de"] for x in w["fixes"] if "line" in x]}
     put(c, it["id"], w)
     if not w.get("text"):
@@ -625,6 +634,12 @@ def _end_writing(c: sqlite3.Connection, it: sqlite3.Row, w: dict, today: date) -
                   (it["goal_id"], json.dumps([{"en": x["en"], "de": x["de"]} for x in w["lines"]], ensure_ascii=False),
                    today.isoformat()))
     _finish(c, it, today)
+
+
+def final(S: dict, it: sqlite3.Row, w: dict) -> list[dict]:
+    """The finished text's sentences, to show. One from before slight mistakes counted as right is marked that way now; those from
+    before the kinds of mistakes were kept stay as they were."""
+    return [check.ease(S["language"], x, _past_later(S, it["topic"]), old=True) if "mistakes" in x else x for x in w.get("final", [])]
 
 
 def _alike(a: str, b: str) -> float:

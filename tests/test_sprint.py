@@ -398,20 +398,83 @@ def test_the_paragraph_cleared_for_178(client, german, now, how):   # noqa: F811
     assert "de" in sprint.work(item(c, "write", d))["lines"][0]          # once
 
 
+def eased(mine, clean, *mistakes, spelling=(), past=True, **more):
+    s = {"mine": mine, "clean": clean, "why": "x", "mistakes": [{"words": w.split(), "kind": k} for w, k in mistakes]}
+    return check.ease("german", s | check._judge(mine, clean, list(spelling)), past, **more)
+
+
 def test_clues_never_give_the_answer():
-    def clue(mine, clean, mistakes=(), spelling=()):
-        s = {"mine": mine, "clean": clean, "mistakes": list(mistakes)} | check._judge(mine, clean, list(spelling))
-        got = check.clues(s)
+    def clue(*a, **k):
+        got = check.clues(eased(*a, **k))
         return got and ([(x["text"], x["n"]) for x in got["marked"] if x["n"]], got["clues"])
     mine, clean = "Wir könnten die Elektronikgeschäft einmal weider gehen.", "Wir könnten einmal wieder ins Elektronikgeschäft gehen."
-    assert clue(mine, clean, [{"words": ["weider"], "kind": "spelling"}, {"words": ["die"], "kind": "word"}]) == (
-        [("die", "1"), ("weider", "2")], ["Wrong word", "Misspelled"])
-    assert clue("Ich gehe weider.", "Ich gehe wieder.", spelling=["wieder"]) == ([("weider.", "1")], ["Misspelled"])
+    assert clue(mine, clean, ("weider", "spelling"), ("die", "word")) == ([("die", "1")], ["Wrong word"])   # only what's wrong
+    assert clue("Ich gehe weider.", "Ich gehe wieder.", spelling=["wieder"]) is None
     assert clue("ich gehe nach hause", "Ich gehe nach Hause.") is None                          # capitals only
-    assert clue("Die Frau sieht die Mann.", "Die Frau sieht den Mann.", [{"words": ["die"], "kind": "article"}]) == (
-        [("die", "1")], ["Wrong article"])                                                      # the wrong one of the two
+    assert clue("Die Frau sieht die Mann.", "Die Frau sieht den Mann.", ("die", "article")) == ([("die", "1")], ["Wrong article"])   # the wrong one of the two
     assert clue("Ich habe ein Hund.", "Ich habe einen Hund.") == ([("ein", "1")], ["Not right yet"])   # no kind given
     assert clue("Ich freue auf morgen.", "Ich freue mich auf morgen.") == ([], ["A word is missing"])
+
+
+def test_only_slightly_off_is_right():
+    def off(*a, **k):
+        s = eased(*a, **k)
+        return s["right"], [f"{x['mine']} {x['right']}" for x in s["slight"]]
+    assert off("Jeden Tag kauft sie rote Rose.", "Jeden Tag kauft sie rote Rosen.", ("Rose.", "ending")) == (True, ["Rose Rosen"])
+    assert off("Er hilft der Kind.", "Er hilft den Kindern.", ("der", "article"), ("Kind", "ending")) == (False, [])
+    for kind in ("article", "case", "ending", "spelling"):                                      # one letter, but it's the grammar
+        assert off("Ich helfe den Mann.", "Ich helfe dem Mann.", ("den", kind)) == (False, [])
+    sang = "Sie hat laut gesingt.", "Sie hat laut gesungen.", ("gesingt.", "past")
+    assert off(*sang) == (True, ["gesingt gesungen"]) and off(*sang, past=False) == (False, [])   # until the plan gets to the past
+    assert off("Sie tanztet laut.", "Sie tanzte laut.", ("tanztet", "past"), past=False) == (True, ["tanztet tanzte"])
+    assert off("Ich hatte gern Tee.", "Ich hätte gern Tee.", ("hatte", "verb")) == (False, [])
+    assert off("Ich habe gegangen.", "Ich bin gegangen.", ("habe", "past")) == (False, [])      # another verb
+    assert off("Du singe laut.", "Du singst laut.", ("singe", "verb")) == (False, [])           # not the past, and two letters
+    assert off("Sie hat gesingt laut.", "Sie hat laut gesungen.", ("gesingt", "past")) == (False, ["gesingt gesungen"])   # nor said to be moved
+    assert off("Trotzdem sie gesingt hat.", "Trotzdem hat sie gesungen.", ("gesingt", "past"), ("sie", "order")) == (False, ["gesingt gesungen"])
+    assert off("Sie hat lautt gesingt.", "Sie hat laut gesungen.", ("gesingt", "verb"), ("lautt", "spelling"), old=True) == (
+        True, ["gesingt gesungen", "lautt laut"])                                                # checked before past was a kind
+    s = eased(*sang)
+    assert check.ease("german", s, False) is s                                                  # marked once
+    assert [w for w, new in check.changed("Den Kind hat gesingt.", "Das Kind hat gesungen.", [{"mine": "gesingt", "right": "gesungen"}]) if new] == ["Das"]
+
+
+def test_a_mistake_made_before_has_its_hint_again():
+    tries = [{"mine": "Ich gehe durch der Park nach Haus.", "clean": "Ich gehe durch den Park nach Hause.", "hint": "1. After *durch* comes the Akkusativ.\n2. Write **Hause**.",
+              "marked": [{"text": "Ich gehe durch", "n": ""}, {"text": "der", "n": "1"}, {"text": "Park nach", "n": ""}, {"text": "Haus.", "n": "2"}]}]
+    s = eased("Ich gehe durch der Park.", "Ich gehe durch den Park.", ("der", "article"))
+    assert check.clues(s, tries)["clues"] == ["After *durch* comes the Akkusativ."]
+    s = eased("Ich gehe durch dem Park.", "Ich gehe durch den Park.", ("dem", "article"))
+    assert check.clues(s, tries)["clues"] == ["Wrong article"]                                  # another mistake
+
+
+def test_slightly_off_from_memory(client, german, model, monkeypatch):   # noqa: F811
+    c, gid = german
+    client.get("/")
+    i = item(c, "write")["id"]
+    say = lambda action, **data: html.unescape(client.post(f"/items/{i}/task/{action}", data=data).text)
+    text = ["Es regnet.", "Trotzdem gehe ich.", "Ich habe einen Hund."]
+
+    def memory(*sentences):
+        sprint.clear_writing(c, item(c, "write"))
+        for n, x in enumerate(text):
+            say("answer", i=str(n), text=x), say("next", i=str(n))
+        monkeypatch.setattr(check, "together", lambda *a: [{"sentences": [
+            {"mine": m, "clean": k, "why": "Why.", "mistakes": [{"words": [w], "kind": kind} for w, kind in off]} | check._judge(m, k, [])
+            for m, k, off in sentences]}])
+        return say("finish", text="x")
+
+    rain, go = ("Es regnett.", text[0], [("regnett", "verb")]), (text[1], text[1], [])
+    page = memory(rain, go, ("Ich habe einen Hunde.", text[2], [("Hunde", "ending")]))           # nothing to fix: done, with what was off
+    assert "3 of 3 right" in page and "regnett → <b>regnet</b>" in page and item(c, "write")["state"] == "done"
+    assert "Right, only slightly off: Hunde should be Hund." in [r["text"] for r in c.execute("SELECT text FROM session_messages")]
+    page = memory(rain, go, ("Ich habe ein Hunde.", text[2], [("ein", "article"), ("Hunde", "ending")]))
+    assert "1 of 1 to fix" in page and "1. Wrong article" in page and "2." not in page.split('class="md"')[1].split("</div>")[0]
+    assert "Hunde → <b>Hund</b>" in page and "Slightly off, still right" in page and "regnett → <b>regnet</b>" in page
+    monkeypatch.setattr(claude, "run", lambda *a, **k: pytest.fail("asked"))
+    assert '"ok">Ich habe einen Hund.' in say("answer", i="fix0", text="Ich habe einen Hunde.")  # they've been told: it needn't be right now either
+    page = say("next", i="fix0")
+    assert "2 of 3 right the first time" in page and "<mark>einen</mark>" in page and "<mark>Hund" not in page
 
 
 def test_sentences_from_memory_find_their_lines():

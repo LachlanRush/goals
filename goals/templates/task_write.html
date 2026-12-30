@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import task_head, task_done, task_error, checked, marked, job_status, side_question, reload_in %}
+{% from "_macros.html" import task_head, task_done, task_error, checked, marked, slightly, job_status, side_question, reload_in %}
 {% block title %}{{ it.title }} · Goals{% endblock %}
 {% block head %}<script src="/static/task.js?v={{ V }}" defer></script>{% if job.busy and it.state == 'todo' and not w.step %}{{ reload_in(4) }}{% endif %}{% endblock %}
 {% block page %}focus{% endblock %}
@@ -33,6 +33,7 @@
     <div class="note">
       {% if t.marked %}{{ marked(t.marked) }}{% endif %}
       <div class="md">{{ t.hint }}</div>
+      {% if line.slight and line.tries|length == 1 %}{{ slightly(line.slight) }}{% endif %}
     </div>
     {% endif %}
     <form method="post" action="/items/{{ it.id }}/task/answer" id="answer" class="stack" data-wait="Checking…" data-keep="{{ keep }}" data-at="{{ kept.at }}">
@@ -51,6 +52,13 @@
     {% endif %}
   </section>
   {{ side_question(it) }}
+  {% set off = w.checked|selectattr('right')|map(attribute='slight', default=[])|sum(start=[]) if fixing and not w.i else [] %}
+  {% if off %}
+  <section>
+    <p class="label">Slightly off, still right</p>
+    {{ slightly(off) }}
+  </section>
+  {% endif %}
 
 {% elif it.state == 'todo' and w.step == 'memory' %}
   <section class="next">
@@ -64,10 +72,10 @@
   </section>
   {{ side_question(it) }}
 
-{% elif w.final %}
+{% elif final %}
   <section>
-    <p class="label">{{ w.final|selectattr('right')|list|length }} of {{ w.final|length }} right{% if w.fixes %} the first time{% endif %}</p>
-    <div class="card">{{ checked(w.final) }}</div>
+    <p class="label">{{ final|selectattr('right')|list|length }} of {{ final|length }} right{% if w.fixes %} the first time{% endif %}</p>
+    <div class="card">{{ checked(final) }}</div>
   </section>
   {% if w.missing %}
   <section>

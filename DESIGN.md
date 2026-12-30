@@ -206,8 +206,11 @@ out each day from it and what's been done:
   A past form a correction gives is the Perfekt, except war, hatte and modals; a correct Präteritum of theirs is right. A mistake gets a hint (the words they need, and the rule to use), as
   many times as it takes. A form no rule gives (a plural, an irregular verb) is written out straight away, and so is any word still wrong after one
   hint (`check._write_out`), but never the whole sentence, unless they ask for the answer, which comes with a one-line reason. It never moves on by itself: the correct sentence stays, to
-  ask about, until Next. Then the whole text again from memory, checked once. Each sentence that was wrong or left out then comes back on its own, to fix the same way
-  (the whole text is never written again): first only where it's wrong and the kind of mistake (misspelled, wrong ending), then the hints above. Corrections keep to the
+  ask about, until Next. Then the whole text again from memory, checked once. A word only slightly off there is shown with the right form and its sentence still counts as right
+  (`check.ease`): a misspelling, an ending or verb form one letter out, and until the plan gets to the past, any wrong past form of the right verb. One small
+  word for another (dem/den, ein/einen) is never slight: that's the grammar. Each sentence that was wrong or left out then comes back on its own, to fix the same way
+  (the whole text is never written again): first only where it's wrong and the kind of mistake (wrong article, wrong word), or the hint the same mistake got before, then the hints above.
+  What was slightly off in it doesn't have to be fixed. Corrections keep to the
   wording worked out line by line, and what one was corrected to is right when it's written (`check.line`). At the end is the whole text, what they wrote against what's
   correct. About once a week an old corrected text comes back instead.
 - **News** (every day; an earlier one when there's no new one, as at weekends): the newest Tagesschau in Einfacher Sprache not done yet (it comes out in the evening, so

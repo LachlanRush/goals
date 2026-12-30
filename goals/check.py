@@ -128,13 +128,15 @@ LINE = {"type": "object", "properties": {
         "required": ["clean", "spelling", "hint", "why"]}
 
 
-def line(language: str, english: str, mine: str, tries: list[dict] = (), practised: str = "") -> dict:
+def line(language: str, english: str, mine: str, tries: list[dict] = (), practised: str = "", slight: list[dict] = ()) -> dict:
     """One try at an English line: {clean, right, slips, hint, marked, why}. The hint's points are numbered, and `marked` has
     the try with those numbers on the words they're about (`_marked`). `tries`: the ones before it; a word still wrong after a
     hint is written out (`_write_out`). What an earlier try was corrected to is right without asking again. `practised`: the
-    correct sentence they worked out before, if they're writing it from memory. By Claude; `fix`, `hint` and `reason` above if it can't."""
-    if clean := next((t["clean"] for t in reversed(tries) if same(mine, t["clean"])), None):
-        return {"clean": clean, "spelling": [], "hint": "", "why": ""} | _judge(mine, clean, [])
+    correct sentence they worked out before, if they're writing it from memory. `slight`: what was only slightly off in it then (`ease`):
+    they've been told, so it isn't wrong now either. By Claude; `fix`, `hint` and `reason` above if it can't."""
+    eased = put_right(mine, slight)
+    if clean := next((t["clean"] for t in reversed(tries) if same(eased, t["clean"])), None):
+        return {"clean": clean, "spelling": [], "hint": "", "why": ""} | _judge(eased, clean, [])
     L = language.capitalize()
     past = (" If they need a past form and haven't written a correct one, make it the Perfekt (bin gefahren, habe gewartet), in the hints "
             "too, but war, hatte and the modal verbs (musste, konnte) stay in the Präteritum. A correct Präteritum of theirs is right: leave it."
@@ -181,7 +183,7 @@ Leave hint and why empty if it's right. Capitals and punctuation alone are not m
             got |= {"hint": hint(language, mine, clean, english, again=bool(tries)) or "Something here isn't right yet.", "why": reason(language, mine, clean)}
     bare = lambda s: norm(s).lower().replace("ß", "ss")
     got["spelling"] = [x for x in got["spelling"] if not bare(x["mine"]).startswith(bare(x["right"]))]   # ss for ß is fine
-    judged = _judge(mine, got["clean"], [x["right"] for x in got["spelling"]])
+    judged = _judge(eased, got["clean"], [x["right"] for x in got["spelling"]])
     if isinstance(got["hint"], list):
         got["spelling"].sort(key=lambda x: _first(mine, [x["mine"]]))
         spelled = {"words": [x["mine"] for x in got["spelling"]],
@@ -305,7 +307,7 @@ def question(language: str, asked: str, about: str, before: str = "", note: bool
 
 # What a mistake in a whole text from memory is called before they fix it: the model only picks a kind, so it can't give the answer away.
 KINDS = {"spelling": "Misspelled", "ending": "Wrong ending", "article": "Wrong article", "case": "Wrong case",
-         "verb": "Wrong verb form", "word": "Wrong word", "order": "Wrong place in the sentence",
+         "verb": "Wrong verb form", "past": "Wrong past form", "word": "Wrong word", "order": "Wrong place in the sentence",
          "missing": "Word missing after this", "extra": "Not needed"}
 
 
@@ -359,7 +361,8 @@ word order wherever theirs doesn't work, never to a third version, and don't mov
 - mistakes: for each sentence you changed, every mistake on its own, in the sentence's order. words: their wrong words, \
 copied exactly from mine, each on its own, and no others; for a missing word, the one before the gap. kind: spelling (a word \
 they know, misspelled), ending (wrong ending on an adjective or noun), article (wrong article or gender), case (right article \
-or pronoun, wrong case), verb (wrong verb form), word (wrong word or preposition), order (in the wrong place), missing (a word \
+or pronoun, wrong case), past (the right verb, but the wrong past form of it, or not put in the past), verb (any other wrong form of \
+the right verb), word (wrong word or preposition, or another verb: sein for haben, bekommen for ankommen), order (in the wrong place), missing (a word \
 is missing), extra (doesn't belong). Empty if nothing changed."""
     prompt = json.dumps(answers, ensure_ascii=False, indent=1)
     whole = lambda d: (len(d["answers"]) == len(answers) and
@@ -380,28 +383,106 @@ is missing), extra (doesn't belong). Empty if nothing changed."""
     return got["answers"]
 
 
-def clues(s: dict) -> dict | None:
-    """A checked sentence before they fix it: {marked, clues}, where it's wrong and what kind of mistake each is, numbered,
-    without the right form. None if there's nothing to fix (capitals and umlauts alone aren't worth it)."""
+HELPERS = {"german": [{"bin", "bist", "ist", "sind", "seid", "war", "warst", "waren"},
+                      {"habe", "hast", "hat", "haben", "habt", "hatte", "hattest", "hatten"}]}   # one for the other is another verb
+
+
+def _letters(a: str, b: str) -> int:
+    """How many letters apart two words are: each one wrong, missing or too many, or two swapped, is 1."""
+    two, one = [], list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        row = [i]
+        for j, y in enumerate(b, 1):
+            row.append(min(one[j] + 1, row[-1] + 1, one[j - 1] + (x != y)))
+            if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                row[-1] = min(row[-1], two[j - 2] + 1)
+        two, one = one, row
+    return one[-1]
+
+
+def _slight(language: str, kind: str, mine: str, right: str, past: bool) -> bool:
+    """Whether a wrong word is the right one, only slightly off: misspelled, an ending or verb form one letter out, or with `past`
+    any wrong past form of the right verb. Never one small word for another (den/dem, ein/einen, hatte/hätte): that's grammar."""
+    a, b = _plain(mine), _plain(right)
+    if kind == "past" and past:
+        return not any(a in x and b in y or a in y and b in x for x, y in [HELPERS.get(language.lower(), [(), ()])])
+    small = SMALL.get(language.lower(), set())
+    if kind not in ("spelling", "ending", "verb", "past") or norm(mine).lower() in small and norm(right).lower() in small:
+        return False
+    return kind == "spelling" or _letters(a, b) <= 1
+
+
+def put_right(mine: str, slight: list[dict]) -> str:
+    """The sentence with the words that were only slightly off put right."""
+    words = mine.split()
+    for x in slight:
+        i = next((i for i, w in enumerate(words) if norm(w) == x["mine"]), None)
+        if i is not None:
+            words[i] = words[i].replace(x["mine"], x["right"])
+    return " ".join(words)
+
+
+def ease(language: str, s: dict, past: bool, old: bool = False) -> dict:
+    """A sentence from memory, marked on what matters: words only slightly off (`_slight`) go to `slight`, [{mine, right}], shown with
+    the right form, and it's right if nothing else is wrong. `mistakes` are then the ones to fix. `past`: wrong past forms are slight
+    too, until the plan gets to them. `old`: checked before a past form was its own kind of mistake."""
+    if "slight" in s:
+        return s
     mine, clean = s["mine"], s["clean"]
+    a, b = norm(mine).split(), norm(clean).split()
     if s["right"]:
-        a, b = norm(mine).split(), norm(clean).split()
-        points = [{"words": [x], "kind": "spelling"} for x, y in zip(a, b) if len(a) == len(b) and not same(x, y)]
-        if not points:
-            return None
-    else:
-        points = [p for p in s.get("mistakes", []) if _first(mine, p["words"]) < len(mine.split())]
-    off = [new for _, new in changed(clean, mine)]
+        return s | {"slight": [{"mine": x, "right": y} for x, y in zip(a, b) if x != y and y in s["slips"]], "mistakes": []}
+    slight, wrong, pairs = [], [], _wrong(mine, clean)
+    for m in s.get("mistakes", []):
+        kind, left = "past" if old and m["kind"] == "verb" else m["kind"], []
+        for w in norm(" ".join(m["words"])).split():
+            theirs = next((x for x in a if x.lower() == w.lower()), "")
+            right = next((y for y, x in pairs if x and x == theirs), None) or next((y for y in b if same(theirs, y) and y != theirs), None)
+            if theirs and right and _slight(language, kind, theirs, right, past):
+                slight += [{"mine": theirs, "right": right}] * ({"mine": theirs, "right": right} not in slight)
+            else:
+                left.append(w)
+        if left or not m["words"]:
+            wrong.append(m | {"words": left})
+    right = not wrong and _judge(put_right(mine, slight), clean, s.get("spelling", []))["right"]
+    return s | {"right": right, "slight": slight, "mistakes": wrong}
+
+
+def clues(s: dict, tries: list[dict] = ()) -> dict | None:
+    """An eased sentence before they fix it: {marked, clues}, where it's wrong and what kind of mistake each is, numbered, without the
+    right form. A mistake they also made in `tries`, when they first worked the sentence out, has the hint it got then. None if
+    there's nothing to fix."""
+    if s["right"]:
+        return None
+    mine, clean = s["mine"], s["clean"]
+    eased = put_right(mine, s["slight"])
+    points = [p for p in s["mistakes"] if _first(mine, p["words"]) < len(mine.split())]
+    off = [new for _, new in changed(clean, eased)]
     if not points:   # the model didn't say: the words its correction changed
         points = [{"words": [w for w, new in zip(mine.split(), off) if new], "kind": ""}]
     points.sort(key=lambda p: _first(mine, p["words"]))
     return {"marked": _marked(mine, [p["words"] for p in points], off),
-            "clues": [KINDS.get(p["kind"], "Not right yet" if p["words"] else "A word is missing") for p in points]}
+            "clues": [_before(p["words"], mine, clean, tries) or
+                      KINDS.get(p["kind"], "Not right yet" if p["words"] else "A word is missing") for p in points]}
 
 
-def changed(mine: str, clean: str) -> list[tuple[str, bool]]:
-    """The corrected sentence's words, and whether each is new or different, to show what changed."""
-    a, b = [norm(w) for w in mine.split()], clean.split()
+def _before(words: list[str], mine: str, clean: str, tries: list[dict]) -> str:
+    """The hint the same mistake got in an earlier try: the same word, wrong for the same one."""
+    about = {norm(w).lower() for w in words}
+    now = {(_plain(x), _plain(y)) for y, x in _wrong(mine, clean) if x.lower() in about}
+    for t in tries:
+        if not now & {(_plain(x), _plain(y)) for y, x in _wrong(t["mine"], t["clean"]) if x}:
+            continue
+        ns = {n for x in t.get("marked", []) for w in norm(x["text"]).lower().split() if w in about for n in x["n"].split(", ") if n}
+        told = [m[2] for m in re.finditer(r"^(\d+)\. (.+)$", t["hint"], re.M) if m[1] in ns]
+        if told:
+            return " ".join(told)
+    return ""
+
+
+def changed(mine: str, clean: str, slight: list[dict] = ()) -> list[tuple[str, bool]]:
+    """The corrected sentence's words, and whether each is new or different, to show what changed: not what was only `slight`."""
+    a, b = [norm(w) for w in put_right(mine, slight or ()).split()], clean.split()
     kept = {j + n for _, j, size in difflib.SequenceMatcher(None, a, [norm(w) for w in b], False).get_matching_blocks()
             for n in range(size)}
     return [(w, i not in kept) for i, w in enumerate(b)]
