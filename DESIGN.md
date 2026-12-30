@@ -289,8 +289,9 @@ out each day from it and what's been done:
     (remembered in the browser), and up to 5 words an article to know first, by Claude and held to the transcript. Those come before the
     video, and stay beside it (on a phone behind Words). Beside the video is also a box to ask what a word means, while the
     video plays on. It gets what was said just before they began to type, and doesn't answer the quiz.
-  - **Words asked about** there or under a result are kept (`words`). From the day after, up to 5 come before the video, to match with their English, among two
-    meanings that aren't theirs. Right the first time on 3 days in a row closes a word; wrong or asked again starts it over; skipped, it stays due.
+  - **Words asked about** there or under a result are kept (`words`). From the day after, up to 5 come before the video, to match with their English, as many
+    of one as of the other. When fewer than 3 are due, others asked about before make it 3; those don't count. Right
+    the first time on 3 days in a row closes a word; wrong or asked again starts it over; skipped, it stays due.
     They're on the sprint's page, with how many news questions were right each day, and Claude gets both for the final test.
 - What's typed or picked in the quiz and the paragraph is saved in the app as it's given (`sprint.save_draft`), not only in the browser, until
   it has been checked. **No change to a task may discard it**: a quiz with something answered is never made again.

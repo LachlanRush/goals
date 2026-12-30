@@ -589,13 +589,34 @@ def test_words_come_back_until_right_on_three_days(client, german, now, monkeypa
         jobs.tick(c)
         i = item(c, "news", d)["id"]
         page = client.get(f"/items/{i}").text
-        assert "Words you missed in earlier news" in page and "public authority" in page and "pipe" in page
+        assert "Words you missed in earlier news" in page and "public authority" in page
         client.post(f"/items/{i}/task/start", data={} if result == "skip" else {result: str(word["id"])})
         client.post(f"/items/{i}/task/start", data={"right": str(word["id"])})   # once
         streaks.append(c.execute("SELECT streak FROM words").fetchone()[0])
     assert streaks == [0, 1, 0, 1, 2, 3] and not core.words(c, gid)
     core.add_word(c, gid, "die Behörde", "authority", now["d"])
     assert core.words(c, gid)[0]["streak"] == 0                          # asked again: open again
+
+
+def test_as_many_meanings_as_words_to_match(client, german, now):   # noqa: F811
+    c, gid = german
+    jobs.tick(c)
+    jobs.tick(c)
+    n = item(c, "news")
+    before = lambda: sprint.before_news(c, n, TUE)
+    assert before() == {"match": [], "meanings": []}                     # only the day's words
+    for i in range(6):
+        core.add_word(c, gid, f"wort{i}", f"word {i}", TUE - timedelta(days=1))
+    assert len(before()["match"]) == 5
+    c.execute("UPDATE words SET resolved_at = 'x' WHERE id > 1")
+    got = before()                                                       # one due: two that are done join it
+    assert got["match"][0]["word"] == "wort0" and len({x["word"] for x in got["match"]}) == 3 and got == before()
+    assert sorted(got["meanings"]) == sorted(x["meaning"] for x in got["match"])
+    page = client.get(f"/items/{n['id']}").text
+    game = page[page.index('class="match"'):page.index("</section>", page.index('class="match"'))]
+    assert game.count("data-means=") == 3 and game.count("<button") == 6
+    client.post(f"/items/{n['id']}/task/start", data={"right": [str(x["id"]) for x in got["match"]]})
+    assert [r[0] for r in c.execute("SELECT streak FROM words ORDER BY id")] == [1, 0, 0, 0, 0, 0]   # the others don't count
 
 
 def test_help_comes_later_without_touching_what_is_typed(client, german, model, monkeypatch):   # noqa: F811

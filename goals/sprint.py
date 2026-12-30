@@ -810,21 +810,21 @@ def prepare_help(c: sqlite3.Connection, item_id: int, today: date) -> None:
 
 
 def before_news(c: sqlite3.Connection, it: sqlite3.Row, today: date) -> dict | None:
-    """What comes before the video, besides the day's words: {match: words from earlier news, meanings: theirs and two others,
-    shuffled}. None once they've started, or if there's nothing to show."""
+    """What comes before the video, besides the day's words: {match: words from earlier news, meanings: theirs, shuffled}.
+    Fewer than 3 due are joined by others from earlier news, or a lone one would match itself; those don't count.
+    None once they've started, or if there's nothing to show."""
     w = work(it)
     if it["state"] != "todo" or not w.get("quiz") or w.get("started") or any(x.strip() for x in kept(c, it)["said"].values()):
         return None
     match = core.due_words(c, it["goal_id"], today)
     if not match and not any(w.get("words", [])):
         return None
-    meanings = [x["meaning"] for x in match]
-    others = {r["meaning"] for r in c.execute("SELECT meaning FROM words WHERE goal_id = ?", (it["goal_id"],))} - set(meanings)
-    if len(others) < 2:
-        others |= {x["meaning"] for a in w.get("words", []) for x in a} - set(meanings)
-    others = sorted(others)
     shuffle = random.Random(it["id"])   # the same each time the page loads
-    meanings += shuffle.sample(others, min(2, len(others))) if match else []
+    if 0 < len(match) < 3:
+        due = {x["meaning"] for x in match}
+        others = [x for x in c.execute("SELECT * FROM words WHERE goal_id = ? ORDER BY id", (it["goal_id"],)) if x["meaning"] not in due]
+        match += shuffle.sample(others, min(3 - len(match), len(others)))
+    meanings = [x["meaning"] for x in match]
     shuffle.shuffle(meanings)
     return {"match": match, "meanings": meanings}
 
