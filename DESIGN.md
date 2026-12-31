@@ -45,9 +45,10 @@ The Today page (`dayplan.py`, `static/dayplan.js`):
 - **Reminders** are the phone app's own alarms (`android/…/Reminders.kt`), so nothing goes through a push service: one
   when each block starts. The app fetches `/reminders.json` when Today opens or the plan changes, and about every 15
   minutes for plans made on the PC.
-- **`/plan.json?date=YYYY-MM-DD`** is what today or tomorrow is meant to have, for the focus app: each goal's name and its minutes for
-  the whole day (`dayplan.planned`). It has only what's on that day: put there, given a time, a sprint's run, a test. **Getting things done
-  never changes it**, or it would look like the plan was cut; moving, removing or resizing something does. A goal whose week was met before the
+- **`/plan.json?date=YYYY-MM-DD`** is what today or tomorrow is meant to have, for the focus app: each goal's name, its minutes for
+  the whole day, and whether it's done (`dayplan.planned`). `done` is what Today shows: a sprint once its whole run is, a goal with
+  parts once its day is. The focus app goes by that, not by the minutes. It has only what's on that day: put there, given a time, a sprint's run, a test. **Getting things done
+  never changes the goals or minutes**, or it would look like the plan was cut; moving, removing or resizing something does. A goal whose week was met before the
   day began isn't on it, as on the Week page. Asking about tomorrow writes nothing; on a Sunday that's next week, from the usual days.
 
 ### Time is a prediction

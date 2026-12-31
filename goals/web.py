@@ -158,7 +158,7 @@ def create_app() -> FastAPI:
 
     @app.get("/plan.json")
     def plan(day: str = Query("", alias="date")):
-        """For the focus app: which goals today or tomorrow has, and for how long. Names and minutes only."""
+        """For the focus app: which goals today or tomorrow has, for how long, and whether they're done. Nothing else."""
         c, today = db.connect(), D.today()
         d = iso(day) if day.strip() else today
         if d not in (today, today + timedelta(days=1)):

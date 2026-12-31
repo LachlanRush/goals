@@ -1,9 +1,9 @@
-"""/plan.json: what a day was planned to have, whatever has been done of it since."""
+"""/plan.json: what a day was planned to have, whatever has been done of it since, and whether it's done."""
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from goals import core, db, ladder, sprint
+from goals import core, db, ladder, parts, sprint
 from goals import days as D
 from test_parts import CLOUD
 from test_sprint import PLAN, german, model  # noqa: F401
@@ -21,7 +21,7 @@ def c(client):   # noqa: F811
 def plan(client):   # noqa: F811
     def get(d=None):
         r = client.get("/plan.json", params={"date": str(d)} if d else {}).json()
-        assert set(r) == {"date", "goals"} and all(set(g) == {"name", "minutes"} for g in r["goals"])
+        assert set(r) == {"date", "goals"} and all(set(g) == {"name", "minutes", "done"} for g in r["goals"])
         assert not d or r["date"] == str(d)
         return [(g["name"], g["minutes"]) for g in r["goals"]]
     return get
@@ -230,3 +230,57 @@ def test_tomorrow_changes_nothing(client, c, plan, now):   # noqa: F811
 
 def test_a_day_begins_at_four():
     assert D.begins(MON) == datetime(2026, 12, 14, 4).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+# --- whether it's done --------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def done(client):   # noqa: F811
+    return lambda d=MON: {g["name"]: g["done"] for g in client.get("/plan.json", params={"date": str(d)}).json()["goals"]}
+
+
+def test_done_is_what_today_shows(client, c, done):   # noqa: F811
+    gym, run = goal(c), goal(c, "Run", 30)
+    slot(client, MON, gym), slot(client, MON, run), move(client, run, to=TUE)
+    assert done() == {"Gym": False, "Run": False} and done(TUE) == {"Run": False}
+    tick(client, gym)
+    assert done() == {"Gym": True, "Run": False} and done(TUE) == {"Run": False}
+    tick(client, gym, False)
+    assert done() == {"Gym": False, "Run": False}
+
+
+def test_a_week_met_today_is_done(client, c, done, now):   # noqa: F811
+    gym = goal(c, n=1)
+    now["d"] = TUE
+    move(client, gym, to=TUE)
+    assert done(TUE) == {"Gym": False}
+    move(client, gym, to=MON)
+    assert done(TUE) == {"Gym": True}
+
+
+def test_a_sprint_is_done_with_its_whole_run(german, done, now):   # noqa: F811
+    (c, gid), d = german, now["d"]
+    core.day(c, d)
+    steps = sprint.run(c, gid, d)
+    assert len(steps) > 1
+    for s in steps:
+        assert done(d) == {"German": False}
+        core.complete(c, s["id"], d, s["minutes"])
+    assert done(d) == {"German": True}
+
+
+def test_parts_are_done_when_all_of_the_days_are(client, c, done):   # noqa: F811
+    gid = core.add_goal(c, name="Cloud security", kind="learning", unit="times", weekly_amount=0)
+    ladder.ensure(c, gid)
+    ladder.save_plan(c, gid, CLOUD, MON)
+    ladder.approve(c, gid, MON)
+    core.day(c, MON)
+    g = core.goal(c, gid)
+    assert len(parts.day(c, g, MON)["tasks"]) > 1 and done() == {"Cloud security": False}
+    for t in parts.day(c, g, MON)["tasks"]:
+        if t["kind"] != "lesson":
+            client.post(f"/parts/{t['id']}", data={"on": "1"})
+    assert done() == {"Cloud security": False}                         # its lesson is still to do
+    tick(client, gid)
+    assert done() == {"Cloud security": True}

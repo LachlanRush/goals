@@ -548,12 +548,15 @@ def move(c: sqlite3.Connection, goal_id: int, was: date | None, to: date | None,
 
 
 def planned(c: sqlite3.Connection, d: date, today: date) -> list[dict]:
-    """What today or tomorrow is meant to have, {name, minutes} for each goal on it. Unlike `things`, it doesn't change as
-    things get done: only when something is moved, removed or made another length. Reads only: for today, after core.day."""
+    """What today or tomorrow is meant to have, {name, minutes, done} for each goal on it. Unlike `things`, the goals and
+    minutes don't change as things get done: only when something is moved, removed or made another length. `done` is what Today
+    shows: nothing of it left there, however long it took. Reads only: for today, after core.day."""
     goals = c.execute("SELECT * FROM goals WHERE active = 1 OR kind = 'once' OR id IN "   # a sprint carried on after its test
                       "(SELECT goal_id FROM items WHERE date = ? AND test_id IS NOT NULL AND state = 'done') ORDER BY position",
                       (d.isoformat(),)).fetchall()
-    return [{"name": g["name"], "minutes": n} for g in goals if (n := _planned_minutes(c, g, d, today))]
+    left = {gid for (gid, _), t in things(c, d, today).items() if not t["done"]}
+    return [{"name": g["name"], "minutes": n, "done": d == today and g["id"] not in left}
+            for g in goals if (n := _planned_minutes(c, g, d, today))]
 
 
 def _planned_minutes(c: sqlite3.Connection, g: sqlite3.Row, d: date, today: date) -> int:
