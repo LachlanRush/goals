@@ -33,8 +33,8 @@ teaching (German, career prep). Designed 2026-12-19. How a learning goal is set 
 The Today page (`dayplan.py`, `static/dayplan.js`):
 
 - **Tokens**: goals whose week isn't met, a sprint's run and tests. Each has a name, how long it takes and a tick box;
-  what's done in the app opens with a click anywhere on it. It has a button only while there's something to do: Start, or
-  Carry on. None once it's done, and none on a goal with parts: "clicking the thing open it anways" (2026-12-29).
+  what's done in the app opens with a click anywhere on it, and has no button for it: "clicking the thing open it anways" (2026-12-29),
+  "it doesnt need it" (2026-12-31).
   The + plans something else for today, as the Week page's + does for a day (below): it's there to tick off, never ticked
   already. Ticking is all that's needed; a time is optional.
 - **The hours**, 8 am to 10 pm. Drag a token to a time (hold first, by touch), or back off. They fill

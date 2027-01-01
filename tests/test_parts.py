@@ -75,7 +75,7 @@ def teach(client, c, d=MON, stop=99):   # noqa: F811
 
 def test_a_day_is_done_when_what_it_has_is(client, c):   # noqa: F811
     page = client.get("/").text
-    assert page.count('data-goal="1"') == 1 and "Python" not in page and '<a class="name" href="/run/1"' in page and 'class="do begin"' not in page
+    assert page.count('data-goal="1"') == 1 and "Python" not in page and '<a class="name" href="/run/1"' in page
     assert has(c) == {"lesson": False, "python": False} and token(c)["minutes"] == 65 and week_on(c, MON) == ([14, 15, 16, 17, 18], 0)
     page = client.get("/run/1").text
     assert re.findall(r"<h2>(\w+)</h2>", page) == ["Learn", "Python", "Project"] and "0 of 5 this week" in page

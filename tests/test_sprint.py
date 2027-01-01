@@ -234,7 +234,8 @@ def test_run(client, german, now):   # noqa: F811
     assert str(client.get(f"/run/{gid}").url).endswith(f"/items/{first}")
     r = client.post(f"/items/{first}/done", data={"amount": "10", "to": f"/run/{gid}"})
     assert str(r.url).endswith(f"/items/{item(c, 'page')['id']}")      # on to the next one
-    assert "1h05" in client.get("/").text and "Carry on" in client.get("/").text
+    page = client.get("/").text
+    assert "1h05" in page and f'<a class="name" href="/run/{gid}"' in page and "Carry on" not in page and ">Start<" not in page
     steps = sprint.run(c, gid, TUE)
     assert sprint.after(steps, item(c, "write")["id"])["task"] == "news"   # only onwards, never back to one passed over
     assert sprint.after(steps, item(c, "news")["id"]) is None
@@ -242,7 +243,7 @@ def test_run(client, german, now):   # noqa: F811
     client.post("/tick", data={"goal_id": gid, "on": "1"})
     assert all(s["done"] for s in sprint.run(c, gid, TUE))
     page = client.get("/").text
-    assert 'class="block done"' in page and f'<a class="name" href="/run/{gid}"' in page and 'class="do begin"' not in page
+    assert 'class="block done"' in page and f'<a class="name" href="/run/{gid}"' in page
     client.post("/tick", data={"goal_id": gid})
     assert [s["task"] for s in sprint.run(c, gid, TUE) if s["done"]] == ["news"]   # work done in the app stays done
     wed, light = TUE + timedelta(days=1), date(2026, 12, 24)

@@ -185,7 +185,7 @@ def things(c: sqlite3.Connection, d: date, today: date) -> dict[tuple[int, str],
             if steps:
                 rest = [s for s in steps if not s["done"]]
                 add(g, sprint.RUN, g["name"], sum(s["minutes"] for s in rest or steps), done=not rest,
-                    item=(rest or steps)[0].get("id"), begun=len(rest) < len(steps))
+                    item=(rest or steps)[0].get("id"))
         if test:
             add(g, "", _test_title(g, test), test["minutes"], order=(0, 0), kind="test")
         elif g["kind"] != "sprint" or (g["id"], "") in items:
